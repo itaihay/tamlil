@@ -1,0 +1,8 @@
+# Speech model files, fetched by scripts/fetch-model.sh
+/Tamlil/Model/
+
+# Build products
+.build/
+DerivedData/
+xcuserdata/
+.DS_Store

@@ -1,1 +1,67 @@
-hello world
+# Tamlil
+
+Tamlil (תמליל) turns audio recordings into Hebrew text on the phone itself.
+The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md) and the decisions in
+[docs/adr](docs/adr).
+
+## Requirements
+
+- Xcode 27 with the iOS 27 simulator runtime. The app targets iOS 27 only.
+
+## Fetch the speech model
+
+The app bundles the ivrit-ai `zipformer2-66m-streaming-he` model (int8
+sherpa-onnx export, about 72 MB, CC-BY-4.0). The model files are not in git,
+so fetch them once after cloning:
+
+```sh
+./scripts/fetch-model.sh
+```
+
+This downloads four files from a pinned Hugging Face commit into
+`Tamlil/Model` and checks each against its SHA-256. A file that does not match
+is discarded and the script exits with an error. Running it again skips the
+files that are already in place.
+
+An app built without the model files still launches, and shows "The speech
+model couldn't be loaded."
+
+## Build and run
+
+Open `Tamlil.xcodeproj`, choose the `Tamlil` scheme and an iOS 27 simulator,
+and run. Or from the command line:
+
+```sh
+xcodebuild build -project Tamlil.xcodeproj -scheme Tamlil \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+The first build downloads the sherpa-onnx 2.0.4 and onnxruntime 1.28.2
+frameworks. `TamlilKit/Package.swift` takes them as the iOS release archives
+directly, not through the sherpa-onnx Swift package, whose macOS archives
+SwiftPM refuses to extract.
+
+## Test
+
+The code lives in the local Swift package `TamlilKit`, in two targets, with a
+thin app on top:
+
+| Target | Holds | Tested with |
+| --- | --- | --- |
+| `TamlilCore` | Everything that needs no speech engine | `swift test` on the Mac |
+| `TamlilEngine` | The only code that imports sherpa-onnx (iOS only) | The simulator |
+| `Tamlil` (app) | The screen, and the bundled model | The simulator |
+
+```sh
+# Core, on the Mac, no simulator needed
+(cd TamlilKit && swift test)
+
+# Engine, on the simulator
+(cd TamlilKit && xcodebuild test -scheme TamlilKit-Package \
+  -destination 'platform=iOS Simulator,name=iPhone 17')
+
+# App: proves the engine loads the model bundled into the app.
+# Fails unless the model has been fetched.
+xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
+```
