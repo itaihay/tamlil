@@ -1,0 +1,52 @@
+name: Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  DESTINATION: platform=iOS Simulator,name=iPhone 17
+
+jobs:
+  core:
+    name: Core (Mac)
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the core target
+        working-directory: TamlilKit
+        run: swift test
+
+  simulator:
+    name: Engine and app (simulator)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The fetch script still verifies every restored file, so a stale or
+      # damaged cache costs a download and never a wrong model.
+      - name: Restore the speech model
+        uses: actions/cache@v6
+        with:
+          path: Tamlil/Model
+          key: speech-model-${{ hashFiles('scripts/fetch-model.sh') }}
+
+      - name: Fetch the speech model
+        run: ./scripts/fetch-model.sh
+
+      - name: Test the engine target
+        working-directory: TamlilKit
+        run: xcodebuild test -scheme TamlilKit-Package -destination "$DESTINATION"
+
+      - name: Test the app
+        run: xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil -destination "$DESTINATION"
