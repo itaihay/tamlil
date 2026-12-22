@@ -37,6 +37,11 @@
 			path = TamlilTests;
 			sourceTree = "<group>";
 		};
+		7A0000000000000000000023 /* fixtures */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = fixtures;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +69,7 @@
 			children = (
 				7A0000000000000000000021 /* Tamlil */,
 				7A0000000000000000000022 /* TamlilTests */,
+				7A0000000000000000000023 /* fixtures */,
 				7A0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -119,6 +125,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				7A0000000000000000000022 /* TamlilTests */,
+				7A0000000000000000000023 /* fixtures */,
 			);
 			name = TamlilTests;
 			productName = TamlilTests;
