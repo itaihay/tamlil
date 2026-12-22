@@ -61,6 +61,10 @@ public final class SpeechModel: @unchecked Sendable {
     config.model_config.tokens = borrow(Self.path(Self.tokens, in: directory))
     config.model_config.provider = borrow("cpu")
     config.decoding_method = borrow("greedy_search")
+    // The pause thresholds are left at zero, which the engine reads as its
+    // defaults: 1.2 s of silence after speech, 2.4 s of silence alone, or
+    // 20 s of speech without a pause.
+    config.enable_endpoint = 1
 
     guard let recognizer = SherpaOnnxCreateOnlineRecognizer(&config) else {
       throw LoadError.rejected
@@ -100,6 +104,9 @@ public final class SpeechStream: RecognizerStream {
   private let model: SpeechModel
   private let stream: OpaquePointer
 
+  /// The Segments ended so far, in the order spoken.
+  private var segments: [Segment] = []
+
   /// Wrap a stream that the engine created on `model`.
   fileprivate init(model: SpeechModel, stream: OpaquePointer) {
     self.model = model
@@ -112,7 +119,8 @@ public final class SpeechStream: RecognizerStream {
   }
 
   /// Take in the next Block and decode as much speech as it completes, so
-  /// that undecoded audio never accumulates inside the engine.
+  /// that undecoded audio never accumulates inside the engine, ending a
+  /// Segment wherever the engine finds that the speech paused.
   public func accept(_ block: Block) {
     model.decoding.withLock {
       SherpaOnnxOnlineStreamAcceptWaveform(
@@ -121,26 +129,54 @@ public final class SpeechStream: RecognizerStream {
     }
   }
 
-  /// Declare the audio complete and return all the text recognized in it.
-  public func finish() -> String {
+  /// Declare the audio complete and return every Segment recognized in it,
+  /// the last being whatever speech no pause had ended yet.
+  public func finish() -> [Segment] {
     model.decoding.withLock {
       SherpaOnnxOnlineStreamInputFinished(stream)
       decodeWhatIsReady()
-
-      guard let result = SherpaOnnxGetOnlineStreamResult(model.recognizer, stream) else {
-        return ""
-      }
-      defer { SherpaOnnxDestroyOnlineRecognizerResult(result) }
-      guard let text = result.pointee.text else { return "" }
-      return String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+      endSegment()
+      return segments
     }
   }
 
-  /// Decode until the engine needs more audio. The caller holds the lock.
+  /// Decode until the engine needs more audio, ending a Segment wherever
+  /// the engine declares one over: at a pause, or after 20 s of speech
+  /// without one. The caller holds the lock.
   private func decodeWhatIsReady() {
     while SherpaOnnxIsOnlineStreamReady(model.recognizer, stream) == 1 {
       SherpaOnnxDecodeOnlineStream(model.recognizer, stream)
+      // Asked after every step and not once per Block: speech that resumes
+      // later in the same Block would otherwise hide the pause before it.
+      if SherpaOnnxOnlineStreamIsEndpoint(model.recognizer, stream) == 1 {
+        endSegment()
+        SherpaOnnxOnlineStreamReset(model.recognizer, stream)
+      }
     }
+  }
+
+  /// Keep what the engine has recognized since the last pause as a Segment,
+  /// unless that was silence. The caller holds the lock.
+  private func endSegment() {
+    // Only the JSON form of the result carries `start_time`, the offset
+    // that the engine's token times are counted from after a reset.
+    guard let json = SherpaOnnxGetOnlineStreamResultAsJson(model.recognizer, stream) else {
+      return
+    }
+    defer { SherpaOnnxDestroyOnlineStreamResultJson(json) }
+    guard
+      let speech = try? JSONDecoder().decode(Speech.self, from: Data(String(cString: json).utf8)),
+      let segment = Segment(
+        text: speech.text, tokenTimes: speech.timestamps, offset: speech.start_time)
+    else { return }
+    segments.append(segment)
+  }
+
+  /// The fields read from the engine's JSON result, under the engine's names.
+  private struct Speech: Decodable {
+    let text: String
+    let timestamps: [TimeInterval]
+    let start_time: TimeInterval
   }
 }
 #endif

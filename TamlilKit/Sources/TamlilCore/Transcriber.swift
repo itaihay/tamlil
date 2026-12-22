@@ -16,10 +16,12 @@ public protocol RecognizerStream {
   /// Take in the next Block of the Recording.
   mutating func accept(_ block: Block)
 
-  /// Declare the audio complete and return all the text recognized in it.
+  /// Declare the audio complete and return every Segment recognized in it,
+  /// in the order spoken, where a Segment ends at each pause in the speech,
+  /// or wherever else the recognizer chooses to end one.
   ///
   /// Nothing may be asked of the stream afterwards.
-  mutating func finish() -> String
+  mutating func finish() -> [Segment]
 }
 
 /// Run Transcriptions against one recognizer, one at a time.
@@ -48,7 +50,7 @@ public actor Transcriber<R: Recognizer & Sendable> {
     self.recognizer = recognizer
   }
 
-  /// Run one Transcription and return the text of `recording`.
+  /// Run one Transcription and return the Transcript of `recording`.
   ///
   /// `progress` receives the fraction of the Recording processed, from 0 to
   /// 1, each time another Block of it has been recognized. It is called on
@@ -56,30 +58,42 @@ public actor Transcriber<R: Recognizer & Sendable> {
   ///
   /// A Transcription already running is waited for first. Cancelling the
   /// task that requested the Transcription stops it within one Block, or
-  /// before it starts if it is still waiting, and whatever text was
-  /// recognized by then is discarded.
+  /// before it starts if it is still waiting, and whatever was recognized
+  /// by then is discarded.
   ///
   /// - Throws: `CancellationError` when the Transcription is cancelled;
   ///   another error when the Recording cannot be read as audio, or the
   ///   recognizer cannot start.
   public func transcribe(
     _ recording: URL, progress: @Sendable (Double) -> Void = { _ in }
-  ) throws -> String {
+  ) throws -> Transcript {
     try Task.checkCancellation()
     let reader = try BlockReader(recording: recording, blockLength: Self.blockLength)
     var stream = try recognizer.makeStream()
 
+    var sampleCount = 0
     while let block = try reader.nextBlock() {
       try Task.checkCancellation()
       stream.accept(block)
       progress(reader.fractionRead)
+      sampleCount += block.samples.count
     }
     for length in Self.blockLengths(covering: Self.trailingSilenceLength) {
       try Task.checkCancellation()
       stream.accept(Block(samples: [Float](repeating: 0, count: length)))
     }
     try Task.checkCancellation()
-    return stream.finish()
+
+    // A recognizer times a token some way after the sound it stands for, and
+    // may only emit closing punctuation once it hears the silence fed above,
+    // so its times can overshoot the audio that the Recording really holds.
+    let duration = TimeInterval(sampleCount) / TimeInterval(Block.sampleRate)
+    return Transcript(
+      segments: stream.finish().map { segment in
+        Segment(
+          start: min(segment.start, duration), end: min(segment.end, duration),
+          text: segment.text)
+      })
   }
 
   /// Split `length` samples into full Blocks and a final short one, so that

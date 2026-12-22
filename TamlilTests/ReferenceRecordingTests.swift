@@ -29,6 +29,7 @@ import TamlilEngine
       encoding: .utf8)
 
     let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
+      .text(includingTimestamps: false)
 
     let errorRate = wordErrorRate(of: text, against: expected)
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
@@ -48,10 +49,66 @@ import TamlilEngine
       try AVAudioFile(forWriting: recording, settings: format.settings).write(from: silence)
     }
 
-    let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
+    let transcript = try await Transcriber(recognizer: SpeechModel.bundled())
+      .transcribe(recording)
 
-    #expect(text.isEmpty, "Transcribed: \(text)")
+    #expect(transcript.segments.isEmpty, "Transcribed: \(transcript)")
   }
+
+  /// Guard the timing of Segments with the real engine, which restarts its
+  /// clock at every pause: when the reference Recording is heard twice with
+  /// a pause between, no Segment bridges the pause, and the second hearing
+  /// is placed exactly one Recording and one pause after the first.
+  @Test func placesSegmentsAfterAPauseByTheTimeSinceTheStartOfTheRecording() async throws {
+    let reference = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+    let speech = try samples(of: reference)
+    let pause = 3.0
+    let silence = [Float](repeating: 0, count: Int(pause * Double(Block.sampleRate)))
+    let recording = try writeRecording(speech + silence + speech)
+    defer { try? FileManager.default.removeItem(at: recording) }
+
+    let segments = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
+      .segments
+
+    let length = Double(speech.count) / Double(Block.sampleRate)
+    let first = segments.filter { $0.end <= length + pause / 2 }
+    let second = segments.filter { $0.start >= length + pause / 2 }
+    #expect(first.count + second.count == segments.count, "A Segment bridges the pause")
+    #expect(segments.allSatisfy { $0.start <= $0.end })
+    #expect(segments.map(\.start) == segments.map(\.start).sorted())
+
+    let firstStart = try #require(first.first?.start)
+    let secondStart = try #require(second.first?.start)
+    #expect(abs(secondStart - firstStart - (length + pause)) < 0.25, "\(segments)")
+    #expect(try #require(second.first).text.hasPrefix("בוקר"))
+  }
+}
+
+/// Decode all of `recording` into 16 kHz mono samples.
+private func samples(of recording: URL) throws -> [Float] {
+  let reader = try BlockReader(recording: recording, blockLength: Block.sampleRate)
+  var samples: [Float] = []
+  while let block = try reader.nextBlock() {
+    samples += block.samples
+  }
+  return samples
+}
+
+/// Write 16 kHz mono `samples` as a WAV Recording and return where it is.
+private func writeRecording(_ samples: [Float]) throws -> URL {
+  let url = FileManager.default.temporaryDirectory
+    .appendingPathComponent(UUID().uuidString)
+    .appendingPathExtension("wav")
+  let format = try #require(
+    AVAudioFormat(standardFormatWithSampleRate: Double(Block.sampleRate), channels: 1))
+  let buffer = try #require(
+    AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
+  buffer.frameLength = buffer.frameCapacity
+  samples.withUnsafeBufferPointer { source in
+    buffer.floatChannelData![0].update(from: source.baseAddress!, count: samples.count)
+  }
+  try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+  return url
 }
 
 /// Anchor the lookup of the test bundle, which holds the fixtures.
