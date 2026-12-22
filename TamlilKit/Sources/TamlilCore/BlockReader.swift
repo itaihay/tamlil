@@ -31,6 +31,21 @@ public final class BlockReader {
   private var pending: [Float] = []
   private var isExhausted = false
 
+  /// How many samples have been handed out in Blocks so far.
+  private var samplesRead = 0
+
+  /// The fraction of the Recording handed out in Blocks so far, from 0 to 1.
+  ///
+  /// It is what a Transcription reports as its progress. Short of the end it
+  /// is an estimate, because the Recording's length is known only in its own
+  /// sample rate.
+  var fractionRead: Double {
+    if isExhausted, pending.isEmpty { return 1 }
+    let expected =
+      Double(file.length) * Double(Block.sampleRate) / file.processingFormat.sampleRate
+    return expected > 0 ? min(1, Double(samplesRead) / expected) : 0
+  }
+
   /// Open `recording` for reading in Blocks of `blockLength` samples.
   ///
   /// - Throws: When the Recording cannot be opened as audio.
@@ -66,6 +81,7 @@ public final class BlockReader {
 
     let samples = Array(pending.prefix(blockLength))
     pending.removeFirst(samples.count)
+    samplesRead += samples.count
     return Block(samples: samples)
   }
 

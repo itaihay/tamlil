@@ -3,35 +3,46 @@ import TamlilCore
 import TamlilEngine
 import UniformTypeIdentifiers
 
-/// Let a person choose a Recording from Files and read its text.
+/// Let a person choose a Recording from Files, follow and cancel its
+/// Transcription, and read its text.
 struct RecordingScreen: View {
   /// Where the screen stands with the Recording that was last chosen.
   private enum Stage: Equatable {
     case waiting
-    case transcribing
+    /// A Transcription was requested, and this fraction of the Recording
+    /// has been processed.
+    case transcribing(Double)
     case finished(String)
     case failed
   }
 
-  let model: SpeechModel
+  let transcriber: Transcriber<SpeechModel>
 
   @State private var stage = Stage.waiting
   @State private var isChoosing = false
+
+  /// The task behind the Transcription on screen, kept so Cancel can reach it.
+  @State private var transcription: Task<Void, Never>?
 
   var body: some View {
     VStack(spacing: 16) {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-      Button("Choose Recording") { isChoosing = true }
-        .buttonStyle(.borderedProminent)
-        .disabled(stage == .transcribing)
+      if case .transcribing = stage {
+        Button("Cancel", role: .cancel) { cancel() }
+          .buttonStyle(.bordered)
+      } else {
+        Button("Choose Recording") { isChoosing = true }
+          .buttonStyle(.borderedProminent)
+      }
     }
     .padding()
     .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
       result in
       guard case .success(let recording) = result else { return }
-      Task { await transcribe(recording) }
+      transcription?.cancel()
+      transcription = Task { await transcribe(recording) }
     }
   }
 
@@ -39,8 +50,10 @@ struct RecordingScreen: View {
     switch stage {
     case .waiting:
       Text(ModelStatus.loaded.message)
-    case .transcribing:
-      ProgressView("Transcribing…")
+    case .transcribing(let fraction):
+      ProgressView("Transcribing…", value: fraction)
+    case .finished(let text) where text.isEmpty:
+      Text("No speech found.")
     case .finished(let text):
       ScrollView {
         Text(text)
@@ -55,20 +68,53 @@ struct RecordingScreen: View {
     }
   }
 
-  /// Run one Transcription of `recording` away from the main actor, and
-  /// show its text once it has finished.
+  /// Give up the Transcription on screen and return to waiting at once,
+  /// without waiting for the Block in hand to be recognized.
+  private func cancel() {
+    transcription?.cancel()
+    transcription = nil
+    stage = .waiting
+  }
+
+  /// Run one Transcription of `recording`, showing its progress as it goes
+  /// and its text once it has finished.
+  ///
+  /// Once its task is cancelled the screen belongs to whatever came next,
+  /// so from then on this leaves the stage alone.
   private func transcribe(_ recording: URL) async {
-    stage = .transcribing
-    let model = model
-    let text = await Task.detached(priority: .userInitiated) { () -> String? in
-      // A Recording picked from Files lives outside the app's sandbox and
-      // can be read only between these two calls.
-      let isScoped = recording.startAccessingSecurityScopedResource()
-      defer {
-        if isScoped { recording.stopAccessingSecurityScopedResource() }
-      }
-      return try? Transcriber(recognizer: model).transcribe(recording)
-    }.value
+    stage = .transcribing(0)
+
+    // A Recording picked from Files lives outside the app's sandbox and
+    // can be read only between these two calls.
+    let isScoped = recording.startAccessingSecurityScopedResource()
+    defer {
+      if isScoped { recording.stopAccessingSecurityScopedResource() }
+    }
+
+    // Only the latest fraction is worth showing, so a screen that falls
+    // behind the recognizer skips ahead instead of queueing updates.
+    let (fractions, reports) = AsyncStream.makeStream(
+      of: Double.self, bufferingPolicy: .bufferingNewest(1))
+    async let outcome = text(of: recording, by: transcriber, reportingTo: reports)
+    for await fraction in fractions where !Task.isCancelled {
+      stage = .transcribing(fraction)
+    }
+
+    let text = await outcome
+    guard !Task.isCancelled else { return }
     stage = text.map(Stage.finished) ?? .failed
   }
+}
+
+/// Return the text of `recording`, or `nil` if its Transcription failed or
+/// was cancelled.
+///
+/// Each fraction of the Recording processed goes to `reports`, which is
+/// finished when the Transcription ends, however it ends.
+private func text(
+  of recording: URL, by transcriber: Transcriber<SpeechModel>,
+  reportingTo reports: AsyncStream<Double>.Continuation
+) async -> String? {
+  defer { reports.finish() }
+  return try? await transcriber.transcribe(recording) { reports.yield($0) }
 }
