@@ -18,16 +18,28 @@ import TamlilCore
     #expect(!progress.isFinished)
   }
 
-  /// Guard the end: a Transcription that processed the whole Recording
-  /// leaves a `Progress` the system reads as finished.
-  @Test func finishesTheProgressWhenTheWholeRecordingHasBeenProcessed() {
+  /// Guard against the system reading the work as over while the recognizer
+  /// still has to turn what it heard into Segments: the whole of the
+  /// Recording processed is not yet the whole of the work.
+  @Test func staysShortOfFinishedOnceTheWholeRecordingHasBeenProcessed() {
     let progress = Progress()
     let reporter = TranscriptionProgress(progress)
 
     reporter.record(1)
 
-    #expect(progress.fractionCompleted == 1)
-    #expect(progress.isFinished)
+    #expect(!progress.isFinished)
+    #expect(progress.fractionCompleted > 0.99)
+  }
+
+  /// Guard that a fraction beyond the whole, which a Recording whose length
+  /// could only be estimated may yield, is no more finished than the whole.
+  @Test func staysShortOfFinishedForAFractionBeyondTheWhole() {
+    let progress = Progress()
+    let reporter = TranscriptionProgress(progress)
+
+    reporter.record(1.5)
+
+    #expect(!progress.isFinished)
   }
 
   /// Guard the start: a Transcription that has reported nothing yet shows as

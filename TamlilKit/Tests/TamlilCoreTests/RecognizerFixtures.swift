@@ -5,7 +5,7 @@ import os
 import TamlilCore
 
 /// What a fake recognizer was asked to do, in the order it was asked.
-enum Request: Equatable {
+enum RecognizerRequest: Equatable {
   case start
   case accept(Block)
   case finish
@@ -30,7 +30,7 @@ final class FakeRecognizer: Recognizer, Sendable {
 
   private let announceFirstBlockHeld: AsyncStream<Void>.Continuation
   private let firstBlockGate = DispatchSemaphore(value: 0)
-  private let noted = OSAllocatedUnfairLock<[Request]>(initialState: [])
+  private let noted = OSAllocatedUnfairLock<[RecognizerRequest]>(initialState: [])
 
   /// Create a recognizer that will report having heard `script`.
   ///
@@ -68,12 +68,12 @@ final class FakeRecognizer: Recognizer, Sendable {
   }
 
   /// Note one request made of a stream.
-  fileprivate func note(_ request: Request) {
+  fileprivate func note(_ request: RecognizerRequest) {
     noted.withLock { $0.append(request) }
   }
 
   /// Every request made so far, in order.
-  var requests: [Request] {
+  var requests: [RecognizerRequest] {
     noted.withLock { $0 }
   }
 
