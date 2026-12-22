@@ -22,8 +22,17 @@ public protocol RecognizerStream {
   mutating func finish() -> String
 }
 
-/// Run Transcriptions against one recognizer.
-public struct Transcriber<R: Recognizer> {
+/// Run Transcriptions against one recognizer, one at a time.
+///
+/// Being an actor is what makes a Transcription requested while another is
+/// running wait its turn: the recognizer never serves two Recordings at
+/// once, whoever asks. That holds only among requests made of one instance,
+/// so everything that transcribes with a recognizer shares one transcriber.
+///
+/// A Transcription is synchronous work on this actor: it occupies one thread
+/// of the concurrency pool from start to end, which is tolerable only
+/// because no more than one runs at a time.
+public actor Transcriber<R: Recognizer & Sendable> {
   /// One second of audio: short enough that little is held at once, long
   /// enough that the cost of handing a Block over is negligible.
   private static var blockLength: Int { Block.sampleRate }
@@ -41,18 +50,35 @@ public struct Transcriber<R: Recognizer> {
 
   /// Run one Transcription and return the text of `recording`.
   ///
-  /// - Throws: When the Recording cannot be read as audio, or the recognizer
-  ///   cannot start.
-  public func transcribe(_ recording: URL) throws -> String {
+  /// `progress` receives the fraction of the Recording processed, from 0 to
+  /// 1, each time another Block of it has been recognized. It is called on
+  /// this actor, not where the Transcription was requested.
+  ///
+  /// A Transcription already running is waited for first. Cancelling the
+  /// task that requested the Transcription stops it within one Block, or
+  /// before it starts if it is still waiting, and whatever text was
+  /// recognized by then is discarded.
+  ///
+  /// - Throws: `CancellationError` when the Transcription is cancelled;
+  ///   another error when the Recording cannot be read as audio, or the
+  ///   recognizer cannot start.
+  public func transcribe(
+    _ recording: URL, progress: @Sendable (Double) -> Void = { _ in }
+  ) throws -> String {
+    try Task.checkCancellation()
     let reader = try BlockReader(recording: recording, blockLength: Self.blockLength)
     var stream = try recognizer.makeStream()
 
     while let block = try reader.nextBlock() {
+      try Task.checkCancellation()
       stream.accept(block)
+      progress(reader.fractionRead)
     }
     for length in Self.blockLengths(covering: Self.trailingSilenceLength) {
+      try Task.checkCancellation()
       stream.accept(Block(samples: [Float](repeating: 0, count: length)))
     }
+    try Task.checkCancellation()
     return stream.finish()
   }
 

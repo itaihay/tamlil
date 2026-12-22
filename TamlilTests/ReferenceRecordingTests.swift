@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -21,16 +22,35 @@ import TamlilEngine
   /// Guard the transcription of real Hebrew speech, within a tolerance and
   /// not word for word, because the model's Transcripts are not stable enough
   /// to pin exactly.
-  @Test func transcribesTheReferenceRecordingWithinTolerance() throws {
+  @Test func transcribesTheReferenceRecordingWithinTolerance() async throws {
     let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
     let expected = try String(
       contentsOf: #require(fixtures.url(forResource: "reference", withExtension: "txt")),
       encoding: .utf8)
 
-    let text = try Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
+    let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
 
     let errorRate = wordErrorRate(of: text, against: expected)
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
+  }
+
+  /// Guard what "No speech found." rests on: the model itself hears nothing
+  /// in silence, so that the Transcript of a silent Recording is empty.
+  @Test func transcribesASilentRecordingToAnEmptyTranscript() async throws {
+    let recording = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathExtension("wav")
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+    let silence = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+    silence.frameLength = silence.frameCapacity
+    // Scoped so that the file is closed, and so complete, before it is read.
+    do {
+      try AVAudioFile(forWriting: recording, settings: format.settings).write(from: silence)
+    }
+
+    let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
+
+    #expect(text.isEmpty, "Transcribed: \(text)")
   }
 }
 

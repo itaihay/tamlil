@@ -29,7 +29,15 @@ model couldn't be loaded."
 ## Use
 
 Tap **Choose Recording**, pick an m4a, mp3 or wav Recording from Files, and
-its text appears when the Transcription finishes.
+its text appears when the Transcription finishes. Until then a progress bar
+shows how much of the Recording has been processed, and **Cancel** stops the
+Transcription and discards its partial text.
+
+A Recording with no speech in it shows "No speech found." One that cannot be
+read as audio shows "This recording's format isn't supported."
+
+Transcriptions run one at a time: one requested while another is running
+waits for it to end.
 
 ## Build and run
 
