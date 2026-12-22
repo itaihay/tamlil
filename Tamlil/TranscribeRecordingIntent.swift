@@ -21,6 +21,8 @@ import os
 struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableIntent {
   static let title: LocalizedStringResource = "Transcribe Recording"
 
+  /// Say what the Action does where Shortcuts lists it, and name its result
+  /// so that a shortcut's later steps can speak of the Transcript.
   static let description = IntentDescription(
     "Turn a recording into Hebrew text on this phone.",
     categoryName: "Transcription",
@@ -41,6 +43,8 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   @Parameter(title: "Include Timestamps", default: true)
   var includeTimestamps: Bool
 
+  /// Read the Action as a sentence about its Recording, keeping the switch
+  /// below it rather than in the sentence, where it would not read.
   static var parameterSummary: some ParameterSummary {
     Summary("Transcribe \(\.$recording)") {
       \.$includeTimestamps
@@ -56,57 +60,68 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   ///   speech model will not load; `CancellationError` when the shortcut
   ///   itself is stopped, which is no failure to report.
   func perform() async throws -> some ReturnsValue<String> {
-    let action = TranscribeRecordingAction(transcriber: try await SharedTranscriber.transcriber())
     let reporter = TranscriptionProgress(progress)
     let file = recording
     let includingTimestamps = includeTimestamps
 
-    // Why the run ended, as only the system can say. It is written once, by
-    // the handler below, and read once the operation has thrown.
+    // Why the run ended, which only the system knows. It says so through the
+    // handler below and not through the error the work throws.
     let cancellation = OSAllocatedUnfairLock<IntentCancellationReason?>(initialState: nil)
 
     do {
       let text = try await performBackgroundTask {
-        try await file.withFile(contentType: .audio, allowOpenInPlace: true) { url, openedInPlace in
-          try await Self.text(
-            of: url, openedInPlace: openedInPlace, by: action,
-            includingTimestamps: includingTimestamps, reportingTo: reporter)
+        // Obtaining the model reads tens of megabytes of weights, which on a
+        // cold launch from a shortcut is the longest stretch of the run with
+        // nothing to report. It belongs inside the long-running task rather
+        // than in the few seconds allowed before one starts.
+        let action = TranscribeRecordingAction(
+          transcriber: try await SharedTranscriber.transcriber())
+        return try await file.withFile(contentType: .audio, allowOpenInPlace: true) {
+          url, openedInPlace in
+          // A Recording opened where it lies belongs to the shortcut and not
+          // to the app, so it may be read only between these two calls.
+          let isScoped = openedInPlace && url.startAccessingSecurityScopedResource()
+          defer {
+            if isScoped { url.stopAccessingSecurityScopedResource() }
+          }
+          return try await action.text(of: url, includingTimestamps: includingTimestamps) {
+            reporter.record($0)
+          }
         }
       } onCancel: { reason in
         cancellation.withLock { $0 = reason }
       }
       return .result(value: text)
-    } catch is CancellationError {
-      // A shortcut the person stopped wants nothing said about it; a run the
-      // system ended leaves a Recording still untranscribed, which does.
-      guard cancellation.withLock({ $0 }) == .userCancelled else {
-        throw TranscriptionFailure.interrupted
-      }
-      throw CancellationError()
-    } catch let failure as TranscriptionFailure {
-      throw failure
     } catch {
-      // All that is left to fail is reaching the Recording's audio: the
-      // shortcut passed something this app cannot read as a Recording.
-      throw TranscriptionFailure.unreadableRecording
+      throw Self.failure(for: error, endedBy: cancellation.withLock { $0 })
     }
   }
 
-  /// Transcribe the audio at `url` and return the text the shortcut receives.
+  /// Say how the Action ends, given the `error` its work threw and the
+  /// `reason` the system gave for ending the run, if it ended it at all.
   ///
-  /// A Recording opened where it lies belongs to the shortcut and not to the
-  /// app, so it may be read only between the two security-scope calls.
-  private static func text(
-    of url: URL, openedInPlace: Bool, by action: TranscribeRecordingAction<SpeechModel>,
-    includingTimestamps: Bool, reportingTo reporter: TranscriptionProgress
-  ) async throws -> String {
-    let isScoped = openedInPlace && url.startAccessingSecurityScopedResource()
-    defer {
-      if isScoped { url.stopAccessingSecurityScopedResource() }
+  /// The reason is read before the error because a run the system withdrew
+  /// surfaces as whatever the framework happened to throw, which on its own
+  /// cannot be told from a Recording that could not be read. A reason that
+  /// has yet to be recorded is no reason at all: the handler that records it
+  /// is not promised to have run by the time the work throws, and inventing
+  /// an interruption from its silence would report one for every shortcut
+  /// the person stops.
+  static func failure(
+    for error: any Error, endedBy reason: IntentCancellationReason?
+  ) -> any Error {
+    if let reason {
+      // Stopping the shortcut is the person's own doing and wants nothing
+      // said of it; a run the system ended for reasons of its own leaves a
+      // Recording still untranscribed, which does.
+      if reason == .userCancelled { return CancellationError() }
+      return TranscriptionFailure.interrupted
     }
-    return try await action.text(of: url, includingTimestamps: includingTimestamps) {
-      reporter.record($0)
-    }
+    if error is CancellationError { return error }
+    if let failure = error as? TranscriptionFailure { return failure }
+    // All that is left to fail is reaching the Recording's audio: the
+    // shortcut passed something this app cannot read as a Recording.
+    return TranscriptionFailure.unreadableRecording
   }
 }
 
@@ -116,5 +131,6 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
 /// and the protocol Apple's, and the two can only meet here: `TamlilCore`
 /// holds the words but must not depend on App Intents.
 extension TranscriptionFailure: @retroactive CustomLocalizedStringResourceConvertible {
+  /// Return the failure's own sentence, which is what Shortcuts shows.
   public var localizedStringResource: LocalizedStringResource { "\(message)" }
 }

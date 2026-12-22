@@ -9,9 +9,10 @@ import Foundation
 /// though, and that is all this does, which is what the unchecked
 /// conformance rests on.
 public struct TranscriptionProgress: @unchecked Sendable {
-  /// How finely the fraction processed is reported. A Transcription reports
-  /// once per second of audio, so this is finer than any Recording's own
-  /// reporting until it runs past a quarter of an hour.
+  /// How finely the fraction processed is reported, the last of the units
+  /// being reserved by `record(_:)`. A Transcription reports once per second
+  /// of audio, so this is finer than any Recording's own reporting until it
+  /// runs past a quarter of an hour.
   private static let units: Int64 = 1_000
 
   private let progress: Progress
@@ -25,7 +26,14 @@ public struct TranscriptionProgress: @unchecked Sendable {
   }
 
   /// Record that `fraction` of the Recording, from 0 to 1, is processed.
+  ///
+  /// The last unit is never completed, however much of the Recording has
+  /// been: once its final Block is in, the recognizer has still to turn what
+  /// it heard into Segments, and a `Progress` the system reads as finished
+  /// is one it may act on while that is still going. What tells the system
+  /// the Action is over is the Action returning.
   public func record(_ fraction: Double) {
-    progress.completedUnitCount = Int64((fraction * Double(Self.units)).rounded())
+    let completed = Int64((fraction * Double(Self.units)).rounded())
+    progress.completedUnitCount = min(completed, Self.units - 1)
   }
 }

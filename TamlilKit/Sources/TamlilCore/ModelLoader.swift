@@ -50,9 +50,9 @@ public final class ModelLoader<Model: Sendable> {
     await (attempt ?? startLoading()).value
   }
 
-  /// Begin the one attempt to obtain the model, away from the main actor so
-  /// that the screen stays responsive while tens of megabytes of weights are
-  /// read.
+  /// Begin the one attempt to obtain the model, making it away from the main
+  /// actor so that the screen stays responsive while tens of megabytes of
+  /// weights are read.
   ///
   /// The attempt is recorded before it can suspend, which is what keeps two
   /// callers arriving at once from starting one each.

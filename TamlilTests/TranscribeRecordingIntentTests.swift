@@ -42,6 +42,51 @@ import TamlilEngine
   func tellsShortcutsWhyItFailed(_ failure: TranscriptionFailure) {
     #expect(String(localized: failure.localizedStringResource) == failure.message)
   }
+
+  /// Guard a run the system ended: the person is told that the Recording is
+  /// still untranscribed, whatever the framework threw on ending it, since
+  /// the error alone cannot be told from an unreadable Recording.
+  @Test(arguments: [CancellationError() as any Error, CocoaError(.userCancelled)])
+  func reportsAnInterruptionForARunTheSystemEnded(_ error: any Error) {
+    let failure = TranscribeRecordingIntent.failure(for: error, endedBy: .timeout)
+
+    #expect(failure as? TranscriptionFailure == .interrupted)
+  }
+
+  /// Guard a shortcut the person stopped: that is their own doing, so the
+  /// Action merely ends, with nothing said about it.
+  @Test func saysNothingOfAShortcutThePersonStopped() {
+    let failure = TranscribeRecordingIntent.failure(
+      for: CancellationError(), endedBy: .userCancelled)
+
+    #expect(failure is CancellationError)
+  }
+
+  /// Guard a cancellation the system has yet to give a reason for: silence
+  /// is not an interruption, or every stopped shortcut would report one.
+  @Test func saysNothingOfACancellationNoReasonHasBeenRecordedFor() {
+    let failure = TranscribeRecordingIntent.failure(for: CancellationError(), endedBy: nil)
+
+    #expect(failure is CancellationError)
+  }
+
+  /// Guard a failure the Action already named: it reaches Shortcuts as it
+  /// is, rather than being blamed on the Recording.
+  @Test func passesOnAFailureTheActionAlreadyNamed() {
+    let failure = TranscribeRecordingIntent.failure(
+      for: TranscriptionFailure.modelUnavailable, endedBy: nil)
+
+    #expect(failure as? TranscriptionFailure == .modelUnavailable)
+  }
+
+  /// Guard everything else: once the run was not ended and the Action named
+  /// nothing, all that is left to have failed is reaching the audio.
+  @Test func blamesTheRecordingForAnythingElse() {
+    let failure = TranscribeRecordingIntent.failure(
+      for: CocoaError(.fileReadUnknown), endedBy: nil)
+
+    #expect(failure as? TranscriptionFailure == .unreadableRecording)
+  }
 }
 
 /// Specify that the app's screen and its Action transcribe through one
