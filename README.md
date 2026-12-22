@@ -42,6 +42,11 @@ read as audio shows "This recording's format isn't supported."
 Transcriptions run one at a time: one requested while another is running
 waits for it to end.
 
+**Copy** puts the Transcript on the clipboard exactly as it is shown, and
+**Share** hands that same text to the system share sheet. The screen credits
+the speech model and links to its page, as the model's CC-BY-4.0 licence
+requires.
+
 ## Build and run
 
 Open `Tamlil.xcodeproj`, choose the `Tamlil` scheme and an iOS 27 simulator,

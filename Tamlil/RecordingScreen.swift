@@ -1,10 +1,11 @@
 import SwiftUI
 import TamlilCore
 import TamlilEngine
+import UIKit
 import UniformTypeIdentifiers
 
 /// Let a person choose a Recording from Files, follow and cancel its
-/// Transcription, and read its Transcript.
+/// Transcription, and read, copy or share its Transcript.
 struct RecordingScreen: View {
   /// Where the screen stands with the Recording that was last chosen.
   private enum Stage: Equatable {
@@ -55,16 +56,36 @@ struct RecordingScreen: View {
     case .finished(let transcript) where transcript.segments.isEmpty:
       Text("No speech found.")
     case .finished(let transcript):
+      finished(transcript)
+    case .failed:
+      Text("This recording's format isn't supported.")
+    }
+  }
+
+  /// Show a finished Transcript, with the two ways of taking it out of the app.
+  ///
+  /// Copy and Share are handed the very string that is on screen, so that
+  /// what a person reads and what they pass on cannot drift apart.
+  @ViewBuilder private func finished(_ transcript: Transcript) -> some View {
+    let shown = transcript.text(includingTimestamps: true)
+
+    VStack(spacing: 16) {
       ScrollView {
-        Text(transcript.text(includingTimestamps: true))
+        Text(shown)
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       // The text is Hebrew, so it starts at the right edge whatever the
       // language of the interface around it.
       .environment(\.layoutDirection, .rightToLeft)
-    case .failed:
-      Text("This recording's format isn't supported.")
+
+      HStack(spacing: 24) {
+        Button("Copy", systemImage: "document.on.document") {
+          UIPasteboard.general.string = shown
+        }
+        ShareLink(item: shown)
+      }
+      .buttonStyle(.bordered)
     }
   }
 
