@@ -1,0 +1,53 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+  name: "TamlilKit",
+  platforms: [
+    .iOS("27.0"),
+    .macOS(.v14),
+  ],
+  products: [
+    .library(name: "TamlilCore", targets: ["TamlilCore"]),
+    .library(name: "TamlilEngine", targets: ["TamlilEngine"]),
+  ],
+  targets: [
+    // Everything that can be reasoned about without a speech engine. It must
+    // never depend on sherpa-onnx, so that it stays testable with `swift test`.
+    .target(name: "TamlilCore"),
+    .testTarget(name: "TamlilCoreTests", dependencies: ["TamlilCore"]),
+
+    // The only code that imports sherpa-onnx. It exists on iOS alone: on
+    // other platforms the target is empty.
+    .target(
+      name: "TamlilEngine",
+      dependencies: [
+        .target(name: "SherpaOnnxIOS", condition: .when(platforms: [.iOS])),
+        .target(name: "OnnxRuntimeIOS", condition: .when(platforms: [.iOS])),
+      ],
+      linkerSettings: [
+        .linkedLibrary("c++", .when(platforms: [.iOS])),
+        .linkedFramework("CoreML", .when(platforms: [.iOS])),
+      ]
+    ),
+    .testTarget(name: "TamlilEngineTests", dependencies: ["TamlilEngine"]),
+
+    // sherpa-onnx 2.0.4 and the onnxruntime 1.28.2 it is built against, taken
+    // as the release archives and checksums that the sherpa-onnx Swift package
+    // itself declares. That package cannot be a dependency: resolving it also
+    // downloads its macOS archives, which SwiftPM refuses to extract because
+    // they contain dangling symlinks.
+    .binaryTarget(
+      name: "SherpaOnnxIOS",
+      url:
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/xcframework/sherpa-onnx-v2.0.4-ios-static.xcframework.zip",
+      checksum: "4a4e58ea56acfb240003cb2fcf15c88117b3afbc75e779ab7fa12c7a005c8979"
+    ),
+    .binaryTarget(
+      name: "OnnxRuntimeIOS",
+      url:
+        "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-ios-static-xcframework-1.28.2.xcframework.zip",
+      checksum: "2c2299acbb461d26d4bac4bc85985d40e7c7177ed6072703ae0846d88b0b4599"
+    ),
+  ]
+)
