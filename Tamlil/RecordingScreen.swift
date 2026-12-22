@@ -4,7 +4,7 @@ import TamlilEngine
 import UniformTypeIdentifiers
 
 /// Let a person choose a Recording from Files, follow and cancel its
-/// Transcription, and read its text.
+/// Transcription, and read its Transcript.
 struct RecordingScreen: View {
   /// Where the screen stands with the Recording that was last chosen.
   private enum Stage: Equatable {
@@ -12,7 +12,7 @@ struct RecordingScreen: View {
     /// A Transcription was requested, and this fraction of the Recording
     /// has been processed.
     case transcribing(Double)
-    case finished(String)
+    case finished(Transcript)
     case failed
   }
 
@@ -52,11 +52,11 @@ struct RecordingScreen: View {
       Text(ModelStatus.loaded.message)
     case .transcribing(let fraction):
       ProgressView("Transcribing…", value: fraction)
-    case .finished(let text) where text.isEmpty:
+    case .finished(let transcript) where transcript.segments.isEmpty:
       Text("No speech found.")
-    case .finished(let text):
+    case .finished(let transcript):
       ScrollView {
-        Text(text)
+        Text(transcript.text(includingTimestamps: true))
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -77,7 +77,7 @@ struct RecordingScreen: View {
   }
 
   /// Run one Transcription of `recording`, showing its progress as it goes
-  /// and its text once it has finished.
+  /// and its Transcript once it has finished.
   ///
   /// Once its task is cancelled the screen belongs to whatever came next,
   /// so from then on this leaves the stage alone.
@@ -95,26 +95,26 @@ struct RecordingScreen: View {
     // behind the recognizer skips ahead instead of queueing updates.
     let (fractions, reports) = AsyncStream.makeStream(
       of: Double.self, bufferingPolicy: .bufferingNewest(1))
-    async let outcome = text(of: recording, by: transcriber, reportingTo: reports)
+    async let outcome = transcript(of: recording, by: transcriber, reportingTo: reports)
     for await fraction in fractions where !Task.isCancelled {
       stage = .transcribing(fraction)
     }
 
-    let text = await outcome
+    let transcript = await outcome
     guard !Task.isCancelled else { return }
-    stage = text.map(Stage.finished) ?? .failed
+    stage = transcript.map(Stage.finished) ?? .failed
   }
 }
 
-/// Return the text of `recording`, or `nil` if its Transcription failed or
+/// Return the Transcript of `recording`, or `nil` if its Transcription failed or
 /// was cancelled.
 ///
 /// Each fraction of the Recording processed goes to `reports`, which is
 /// finished when the Transcription ends, however it ends.
-private func text(
+private func transcript(
   of recording: URL, by transcriber: Transcriber<SpeechModel>,
   reportingTo reports: AsyncStream<Double>.Continuation
-) async -> String? {
+) async -> Transcript? {
   defer { reports.finish() }
   return try? await transcriber.transcribe(recording) { reports.yield($0) }
 }

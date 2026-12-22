@@ -29,9 +29,12 @@ model couldn't be loaded."
 ## Use
 
 Tap **Choose Recording**, pick an m4a, mp3 or wav Recording from Files, and
-its text appears when the Transcription finishes. Until then a progress bar
-shows how much of the Recording has been processed, and **Cancel** stops the
-Transcription and discards its partial text.
+its Transcript appears when the Transcription finishes: one line per Segment,
+each prefixed with the time at which it starts, such as `[0:03]`, or
+`[1:02:45]` past an hour. A Segment ends wherever the engine detects a pause, and
+after 20 seconds of speech without one. Until then a progress bar shows how
+much of the Recording has been processed, and **Cancel** stops the
+Transcription and discards what was recognized so far.
 
 A Recording with no speech in it shows "No speech found." One that cannot be
 read as audio shows "This recording's format isn't supported."

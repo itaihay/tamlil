@@ -11,13 +11,13 @@ private enum Request: Equatable {
   case finish
 }
 
-/// Stand in for the speech engine: note every request, and answer with a
-/// scripted text when the audio is declared finished.
+/// Stand in for the speech engine: note every request, and answer with
+/// scripted Segments when the audio is declared finished.
 ///
 /// The requests are kept behind a lock, so that a test may read them while
 /// the Transcription it started runs elsewhere.
 private final class FakeRecognizer: Recognizer, Sendable {
-  let script: String
+  let script: [Segment]
 
   /// After how many accepted Blocks the person presses Cancel, if ever.
   let cancellationPoint: Int?
@@ -39,7 +39,7 @@ private final class FakeRecognizer: Recognizer, Sendable {
   /// stalls in its first Block, which keeps one Transcription running for
   /// as long as a test needs to request another.
   init(
-    saying script: String = "", cancellingAfter cancellationPoint: Int? = nil,
+    hearing script: [Segment] = [], cancellingAfter cancellationPoint: Int? = nil,
     holdingFirstBlock: Bool = false
   ) {
     self.script = script
@@ -99,8 +99,8 @@ private struct FakeStream: RecognizerStream {
     }
   }
 
-  /// Note the end of the audio and report the scripted text.
-  func finish() -> String {
+  /// Note the end of the audio and report the scripted Segments.
+  func finish() -> [Segment] {
     recognizer.note(.finish)
     return recognizer.script
   }
@@ -112,16 +112,34 @@ private struct FakeStream: RecognizerStream {
 /// concurrency pool inside the fake recognizer: run together on a machine
 /// with few cores, they could stall every thread and never be released.
 @Suite(.serialized) struct TranscriberTests {
-  /// Guard the point of it all: what the recognizer heard is the Transcript.
-  @Test func returnsTheTextTheRecognizerHeard() async throws {
+  /// Guard the point of it all: the Segments the recognizer ended at
+  /// pauses, in the order spoken, are the Transcript.
+  @Test func returnsTheSegmentsTheRecognizerHeard() async throws {
     let recording = try writeRecording(
-      channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
+      channels: [tone(frequency: 440, seconds: 8, sampleRate: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(saying: "בוקר טוב")
+    let segments = [
+      Segment(start: 0.5, end: 2, text: "בוקר טוב"),
+      Segment(start: 4, end: 7.5, text: "מה שלומך?"),
+    ]
 
-    let text = try await Transcriber(recognizer: recognizer).transcribe(recording)
+    let transcript = try await Transcriber(recognizer: FakeRecognizer(hearing: segments))
+      .transcribe(recording)
 
-    #expect(text == "בוקר טוב")
+    #expect(transcript == Transcript(segments: segments))
+  }
+
+  /// Guard against times beyond the end of the Recording: the recognizer
+  /// places a last token in the silence that is fed after the audio.
+  @Test func endsNoSegmentLaterThanTheRecordingDoes() async throws {
+    let recording = try writeRecording(
+      channels: [tone(frequency: 440, seconds: 2.5, sampleRate: 16_000)], sampleRate: 16_000)
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let recognizer = FakeRecognizer(hearing: [Segment(start: 1, end: 3.25, text: "בוקר טוב.")])
+
+    let transcript = try await Transcriber(recognizer: recognizer).transcribe(recording)
+
+    #expect(transcript.segments == [Segment(start: 1, end: 2.5, text: "בוקר טוב.")])
   }
 
   /// Guard what the progress bar shows: after each Block, the fraction of
@@ -159,12 +177,13 @@ private struct FakeStream: RecognizerStream {
   }
 
   /// Guard Cancel: the Transcription stops at the next Block instead of
-  /// running to the end, and hands back no text at all.
+  /// running to the end, and hands back no Transcript at all.
   @Test func stopsAtTheNextBlockWithoutAnyTextWhenCancelled() async throws {
     let recording = try writeRecording(
       channels: [tone(frequency: 440, seconds: 3, sampleRate: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(saying: "בוקר", cancellingAfter: 1)
+    let recognizer = FakeRecognizer(
+      hearing: [Segment(start: 0, end: 1, text: "בוקר")], cancellingAfter: 1)
 
     let transcription = Task {
       try await Transcriber(recognizer: recognizer).transcribe(recording)
@@ -181,11 +200,11 @@ private struct FakeStream: RecognizerStream {
     let recording = try writeRecording(
       channels: [[Float](repeating: 0, count: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(saying: "")
+    let recognizer = FakeRecognizer()
 
-    let text = try await Transcriber(recognizer: recognizer).transcribe(recording)
+    let transcript = try await Transcriber(recognizer: recognizer).transcribe(recording)
 
-    #expect(text == "")
+    #expect(transcript.segments.isEmpty)
     #expect(recognizer.requests.last == .finish)
   }
 
@@ -226,12 +245,13 @@ private struct FakeStream: RecognizerStream {
   }
 
   /// Guard Cancel once the Recording itself is used up: the Transcription
-  /// still stops, short of asking the recognizer for its text.
+  /// still stops, short of asking the recognizer for its Segments.
   @Test func stopsWithoutAnyTextWhenCancelledDuringTheTrailingSilence() async throws {
     let recording = try writeRecording(
       channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(saying: "בוקר", cancellingAfter: 2)
+    let recognizer = FakeRecognizer(
+      hearing: [Segment(start: 0, end: 1, text: "בוקר")], cancellingAfter: 2)
 
     let transcription = Task {
       try await Transcriber(recognizer: recognizer).transcribe(recording)
