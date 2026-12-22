@@ -47,6 +47,30 @@ waits for it to end.
 the speech model and links to its page, as the model's CC-BY-4.0 licence
 requires.
 
+## Use from Shortcuts
+
+Tamlil offers Shortcuts one Action, **Transcribe Recording**: a shortcut
+hands it a Recording and receives the Transcript as text. **Include
+Timestamps**, on by default, chooses between the timestamped lines the screen
+shows and the same lines without the prefix.
+
+The Action runs without Tamlil coming to the foreground, and without the
+time limit an ordinary background Action has, because it does its work in
+iOS 27's long-running mode (see
+[ADR 0001](docs/adr/0001-ios-27-only-long-running-intent.md)). It reports how
+far it has got throughout, which that mode requires and the Lock Screen
+shows.
+
+Stopping the shortcut cancels the Transcription. A Recording with no speech
+in it yields empty text; one that cannot be read fails the Action with "This
+recording's format isn't supported."; and a run the system ends early fails
+with "Transcription was interrupted. Open Tamlil to transcribe this
+recording."
+
+The Action and the screen transcribe through the one transcriber, so their
+Transcriptions never run at the same time: a shortcut run while the screen is
+already transcribing waits its turn.
+
 ## Build and run
 
 Open `Tamlil.xcodeproj`, choose the `Tamlil` scheme and an iOS 27 simulator,

@@ -26,8 +26,12 @@ private final class Counter: @unchecked Sendable {
 }
 
 /// Specify what the screen is told as the speech model is obtained.
+///
+/// The tests run one after another because one stalls a thread of the
+/// concurrency pool inside the closure that makes the model: run together on
+/// a machine with few cores, they could stall every thread at once.
 @MainActor
-@Suite struct ModelLoaderTests {
+@Suite(.serialized) struct ModelLoaderTests {
   /// Guard the wording shown while the launch-time load is still running.
   @Test func saysTheModelIsLoadingBeforeLoadFinishes() {
     let loader = ModelLoader { FakeModel() }
@@ -69,5 +73,40 @@ private final class Counter: @unchecked Sendable {
     await loader.load()
 
     #expect(made.count == 1)
+  }
+
+  /// Guard what a caller that needs the model itself, and not merely a
+  /// status to show, depends on: asked while a load is already running,
+  /// `load()` waits for it instead of returning with nothing obtained yet.
+  ///
+  /// The Shortcuts Action is such a caller, and the app's screen starts a
+  /// load the moment it appears, so the two overlap whenever a shortcut runs
+  /// while Tamlil is still starting up.
+  @Test func waitsForALoadAlreadyRunningRatherThanReturningWithNoModel() async {
+    let (underway, announceUnderway) = AsyncStream.makeStream(of: Void.self)
+    let gate = DispatchSemaphore(value: 0)
+    let loader = ModelLoader {
+      announceUnderway.yield()
+      gate.wait()
+      return FakeModel()
+    }
+
+    let first = Task { await loader.load() }
+    for await _ in underway { break }
+    let second = Task { @MainActor in
+      await loader.load()
+      return loader.model
+    }
+    // Released from elsewhere and a little later, so that a `load()` which
+    // waits is free to finish, while one that returns early is caught
+    // holding no model.
+    let release = Task.detached {
+      try? await Task.sleep(for: .milliseconds(100))
+      gate.signal()
+    }
+
+    #expect(await second.value == FakeModel())
+    await first.value
+    await release.value
   }
 }

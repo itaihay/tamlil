@@ -1,0 +1,31 @@
+import Foundation
+
+/// Show how far one Transcription has got, in the form the system reads.
+///
+/// A long-running intent is watched through a `Progress`, which a
+/// Transcription cannot write to directly: it is neither `Sendable` nor
+/// reached from the thread the recognizer decodes on. Updating a
+/// `Progress`'s completed count is documented as safe from any thread,
+/// though, and that is all this does, which is what the unchecked
+/// conformance rests on.
+public struct TranscriptionProgress: @unchecked Sendable {
+  /// How finely the fraction processed is reported. A Transcription reports
+  /// once per second of audio, so this is finer than any Recording's own
+  /// reporting until it runs past a quarter of an hour.
+  private static let units: Int64 = 1_000
+
+  private let progress: Progress
+
+  /// Take `progress` over as the whole of one Transcription, which has yet
+  /// to process any of its Recording.
+  public init(_ progress: Progress) {
+    progress.totalUnitCount = Self.units
+    progress.completedUnitCount = 0
+    self.progress = progress
+  }
+
+  /// Record that `fraction` of the Recording, from 0 to 1, is processed.
+  public func record(_ fraction: Double) {
+    progress.completedUnitCount = Int64((fraction * Double(Self.units)).rounded())
+  }
+}

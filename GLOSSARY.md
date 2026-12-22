@@ -23,3 +23,7 @@ _Avoid_: Chunk, piece, buffer
 **Segment**:
 A span of speech within a recording that has a start time and an end time and carries its own text.
 _Avoid_: Chunk, line, cue
+
+**Action**:
+The ability Tamlil offers to Shortcuts: a shortcut hands it a **Recording** and receives the **Transcript** as text. Declared to the system as an App Intent, which is the framework's word for it and not the domain's.
+_Avoid_: Shortcut, command, integration
