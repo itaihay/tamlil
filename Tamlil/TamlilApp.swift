@@ -7,9 +7,9 @@ import TamlilEngine
 /// model throughout.
 @main
 struct TamlilApp: App {
-  /// The one transcriber for the whole app: Transcriptions run one at a
-  /// time only among those requested of the same transcriber.
-  @State private var loader = ModelLoader { try Transcriber(recognizer: SpeechModel.bundled()) }
+  /// The process's one loader, which the Shortcuts Action waits on too, so
+  /// that the screen and the Action transcribe through the same transcriber.
+  @State private var loader = SharedTranscriber.loader
 
   var body: some Scene {
     WindowGroup {

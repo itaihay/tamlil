@@ -58,7 +58,7 @@ struct RecordingScreen: View {
     case .finished(let transcript):
       finished(transcript)
     case .failed:
-      Text("This recording's format isn't supported.")
+      Text(TranscriptionFailure.unreadableRecording.message)
     }
   }
 
