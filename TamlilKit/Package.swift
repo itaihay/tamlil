@@ -22,6 +22,7 @@ let package = Package(
     .target(
       name: "TamlilEngine",
       dependencies: [
+        "TamlilCore",
         .target(name: "SherpaOnnxIOS", condition: .when(platforms: [.iOS])),
         .target(name: "OnnxRuntimeIOS", condition: .when(platforms: [.iOS])),
       ],

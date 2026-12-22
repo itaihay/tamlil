@@ -1,7 +1,8 @@
 import SwiftUI
 import TamlilCore
 
-/// State where the speech model stands, as the app's one screen for now.
+/// State where the speech model stands, while there is no model to
+/// transcribe with.
 struct ModelStatusScreen: View {
   let status: ModelStatus
 
@@ -12,8 +13,8 @@ struct ModelStatusScreen: View {
   }
 }
 
-#Preview("Loaded") {
-  ModelStatusScreen(status: .loaded)
+#Preview("Loading") {
+  ModelStatusScreen(status: .loading)
 }
 
 #Preview("Failed") {

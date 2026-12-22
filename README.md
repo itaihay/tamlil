@@ -26,6 +26,11 @@ files that are already in place.
 An app built without the model files still launches, and shows "The speech
 model couldn't be loaded."
 
+## Use
+
+Tap **Choose Recording**, pick an m4a, mp3 or wav Recording from Files, and
+its text appears when the Transcription finishes.
+
 ## Build and run
 
 Open `Tamlil.xcodeproj`, choose the `Tamlil` scheme and an iOS 27 simulator,
@@ -60,8 +65,10 @@ thin app on top:
 (cd TamlilKit && xcodebuild test -scheme TamlilKit-Package \
   -destination 'platform=iOS Simulator,name=iPhone 17')
 
-# App: proves the engine loads the model bundled into the app.
-# Fails unless the model has been fetched.
+# App: proves the engine loads the model bundled into the app, and that the
+# reference Recording in `fixtures` is transcribed to within a word-error
+# tolerance of its expected Transcript. Fails unless the model has been
+# fetched.
 xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
