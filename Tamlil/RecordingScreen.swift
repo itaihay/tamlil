@@ -4,8 +4,9 @@ import TamlilEngine
 import UIKit
 import UniformTypeIdentifiers
 
-/// Let a person choose a Recording from Files, follow and cancel its
-/// Transcription, and read, copy or share its Transcript.
+/// Let a person choose a Recording from Files, or share one from another
+/// app, then follow and cancel its Transcription, and read, copy or share
+/// its Transcript.
 struct RecordingScreen: View {
   /// Where the screen stands with the Recording that was last chosen.
   private enum Stage: Equatable {
@@ -18,9 +19,17 @@ struct RecordingScreen: View {
   }
 
   let transcriber: Transcriber<SpeechModel>
+  let sharedRecordings: SharedRecordings
 
   @State private var stage = Stage.waiting
   @State private var isChoosing = false
+
+  /// The file name of the Recording that was last chosen.
+  @State private var recordingName = ""
+
+  /// Whether a shared Recording was refused since the last Transcription
+  /// was started.
+  @State private var hasRefused = false
 
   /// The task behind the Transcription on screen, kept so Cancel can reach it.
   @State private var transcription: Task<Void, Never>?
@@ -30,7 +39,17 @@ struct RecordingScreen: View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-      if case .transcribing = stage {
+      // A line rather than an alert, because an alert cannot appear while
+      // the screen is presenting something else, and a refusal that goes
+      // unseen looks like a Recording that was lost.
+      if hasRefused {
+        Text(TranscriptionFailure.alreadyTranscribing.message)
+          .font(.callout)
+          .foregroundStyle(.red)
+          .multilineTextAlignment(.center)
+      }
+
+      if isTranscribing {
         Button("Cancel", role: .cancel) { cancel() }
           .buttonStyle(.bordered)
       } else {
@@ -42,9 +61,10 @@ struct RecordingScreen: View {
     .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
       result in
       guard case .success(let recording) = result else { return }
-      transcription?.cancel()
-      transcription = Task { await transcribe(recording) }
+      start(recording)
     }
+    // Asked on appearing too, for a Recording whose sharing launched the app.
+    .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }
 
   @ViewBuilder private var content: some View {
@@ -52,7 +72,11 @@ struct RecordingScreen: View {
     case .waiting:
       Text(ModelStatus.loaded.message)
     case .transcribing(let fraction):
-      ProgressView("Transcribing…", value: fraction)
+      ProgressView(value: fraction) {
+        Text("Transcribing…")
+      } currentValueLabel: {
+        Text(recordingName)
+      }
     case .finished(let transcript) where transcript.segments.isEmpty:
       Text("No speech found.")
     case .finished(let transcript):
@@ -89,6 +113,39 @@ struct RecordingScreen: View {
     }
   }
 
+  /// Start transcribing each Recording that another app has shared, or refuse
+  /// it when a Transcription is already running.
+  ///
+  /// The stage is asked as well as the transcriber, because a Transcription
+  /// started here an instant ago may not have reached the transcriber yet.
+  private func openArrivals() {
+    for recording in sharedRecordings.takeArrivals() {
+      // The files picker would hide whatever the screen now has to say.
+      isChoosing = false
+      if isTranscribing || transcriber.isTranscribing {
+        sharedRecordings.discard(recording)
+        hasRefused = true
+      } else {
+        start(recording)
+      }
+    }
+  }
+
+  /// Whether the screen is showing a Transcription that has yet to end.
+  private var isTranscribing: Bool {
+    if case .transcribing = stage { true } else { false }
+  }
+
+  /// Begin the Transcription of `recording`, in place of whatever the screen
+  /// was showing.
+  private func start(_ recording: URL) {
+    transcription?.cancel()
+    hasRefused = false
+    recordingName = recording.lastPathComponent
+    stage = .transcribing(0)
+    transcription = Task { await transcribe(recording) }
+  }
+
   /// Give up the Transcription on screen and return to waiting at once,
   /// without waiting for the Block in hand to be recognized.
   private func cancel() {
@@ -103,7 +160,8 @@ struct RecordingScreen: View {
   /// Once its task is cancelled the screen belongs to whatever came next,
   /// so from then on this leaves the stage alone.
   private func transcribe(_ recording: URL) async {
-    stage = .transcribing(0)
+    // A shared Recording is a copy that only this Transcription reads.
+    defer { sharedRecordings.discard(recording) }
 
     // A Recording picked from Files lives outside the app's sandbox and
     // can be read only between these two calls.
