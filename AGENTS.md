@@ -1,3 +1,9 @@
+## Where agent work happens
+
+Do every piece of agent work in its own git worktree, on its own feature branch: never in the main checkout, and never on `main`. Agents run on this repo several at a time, and a worktree is what keeps one agent's edits, builds and branch clear of another's.
+
+Name the branch for the work rather than for the worktree holding it, in lower-case words joined by hyphens, as in `copy-share-attribution`.
+
 ## Agent skills
 
 ### Issue tracker
