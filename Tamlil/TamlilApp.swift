@@ -11,12 +11,17 @@ struct TamlilApp: App {
   /// that the screen and the Action transcribe through the same transcriber.
   @State private var loader = SharedTranscriber.loader
 
+  /// The Recordings other apps have shared, kept here rather than in the
+  /// screen that transcribes them because sharing one can launch the app,
+  /// and so precede that screen.
+  @State private var sharedRecordings = SharedRecordings()
+
   var body: some Scene {
     WindowGroup {
       VStack(spacing: 0) {
         Group {
           if let transcriber = loader.model {
-            RecordingScreen(transcriber: transcriber)
+            RecordingScreen(transcriber: transcriber, sharedRecordings: sharedRecordings)
           } else {
             ModelStatusScreen(status: loader.status)
           }
@@ -26,6 +31,7 @@ struct TamlilApp: App {
         credit
       }
       .task { await loader.load() }
+      .onOpenURL { sharedRecordings.receive($0) }
     }
   }
 

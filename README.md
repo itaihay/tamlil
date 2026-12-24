@@ -39,8 +39,15 @@ Transcription and discards what was recognized so far.
 A Recording with no speech in it shows "No speech found." One that cannot be
 read as audio shows "This recording's format isn't supported."
 
-Transcriptions run one at a time: one requested while another is running
-waits for it to end.
+Transcriptions run one at a time: one chosen here while a shortcut's is
+running waits for it to end.
+
+A Recording can also be shared to Tamlil from another app, such as Voice
+Memos, Files or Mail: choose Tamlil in the share sheet, and the app opens and
+starts the Transcription at once. Tamlil works on a copy of its own, which it
+deletes afterwards. A Recording shared while a Transcription is running,
+whether the screen or a shortcut started it, is refused with a message, and
+the running one carries on.
 
 **Copy** puts the Transcript on the clipboard exactly as it is shown, and
 **Share** hands that same text to the system share sheet. The screen credits

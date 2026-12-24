@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Turn streamed speech into text.
 ///
@@ -45,6 +46,16 @@ public actor Transcriber<R: Recognizer & Sendable> {
 
   private let recognizer: R
 
+  /// Whether a Transcription is running, kept behind a lock because the
+  /// actor itself cannot answer until that Transcription has ended.
+  private let running = OSAllocatedUnfairLock(initialState: false)
+
+  /// Whether a Transcription is running at this moment, whoever asked for it.
+  ///
+  /// It is answered at once, for a caller that would rather turn a Recording
+  /// away than have it wait. It promises nothing about the next moment.
+  public nonisolated var isTranscribing: Bool { running.withLock { $0 } }
+
   /// Create a transcriber that recognizes speech with `recognizer`.
   public init(recognizer: R) {
     self.recognizer = recognizer
@@ -68,6 +79,9 @@ public actor Transcriber<R: Recognizer & Sendable> {
     _ recording: URL, progress: @Sendable (Double) -> Void = { _ in }
   ) throws -> Transcript {
     try Task.checkCancellation()
+    running.withLock { $0 = true }
+    defer { running.withLock { $0 = false } }
+
     let reader = try BlockReader(recording: recording, blockLength: Self.blockLength)
     var stream = try recognizer.makeStream()
 
