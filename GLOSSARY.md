@@ -29,8 +29,12 @@ The ability Tamlil offers to Shortcuts: a shortcut hands it a **Recording** and 
 _Avoid_: Shortcut, command, integration
 
 **Library**:
-The **Recordings** a person chose to keep in Tamlil, each with its **Transcripts**, at most one per speech model.
+The **Recordings** a person chose to keep in Tamlil, each held once however often it is added, with its **Transcripts**, at most one per speech model.
 _Avoid_: History, list, archive
+
+**Entry**:
+One **Recording**'s place in the **Library**: its name, the kept audio, its **Transcripts**, and where its **Transcription** stands.
+_Avoid_: Item, row, record
 
 **Speaker**:
 One person heard in a **Recording**, known only by a number given in order of first appearance. A number means nothing outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
