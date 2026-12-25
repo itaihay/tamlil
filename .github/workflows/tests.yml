@@ -24,7 +24,9 @@ jobs:
 
       - name: Test the core target
         working-directory: TamlilKit
-        run: swift test
+        # One at a time, because tests in several suites stall a thread each,
+        # and the runner's few cores give it no thread to spare.
+        run: swift test --no-parallel
 
   simulator:
     name: Engine and app (simulator)
