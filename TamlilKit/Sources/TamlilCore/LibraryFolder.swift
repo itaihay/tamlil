@@ -6,8 +6,8 @@ import Foundation
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: Codable, Sendable {
-  /// 2 added `includesTimestamps`.
-  static let currentFormat = 2
+  /// 2 added `includesTimestamps`, and 3 `folder`.
+  static let currentFormat = 3
 
   fileprivate(set) var formatVersion = currentFormat
   var name: String
@@ -29,6 +29,11 @@ struct EntryDetails: Codable, Sendable {
   /// Whether the Transcript is shown with timestamps, or `nil` in an Entry
   /// from before that could be chosen, when it always was.
   var includesTimestamps: Bool?
+
+  /// The Folder it is in, or `nil` on the main page, where every Entry from
+  /// before there were Folders is. One that does not exist means the main page
+  /// too, and is kept in case the list of Folders can be read again.
+  var folder: UUID?
 
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {
@@ -52,13 +57,27 @@ private struct SavedTranscript: Codable {
   let segments: [SavedSegment]
 }
 
-/// Read and write the Library's files, laid out as ADR 0004 describes.
+/// Hold what is written to disk of the Folders, all in one file.
+private struct SavedFolders: Codable {
+  static let currentFormat = 1
+
+  let formatVersion: Int
+  let folders: [FolderTree.Node]
+}
+
+/// Read and write the Library's files, laid out as ADR 0004 and ADR 0006
+/// describe.
+///
+/// Its name means the directory they are in, not one of the person's Folders.
 ///
 /// It knows nothing of the queue: what an Entry's state should be is for the
 /// `Library` to decide, and only recorded here.
 struct LibraryFolder: Sendable {
   /// A file was written by a later version of Tamlil than this one.
   private struct UnknownFormat: Error {}
+
+  /// The Folders in a file contradict each other.
+  private struct ImpossibleFolders: Error {}
 
   /// Where every complete Entry has a folder, named by its id.
   private let entries: URL
@@ -68,9 +87,13 @@ struct LibraryFolder: Sendable {
   /// crosses to another volume.
   private let incoming: URL
 
+  /// The list of Folders, which is missing until the first is made.
+  private let foldersFile: URL
+
   init(directory: URL) {
     entries = directory.appending(path: "Entries", directoryHint: .isDirectory)
     incoming = directory.appending(path: "Incoming", directoryHint: .isDirectory)
+    foldersFile = directory.appending(path: "Folders.json")
   }
 
   /// Delete what was left behind by an addition or a deletion that was cut
@@ -102,6 +125,30 @@ struct LibraryFolder: Sendable {
     var details = details
     details.formatVersion = EntryDetails.currentFormat
     try JSONEncoder().encode(details).write(to: detailsFile(of: id), options: .atomic)
+  }
+
+  /// Read the Folders, of which there are none before the first is made.
+  ///
+  /// - Throws: When there is a list of them that cannot be understood.
+  func readFolders() throws -> FolderTree {
+    let data: Data
+    do {
+      data = try Data(contentsOf: foldersFile)
+    } catch CocoaError.fileReadNoSuchFile {
+      return FolderTree()
+    }
+    let saved = try JSONDecoder().decode(SavedFolders.self, from: data)
+    guard saved.formatVersion <= SavedFolders.currentFormat else { throw UnknownFormat() }
+    guard let folders = FolderTree(nodes: saved.folders) else { throw ImpossibleFolders() }
+    return folders
+  }
+
+  /// Replace the list of Folders.
+  func write(_ folders: FolderTree) throws {
+    let saved = SavedFolders(formatVersion: SavedFolders.currentFormat, folders: folders.nodes)
+    try FileManager.default.createDirectory(
+      at: foldersFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONEncoder().encode(saved).write(to: foldersFile, options: .atomic)
   }
 
   /// Copy `recording` into a new Entry `id` with these `details` and, if there

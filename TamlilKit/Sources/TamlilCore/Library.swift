@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// Keep the Recordings a person adds, transcribe them one after another, and
-/// hold on to their Transcripts, or to one that was made elsewhere.
+/// Keep the Recordings a person adds, transcribe them one after another, hold
+/// on to their Transcripts, or to one that was made elsewhere, and keep them
+/// sorted into the person's Folders.
 ///
 /// Everything a screen shows of an Entry comes from here, and everything here
 /// is on disk before it is shown, except how far the running Transcription
@@ -39,6 +40,12 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Entries, kept in the order of `entries`.
   private var records: [Record]
 
+  private var tree: FolderTree
+
+  /// Whether the Folders on disk were understood. If not, they are left as they
+  /// are, and none is shown or made.
+  @ObservationIgnored private let canChangeFolders: Bool
+
   @ObservationIgnored private let folder: LibraryFolder
   @ObservationIgnored private let model: ModelID
   @ObservationIgnored private let transcriber: @MainActor () async throws -> Transcriber<R>
@@ -59,6 +66,9 @@ public final class Library<R: Recognizer & Sendable> {
 
   /// The words being searched for, while a search is on.
   private var words: SearchWords?
+
+  /// The Folder that is searched, or `nil` for the whole Library.
+  private var searchedPlace: Folder.ID?
 
   /// What the last search to be done found out about each Entry, and the words
   /// it was for, which are the ones before `words` while those are looked for.
@@ -87,6 +97,10 @@ public final class Library<R: Recognizer & Sendable> {
     self.continued = continued
     self.transcriber = transcriber
 
+    let savedTree = try? folder.readFolders()
+    canChangeFolders = savedTree != nil
+    tree = savedTree ?? FolderTree()
+
     folder.removeLeftovers()
     records = folder.readAll().map { Record(id: $0.id, details: $0.details) }
     records.sort(by: Self.isNewer)
@@ -113,19 +127,25 @@ public final class Library<R: Recognizer & Sendable> {
     return record(holding: digest)?.entry
   }
 
-  /// Save a copy of `recording` as a new Entry with these `options` and put it
-  /// at the end of the queue, unless the Library already holds the same audio.
+  /// Save a copy of `recording` as a new Entry in `place` with these `options`
+  /// and put it at the end of the queue, unless the Library already holds the
+  /// same audio, wherever that is.
+  ///
+  /// If `place` is deleted before the copy is made, the Entry is on the main
+  /// page.
   ///
   /// It returns once the copy is made, without waiting for the Transcription.
   /// The file may be one the person picked from outside the app's sandbox.
-  public func add(_ recording: URL, options: TranscriptionOptions) async -> Addition {
-    await addInTurn(recording, transcript: nil, options: options)
+  public func add(
+    _ recording: URL, to place: Folder.ID? = nil, options: TranscriptionOptions
+  ) async -> Addition {
+    await addInTurn(recording, to: place, transcript: nil, options: options)
   }
 
   /// Save a copy of `recording` together with the `transcript` already made of
   /// it, as a new Entry that is finished and has these `options`, unless the
   /// Library already holds the same audio. That Entry is then left as it is,
-  /// whether or not it has a Transcript.
+  /// whether or not it has a Transcript. The new one is on the main page.
   ///
   /// Nothing is transcribed, so this neither joins the queue nor asks to run in
   /// the background. The Transcript has to come from the model this Library was
@@ -134,7 +154,7 @@ public final class Library<R: Recognizer & Sendable> {
   public func save(
     _ recording: URL, with transcript: Transcript, options: TranscriptionOptions
   ) async -> Addition {
-    await addInTurn(recording, transcript: transcript, options: options)
+    await addInTurn(recording, to: nil, transcript: transcript, options: options)
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -204,6 +224,145 @@ public final class Library<R: Recognizer & Sendable> {
     folder.transcript(of: id, preferring: model)
   }
 
+  // MARK: - Folders
+
+  /// Return the Folders directly in `place`, by name.
+  public func folders(in place: Folder.ID?) -> [Folder] {
+    present(tree.folders(in: place))
+  }
+
+  /// Return the Folder `id`, wherever it is, or `nil` if there is none.
+  public func folder(_ id: Folder.ID) -> Folder? {
+    tree.folder(id).flatMap { present([$0]).first }
+  }
+
+  /// Return the Entries directly in `place`, the most recently added first.
+  public func entries(in place: Folder.ID?) -> [Entry] {
+    let place = tree.existing(place)
+    return records.filter { tree.existing($0.details.folder) == place }.map(\.entry)
+  }
+
+  /// Return the Folders to open one after another, from the main page, to get to
+  /// the Entry `id`: none if it is on the main page itself.
+  public func path(to id: Entry.ID) -> [Folder.ID] {
+    tree.path(to: record(id)?.details.folder)
+  }
+
+  /// Make a Folder named `name` in `place`, and return its id.
+  ///
+  /// The name loses the spaces and line breaks around it. Nothing is made when
+  /// this throws.
+  @discardableResult
+  public func makeFolder(
+    named name: String, in place: Folder.ID?
+  ) throws(FolderFailure) -> Folder.ID {
+    var changed = tree
+    let id = try changed.make(named: name, in: place)
+    try save(changed)
+    return id
+  }
+
+  /// Give the Folder `id` the name `name`, without the spaces and line breaks
+  /// around it. It keeps the name it had when this throws.
+  public func renameFolder(_ id: Folder.ID, to name: String) throws(FolderFailure) {
+    var changed = tree
+    try changed.rename(id, to: name)
+    try save(changed)
+  }
+
+  /// Put these Entries and Folders in `place`, each Folder with all that is in
+  /// it. Transcriptions go on undisturbed.
+  ///
+  /// - Throws: `notWritten` when writing failed partway, and what was moved by
+  ///   then stays moved. After any other failure nothing has moved.
+  public func move(
+    entries: Set<Entry.ID>, folders: Set<Folder.ID>, to place: Folder.ID?
+  ) throws(FolderFailure) {
+    try checkFoldersCanChange()
+    var changed = tree
+    try changed.move(folders, to: place)
+    // What is moved into the place being searched has yet to be looked at.
+    defer { searchEntries() }
+    if !folders.isEmpty { try save(changed) }
+    try moveEntries(entries, to: place)
+  }
+
+  /// Delete the Folder `id` alone, and move what is directly in it to where it
+  /// was.
+  ///
+  /// - Throws: `namesTaken` when an inner Folder has the name of one that is
+  ///   there already, and nothing has changed. After `notWritten` the Folder is
+  ///   still there, with what has yet to be moved.
+  public func deleteFolderKeepingContents(_ id: Folder.ID) throws(FolderFailure) {
+    guard tree.existing(id) != nil else { return }
+    let above = tree.path(to: id).dropLast().last
+    var changed = tree
+    try changed.removeKeepingInner(id)
+    // First, because Entries of a Folder that is gone are on the main page.
+    try moveEntries(Set(entries(in: id).map(\.id)), to: above)
+    try save(changed)
+  }
+
+  /// Delete the Folder `id` with every Folder and Entry inside it, the Entries as
+  /// `delete(_:)` does.
+  ///
+  /// - Throws: `notWritten` when something could not be deleted. The Folder is
+  ///   then still there, with what is left in it.
+  public func deleteFolderWithContents(_ id: Folder.ID) throws(FolderFailure) {
+    guard tree.existing(id) != nil else { return }
+    var changed = tree
+    changed.removeWithInner(id)
+    do {
+      for record in records(inside: id) { try delete(record.id) }
+    } catch {
+      throw .notWritten
+    }
+    try save(changed)
+  }
+
+  /// Return `nodes` as the screens present them, with what is known from the
+  /// Entries inside each at any depth.
+  private func present(_ nodes: [FolderTree.Node]) -> [Folder] {
+    guard !nodes.isEmpty else { return [] }
+    var inside: [Folder.ID: [Entry.State]] = [:]
+    for record in records {
+      for id in tree.path(to: record.details.folder) {
+        inside[id, default: []].append(record.details.state)
+      }
+    }
+    return nodes.map { node in
+      let states = inside[node.id] ?? []
+      return Folder(
+        id: node.id, name: node.name, entryCount: states.count,
+        isEmpty: states.isEmpty && tree.folders(in: node.id).isEmpty,
+        isUnderway: states.contains { $0 == .waiting || $0 == .transcribing },
+        hasProblem: states.contains { $0 == .failed || $0 == .interrupted })
+    }
+  }
+
+  /// Put the Entries `ids` in `place`, leaving those that are there already.
+  private func moveEntries(_ ids: Set<Entry.ID>, to place: Folder.ID?) throws(FolderFailure) {
+    let place = tree.existing(place)
+    for record in records where ids.contains(record.id) {
+      guard tree.existing(record.details.folder) != place else { continue }
+      var details = record.details
+      details.folder = place
+      guard (try? folder.write(details, of: record.id)) != nil else { throw .notWritten }
+      update(record.id) { $0.details = details }
+    }
+  }
+
+  /// Make `changed` the Folders there are, on disk and then in memory.
+  private func save(_ changed: FolderTree) throws(FolderFailure) {
+    try checkFoldersCanChange()
+    guard (try? folder.write(changed)) != nil else { throw .notWritten }
+    tree = changed
+  }
+
+  private func checkFoldersCanChange() throws(FolderFailure) {
+    guard canChangeFolders else { throw .unreadableFolders }
+  }
+
   // MARK: - Searching
 
   /// Whether a search is on, even if it has yet to find out anything.
@@ -217,7 +376,7 @@ public final class Library<R: Recognizer & Sendable> {
   /// Library meanwhile.
   public var searchResults: SearchResults? {
     guard let completed else { return nil }
-    let found = records.compactMap { record -> FoundEntry? in
+    var found = records(inside: searchedPlace).compactMap { record -> FoundEntry? in
       let finding = completed.findings[record.id]
       let name = record.details.name
       // Only an Entry added or renamed since is left to look at here.
@@ -226,21 +385,31 @@ public final class Library<R: Recognizer & Sendable> {
         ? finding?.nameRanges ?? [] : completed.words.ranges(in: name)
       let spoken = finding?.spoken
       guard !nameRanges.isEmpty || spoken != nil else { return nil }
-      return FoundEntry(entry: record.entry, nameRanges: nameRanges, spoken: spoken)
+      return FoundEntry(
+        entry: record.entry, nameRanges: nameRanges, spoken: spoken,
+        folder: tree.existing(record.details.folder))
+    }
+    if Set(found.map(\.folder)).count > 1 {
+      for index in found.indices {
+        found[index].folderName = found[index].folder.flatMap(tree.folder)?.name
+      }
     }
     return SearchResults(words: completed.words, entries: found)
   }
 
-  /// Search the names and the Transcripts of all Entries for what was `typed`,
-  /// in place of anything searched for before, or end the search if that holds
-  /// nothing to search for.
+  /// Search the names and the Transcripts of all Entries inside `place`, at any
+  /// depth, for what was `typed`, in place of anything searched for before, or
+  /// end the search if that holds nothing to search for.
   ///
   /// It returns at once, and `searchResults` changes when the search is done.
   /// The Transcripts stay in memory until the search ends.
-  public func search(for typed: String) {
+  public func search(for typed: String, in place: Folder.ID? = nil) {
     guard let words = SearchWords(typed) else { return endSearch() }
-    guard words != self.words else { return }
+    guard words != self.words || place != searchedPlace else { return }
+    // What was found elsewhere says nothing about this place.
+    if place != searchedPlace { completed = nil }
     self.words = words
+    searchedPlace = place
     searchEntries()
   }
 
@@ -249,15 +418,17 @@ public final class Library<R: Recognizer & Sendable> {
     lookup = nil
     searcher = nil
     words = nil
+    searchedPlace = nil
     completed = nil
   }
 
-  /// Look for the words in every Entry there is by now, if a search is on.
+  /// Look for the words in every Entry that is in the searched place by now, if a
+  /// search is on.
   private func searchEntries() {
     guard let words else { return }
     let searcher = searcher ?? EntrySearcher(folder: folder, model: model)
     self.searcher = searcher
-    let entries = entries
+    let entries = records(inside: searchedPlace).map(\.entry)
     lookup?.cancel()
     lookup = Task {
       let findings = await searcher.find(words, in: entries)
@@ -271,7 +442,8 @@ public final class Library<R: Recognizer & Sendable> {
 
   /// Add `recording` once every addition asked for before has ended.
   private func addInTurn(
-    _ recording: URL, transcript: Transcript?, options: TranscriptionOptions
+    _ recording: URL, to place: Folder.ID?, transcript: Transcript?,
+    options: TranscriptionOptions
   ) async -> Addition {
     // One at a time, or the same file added twice in quick succession would
     // find no Entry of its own either time.
@@ -279,7 +451,7 @@ public final class Library<R: Recognizer & Sendable> {
     let addition = Task {
       _ = await previous?.value
       return await withAccess(to: recording) {
-        await makeEntry(of: recording, transcript: transcript, options: options)
+        await makeEntry(of: recording, in: place, transcript: transcript, options: options)
       }
     }
     lastAddition = addition
@@ -289,7 +461,8 @@ public final class Library<R: Recognizer & Sendable> {
   /// Carry out one addition, while no other is running. The Entry is finished
   /// if it comes with a `transcript`, and otherwise goes to the end of the queue.
   private func makeEntry(
-    of recording: URL, transcript: Transcript?, options: TranscriptionOptions
+    of recording: URL, in place: Folder.ID?, transcript: Transcript?,
+    options: TranscriptionOptions
   ) async -> Addition {
     do {
       let digest = try await folder.digest(of: recording)
@@ -307,7 +480,8 @@ public final class Library<R: Recognizer & Sendable> {
           audioFile: "audio.\(recording.pathExtension)",
           state: transcript == nil ? .waiting : .finished,
           turn: transcript == nil ? (turns.max() ?? 0) + 1 : nil,
-          includesTimestamps: options.includesTimestamps))
+          includesTimestamps: options.includesTimestamps,
+          folder: tree.existing(place)))
       try await folder.add(
         recording, as: record.id, details: record.details, transcript: transcript, by: model)
 
@@ -473,6 +647,12 @@ public final class Library<R: Recognizer & Sendable> {
       leaveBackground(id, finished: state == .finished)
     }
     return isWritten
+  }
+
+  /// Return the Entries in `place` and in every Folder inside it.
+  private func records(inside place: Folder.ID?) -> [Record] {
+    guard let place = tree.existing(place) else { return records }
+    return records.filter { tree.path(to: $0.details.folder).contains(place) }
   }
 
   private func record(_ id: UUID) -> Record? {
