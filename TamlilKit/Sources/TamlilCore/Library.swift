@@ -6,24 +6,27 @@ import Observation
 ///
 /// Everything a screen shows of an Entry comes from here, and everything here
 /// is on disk before it is shown, except how far the running Transcription
-/// has got. A Library made on a directory that an earlier one used therefore
-/// carries on from where that one was closed.
+/// has got and the text it has recognized so far. A Library made on a
+/// directory that an earlier one used therefore carries on from where that one
+/// was closed.
 ///
 /// Make only one Library at a time for a directory: a second would take the
 /// Entry the first is transcribing for one that was interrupted.
 @MainActor
 @Observable
 public final class Library<R: Recognizer & Sendable> {
-  /// One Entry as the Library holds it: what is on disk, and its progress.
+  /// One Entry as the Library holds it: what is on disk, and how far its
+  /// Transcription has got.
   private struct Record {
     let id: UUID
     var details: EntryDetails
     var progress = 0.0
+    var liveText = LiveText()
 
     var entry: Entry {
       Entry(
         id: id, name: details.name, dateAdded: details.dateAdded, state: details.state,
-        progress: progress)
+        progress: progress, liveText: liveText)
     }
   }
 
@@ -200,18 +203,22 @@ public final class Library<R: Recognizer & Sendable> {
       return
     }
 
-    // Only the latest fraction is worth showing, so a screen that falls
-    // behind the recognizer skips ahead instead of queueing updates.
-    let (fractions, reports) = AsyncStream.makeStream(
-      of: Double.self, bufferingPolicy: .bufferingNewest(1))
+    // Each update holds everything the ones before it did, so a screen that
+    // falls behind the recognizer skips to the latest instead of queueing
+    // them, and the recognizer never waits for the screen.
+    let (updates, reports) = AsyncStream.makeStream(
+      of: TranscriptionUpdate.self, bufferingPolicy: .bufferingNewest(1))
     let audio = folder.audio(of: id, details: record.details)
     let task = Task {
       defer { reports.finish() }
-      return try await transcriber.transcribe(audio) { reports.yield($0) }
+      return try await transcriber.transcribe(audio, following: { reports.yield($0) })
     }
     running = (id, task)
-    for await fraction in fractions where running?.task == task {
-      update(id) { $0.progress = fraction }
+    for await latest in updates where running?.task == task {
+      update(id) {
+        $0.progress = latest.fraction
+        $0.liveText = latest.text
+      }
     }
     let outcome = await task.result
 
@@ -239,6 +246,7 @@ public final class Library<R: Recognizer & Sendable> {
       $0.details.state = state
       $0.details.turn = turn
       $0.progress = 0
+      $0.liveText = LiveText()
     }
     guard let details = record(id)?.details else { return false }
     return (try? folder.write(details, of: id)) != nil

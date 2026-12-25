@@ -17,6 +17,14 @@ public protocol RecognizerStream {
   /// Take in the next Block of the Recording.
   mutating func accept(_ block: Block)
 
+  /// What has been recognized in the Blocks taken in so far.
+  ///
+  /// Asking for it leaves the recognition as it was, so `finish()` returns
+  /// the same Segments however often it is asked, beginning with the ended
+  /// ones reported here. It is asked for up to once per Block, and only when
+  /// somebody follows the Transcription.
+  var liveText: LiveText { get }
+
   /// Declare the audio complete and return every Segment recognized in it,
   /// in the order spoken, where a Segment ends at each pause in the speech,
   /// or wherever else the recognizer chooses to end one.
@@ -87,6 +95,31 @@ public actor Transcriber<R: Recognizer & Sendable> {
   public func transcribe(
     _ recording: URL, progress: @Sendable (Double) -> Void = { _ in }
   ) throws -> Transcript {
+    try run(recording) { fraction, _ in progress(fraction) }
+  }
+
+  /// Run one Transcription as `transcribe(_:progress:)` does, and return the
+  /// same Transcript, letting the text be followed as it is recognized.
+  ///
+  /// `follow` receives the text so far, with the fraction of the Recording
+  /// processed, each time another Block has been recognized. It is called on
+  /// this actor and the Transcription waits for it to return, so it should
+  /// only pass the update on.
+  ///
+  /// - Throws: whatever `transcribe(_:progress:)` does.
+  public func transcribe(
+    _ recording: URL, following follow: @Sendable (TranscriptionUpdate) -> Void
+  ) throws -> Transcript {
+    try run(recording) { fraction, stream in
+      follow(TranscriptionUpdate(fraction: fraction, text: stream.liveText))
+    }
+  }
+
+  /// Run one Transcription, calling `report` after each Block of the
+  /// Recording with the fraction processed and the stream that heard it.
+  private func run(
+    _ recording: URL, reporting report: (Double, R.Stream) -> Void
+  ) throws -> Transcript {
     try Task.checkCancellation()
     running.withLock { $0 = true }
     defer { running.withLock { $0 = false } }
@@ -98,7 +131,7 @@ public actor Transcriber<R: Recognizer & Sendable> {
     while let block = try reader.nextBlock() {
       try Task.checkCancellation()
       stream.accept(block)
-      progress(reader.fractionRead)
+      report(reader.fractionRead, stream)
       sampleCount += block.samples.count
     }
     for length in Self.blockLengths(covering: Self.trailingSilenceLength) {

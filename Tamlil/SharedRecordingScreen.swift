@@ -6,8 +6,8 @@ import TamlilCore
 struct SharedRecordingScreen: View {
   /// Where the screen stands with the Recording.
   private enum Stage {
-    /// This fraction of the Recording has been processed.
-    case transcribing(Double)
+    /// The Transcription has got this far.
+    case transcribing(TranscriptionUpdate)
     case finished(Transcript)
     case failed(TranscriptionFailure)
   }
@@ -21,7 +21,8 @@ struct SharedRecordingScreen: View {
   /// Called when the person cancels, or has finished with the Transcript.
   let close: () -> Void
 
-  @State private var stage = Stage.transcribing(0)
+  @State private var stage = Stage.transcribing(
+    TranscriptionUpdate(fraction: 0, text: LiveText()))
 
   var body: some View {
     NavigationStack {
@@ -42,9 +43,10 @@ struct SharedRecordingScreen: View {
 
   @ViewBuilder private var content: some View {
     switch stage {
-    case .transcribing(let fraction):
+    case .transcribing(let update):
       VStack(spacing: 16) {
-        ProgressView("Transcribing…", value: fraction)
+        ProgressView("Transcribing…", value: update.fraction)
+        LiveTextView(text: update.text)
         Button("Cancel", role: .cancel, action: close)
           .buttonStyle(.bordered)
       }
@@ -56,8 +58,8 @@ struct SharedRecordingScreen: View {
     }
   }
 
-  /// Run the Transcription, showing its progress as it goes and its
-  /// Transcript once it has finished.
+  /// Run the Transcription, showing its progress and the text recognized
+  /// so far as it goes, and its Transcript once it has finished.
   ///
   /// Once its task is cancelled the main screen belongs to whatever came
   /// next, so from then on this leaves `isTranscribing` alone.
@@ -65,13 +67,14 @@ struct SharedRecordingScreen: View {
     // A shared Recording is a copy that only this Transcription reads.
     defer { sharedRecordings.discard(recording) }
 
-    // Only the latest fraction is worth showing, so a screen that falls
-    // behind the recognizer skips ahead instead of queueing updates.
-    let (fractions, reports) = AsyncStream.makeStream(
-      of: Double.self, bufferingPolicy: .bufferingNewest(1))
+    // Each update holds everything the ones before it did, so a screen that
+    // falls behind the recognizer skips to the latest instead of queueing
+    // them, and the recognizer never waits for the screen.
+    let (updates, reports) = AsyncStream.makeStream(
+      of: TranscriptionUpdate.self, bufferingPolicy: .bufferingNewest(1))
     async let outcome = transcript(of: recording, reportingTo: reports)
-    for await fraction in fractions where !Task.isCancelled {
-      stage = .transcribing(fraction)
+    for await update in updates where !Task.isCancelled {
+      stage = .transcribing(update)
     }
 
     let result = await outcome
@@ -87,15 +90,15 @@ struct SharedRecordingScreen: View {
 /// Return the Transcript of `recording`, or why there is none, waiting for
 /// the speech model first if it is still loading.
 ///
-/// Each fraction of the Recording processed goes to `reports`, which is
-/// finished when the Transcription ends, however it ends.
+/// How far it has got after each Block goes to `reports`, which is finished
+/// when the Transcription ends, however it ends.
 private func transcript(
-  of recording: URL, reportingTo reports: AsyncStream<Double>.Continuation
+  of recording: URL, reportingTo reports: AsyncStream<TranscriptionUpdate>.Continuation
 ) async -> Result<Transcript, TranscriptionFailure> {
   defer { reports.finish() }
   do {
     let transcriber = try await SharedTranscriber.transcriber()
-    return .success(try await transcriber.transcribe(recording) { reports.yield($0) })
+    return .success(try await transcriber.transcribe(recording, following: { reports.yield($0) }))
   } catch let failure as TranscriptionFailure {
     return .failure(failure)
   } catch {

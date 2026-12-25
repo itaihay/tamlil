@@ -8,6 +8,7 @@ import TamlilCore
 enum RecognizerRequest: Equatable {
   case start
   case accept(Block)
+  case liveText
   case finish
 }
 
@@ -19,11 +20,17 @@ enum RecognizerRequest: Equatable {
 final class FakeRecognizer: Recognizer, Sendable {
   let script: [Segment]
 
+  /// What is reported as recognized so far after each Block, in order.
+  let liveScript: [LiveText]
+
   /// After how many accepted Blocks the person presses Cancel, if ever.
   let cancellationPoint: Int?
 
   /// Whether the very first Block is held until `letFirstBlockThrough()`.
   let holdsFirstBlock: Bool
+
+  /// Whether the second Block is held until `letSecondBlockThrough()`.
+  let holdsSecondBlock: Bool
 
   /// Whether the first Recording fails before any of it is heard.
   let failsFirstStream: Bool
@@ -33,22 +40,30 @@ final class FakeRecognizer: Recognizer, Sendable {
 
   private let announceFirstBlockHeld: AsyncStream<Void>.Continuation
   private let firstBlockGate = DispatchSemaphore(value: 0)
+  private let secondBlockGate = DispatchSemaphore(value: 0)
   private let noted = OSAllocatedUnfairLock<[RecognizerRequest]>(initialState: [])
 
-  /// Create a recognizer that will report having heard `script`.
+  /// Create a recognizer that will report having heard `script`, and until
+  /// then the text of `liveScript`, one entry per Block accepted. Once those
+  /// run out, it reports no text.
   ///
   /// The Transcription is cancelled during its work once `cancellationPoint`
   /// Blocks have been accepted. With `holdingFirstBlock`, the recognizer
   /// stalls in its first Block, which keeps one Transcription running for
-  /// as long as a test needs to request another. With `failingFirstStream`,
-  /// the first Transcription fails and any later one does not.
+  /// as long as a test needs to request another. With `holdingSecondBlock`, it
+  /// stalls in the next one, once what it reported after the first has gone
+  /// out. With `failingFirstStream`, the first Transcription fails and any
+  /// later one does not.
   init(
-    hearing script: [Segment] = [], cancellingAfter cancellationPoint: Int? = nil,
-    holdingFirstBlock: Bool = false, failingFirstStream: Bool = false
+    hearing script: [Segment] = [], reporting liveScript: [LiveText] = [],
+    cancellingAfter cancellationPoint: Int? = nil, holdingFirstBlock: Bool = false,
+    holdingSecondBlock: Bool = false, failingFirstStream: Bool = false
   ) {
     self.script = script
+    self.liveScript = liveScript
     self.cancellationPoint = cancellationPoint
     self.holdsFirstBlock = holdingFirstBlock
+    self.holdsSecondBlock = holdingSecondBlock
     self.failsFirstStream = failingFirstStream
     (firstBlockHeld, announceFirstBlockHeld) = AsyncStream.makeStream()
   }
@@ -75,6 +90,18 @@ final class FakeRecognizer: Recognizer, Sendable {
   /// Let the held first Block, and with it the Transcription, carry on.
   func letFirstBlockThrough() {
     firstBlockGate.signal()
+  }
+
+  /// Stall the calling thread, if this is the second Block and it is to be
+  /// held, until a test lets it through.
+  fileprivate func holdIfSecondBlock() {
+    guard holdsSecondBlock, acceptedBlocks.count == 2 else { return }
+    secondBlockGate.wait()
+  }
+
+  /// Let the held second Block, and with it the Transcription, carry on.
+  func letSecondBlockThrough() {
+    secondBlockGate.signal()
   }
 
   /// Note one request made of a stream.
@@ -104,9 +131,18 @@ struct FakeStream: RecognizerStream {
   func accept(_ block: Block) {
     recognizer.note(.accept(block))
     recognizer.holdIfFirstBlock()
+    recognizer.holdIfSecondBlock()
     if recognizer.acceptedBlocks.count == recognizer.cancellationPoint {
       withUnsafeCurrentTask { $0?.cancel() }
     }
+  }
+
+  /// Note the question, and report the text scripted for the latest Block.
+  var liveText: LiveText {
+    recognizer.note(.liveText)
+    let latest = recognizer.acceptedBlocks.count - 1
+    return recognizer.liveScript.indices.contains(latest)
+      ? recognizer.liveScript[latest] : LiveText()
   }
 
   /// Note the end of the audio and report the scripted Segments.

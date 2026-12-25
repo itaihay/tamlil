@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import os
 
 @testable import Tamlil
 import TamlilCore
@@ -33,6 +34,27 @@ import TamlilEngine
 
     let errorRate = wordErrorRate(of: text, against: expected)
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
+  }
+
+  /// Guard live text with the real engine: following a Transcription leaves
+  /// its Transcript as it was, no Segment reported as ended ever changes,
+  /// and words appear before their Segment has ended.
+  @Test func reportsLiveTextWithoutChangingTheTranscript() async throws {
+    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+    let transcriber = try Transcriber(recognizer: SpeechModel.bundled())
+    let reported = OSAllocatedUnfairLock<[LiveText]>(initialState: [])
+
+    let unfollowed = try await transcriber.transcribe(recording)
+    let followed = try await transcriber.transcribe(
+      recording,
+      following: { update in reported.withLock { $0.append(update.text) } })
+
+    #expect(followed == unfollowed)
+    let live = reported.withLock { $0 }
+    #expect(live.contains { $0.unfinished != nil })
+    for text in live {
+      #expect(text.segments == Array(followed.segments.prefix(text.segments.count)))
+    }
   }
 
   /// Guard what "No speech found." rests on: the model itself hears nothing

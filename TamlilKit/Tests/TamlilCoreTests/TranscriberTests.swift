@@ -228,4 +228,57 @@ import TamlilCore
     #expect(recognizer.requests.last == .finish)
     #expect(recognizer.requests.count { $0 == .finish } == 1)
   }
+
+  /// Guard live text: after each Block of the Recording, whoever follows the
+  /// Transcription hears the Segments ended so far and the line still being
+  /// spoken, together with the fraction processed.
+  @Test func reportsTheTextRecognizedSoFarAfterEachBlock() async throws {
+    let recording = try writeRecording(
+      channels: [tone(frequency: 440, seconds: 2.5, sampleRate: 16_000)], sampleRate: 16_000)
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let ended = Segment(start: 0.5, end: 1.5, text: "בוקר טוב")
+    let live = [
+      LiveText(unfinished: Segment(start: 0.5, end: 0.5, text: "בוקר")),
+      LiveText(segments: [ended]),
+      LiveText(segments: [ended], unfinished: Segment(start: 2, end: 2, text: "מה")),
+    ]
+    let recognizer = FakeRecognizer(
+      hearing: [ended, Segment(start: 2, end: 2.5, text: "מה שלומך?")], reporting: live)
+    let reported = OSAllocatedUnfairLock<[TranscriptionUpdate]>(initialState: [])
+
+    _ = try await Transcriber(recognizer: recognizer).transcribe(
+      recording,
+      following: { update in reported.withLock { $0.append(update) } })
+
+    #expect(
+      reported.withLock { $0 } == [
+        TranscriptionUpdate(fraction: 0.4, text: live[0]),
+        TranscriptionUpdate(fraction: 0.8, text: live[1]),
+        TranscriptionUpdate(fraction: 1, text: live[2]),
+      ])
+  }
+
+  /// Guard that live text costs nothing in the result: a followed
+  /// Transcription feeds the recognizer the same audio and returns the same
+  /// Transcript as one that nobody follows, which never asks for live text.
+  @Test func returnsTheSameTranscriptWhetherOrNotItIsFollowed() async throws {
+    let recording = try writeRecording(
+      channels: [tone(frequency: 440, seconds: 2.5, sampleRate: 16_000)], sampleRate: 16_000)
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let segments = [
+      Segment(start: 0.5, end: 1, text: "בוקר טוב"),
+      Segment(start: 2, end: 3.25, text: "מה שלומך?"),
+    ]
+    let live = [LiveText(unfinished: Segment(start: 0.5, end: 1, text: "בוקר"))]
+    let followed = FakeRecognizer(hearing: segments, reporting: live)
+    let unfollowed = FakeRecognizer(hearing: segments, reporting: live)
+
+    let followedTranscript = try await Transcriber(recognizer: followed)
+      .transcribe(recording, following: { _ in })
+    let transcript = try await Transcriber(recognizer: unfollowed).transcribe(recording)
+
+    #expect(followedTranscript == transcript)
+    #expect(followed.requests.filter { $0 != .liveText } == unfollowed.requests)
+    #expect(!unfollowed.requests.contains(.liveText))
+  }
 }

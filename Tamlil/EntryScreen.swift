@@ -2,8 +2,8 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Show one Entry: its Transcript, or where its Transcription stands and what
-/// can be done about it.
+/// Show one Entry: its Transcript, or where its Transcription stands, with the
+/// text recognized so far, and what can be done about it.
 struct EntryScreen: View {
   let library: Library<SpeechModel>
   let id: Entry.ID
@@ -28,6 +28,7 @@ struct EntryScreen: View {
     case .transcribing:
       VStack(spacing: 16) {
         ProgressView("Transcribing…", value: entry.progress)
+        LiveTextView(text: entry.liveText)
         cancelButton
       }
     case .finished:
