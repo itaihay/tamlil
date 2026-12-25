@@ -35,11 +35,12 @@ struct EntryScreen: View {
     case .transcribing:
       VStack(spacing: 16) {
         ProgressView("Transcribing…", value: entry.progress)
-        LiveTextView(text: entry.liveText)
+        LiveTextView(
+          text: entry.liveText, includesTimestamps: entry.options.includesTimestamps)
         cancelButton
       }
     case .finished:
-      SavedTranscript(library: library, id: id)
+      SavedTranscript(library: library, entry: entry)
     case .failed:
       unfinished("The transcription failed.")
     case .cancelled:
@@ -68,7 +69,7 @@ struct EntryScreen: View {
 /// Show the Transcript of a finished Entry, reading it from disk once.
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
-  let id: Entry.ID
+  let entry: Entry
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
@@ -76,7 +77,11 @@ private struct SavedTranscript: View {
   var body: some View {
     Group {
       if let transcript {
-        TranscriptView(transcript: transcript)
+        TranscriptView(
+          transcript: transcript, includesTimestamps: entry.options.includesTimestamps
+        ) {
+          library.includeTimestamps($0, in: entry.id)
+        }
       } else if isUnreadable {
         Text("The saved transcript couldn't be read.")
       } else {
@@ -85,7 +90,7 @@ private struct SavedTranscript: View {
     }
     .onAppear {
       guard transcript == nil else { return }
-      transcript = library.transcript(of: id)
+      transcript = library.transcript(of: entry.id)
       isUnreadable = transcript == nil
     }
   }

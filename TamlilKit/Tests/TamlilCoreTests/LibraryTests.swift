@@ -3,6 +3,14 @@ import Testing
 
 import TamlilCore
 
+extension Library {
+  /// Add `recording` with the options of someone who has not chosen any, for
+  /// the tests that are about something else.
+  fileprivate func add(_ recording: URL) async -> Addition {
+    await add(recording, options: TranscriptionOptions())
+  }
+}
+
 /// Specify what becomes of the Recordings a person adds to the Library.
 ///
 /// Closing and opening the app is a second Library made on the same directory.
@@ -102,6 +110,21 @@ import TamlilCore
   /// Return the levels of the Recordings `recognizer` heard, in order.
   private func levelsHeard(by recognizer: FakeRecognizer) -> [Float] {
     recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
+  }
+
+  /// Put a finished Entry named AUD-0001 on disk as the first version of the
+  /// Library did, and return its id. The JSON is what that version wrote, and
+  /// must not be brought up to date with the code.
+  private func saveEntryOfTheFirstVersion() throws -> UUID {
+    let id = UUID()
+    let folder = root.appending(path: "Library/Entries/\(id.uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let details = """
+      {"formatVersion":1,"name":"AUD-0001","dateAdded":800000000,"audioDigest":"00",\
+      "audioFile":"audio.wav","state":"finished"}
+      """
+    try Data(details.utf8).write(to: folder.appending(path: "details.json"))
+    return id
   }
 
   /// Return every file the Library has on disk, whatever it is for.
@@ -229,6 +252,39 @@ import TamlilCore
     _ = try await add(file, to: library)
   }
 
+  /// Guard the check made before the options are offered: it finds the Entry
+  /// under any name, and by itself saves nothing.
+  @Test func findsTheEntryHoldingAFileWithoutAddingIt() async throws {
+    defer { removeRoot() }
+    let original = try recording("memo", level: 0.1)
+    let library = openLibraryWithoutAModel()
+    #expect(await library.entry(holding: original) == nil)
+    #expect(library.entries.isEmpty)
+
+    let entry = try await add(original, to: library)
+    let renamed = try rename(original, to: "renamed.wav")
+
+    #expect(await library.entry(holding: renamed) == entry)
+    #expect(await library.entry(holding: try recording("other", level: 0.2)) == nil)
+    #expect(library.entries == [entry])
+  }
+
+  /// Guard a file picked again while it is still being copied.
+  @Test func findsTheEntryOfAFileThatIsStillBeingAdded() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let file = try recording("memo")
+    // Begun first, since both take their turns on the main actor.
+    let addition = Task { await library.add(file) }
+    let lookup = Task { await library.entry(holding: file) }
+
+    let found = await lookup.value
+    _ = await addition.value
+
+    #expect(found != nil)
+    #expect(found == library.entries.first)
+  }
+
   // MARK: Renaming
 
   /// Guard a new name: it shows at once, without the space around it, changes
@@ -338,18 +394,10 @@ import TamlilCore
   }
 
   /// Guard what is already on people's phones: an Entry written before Entries
-  /// could be renamed still opens and takes a new name. The JSON is what that
-  /// version wrote, and must not be brought up to date with the code.
+  /// could be renamed still opens and takes a new name.
   @Test func renamesAnEntrySavedByAnEarlierVersion() throws {
     defer { removeRoot() }
-    let id = UUID()
-    let folder = root.appending(path: "Library/Entries/\(id.uuidString)")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let details = """
-      {"formatVersion":1,"name":"AUD-0001","dateAdded":800000000,"audioDigest":"00",\
-      "audioFile":"audio.wav","state":"finished"}
-      """
-    try Data(details.utf8).write(to: folder.appending(path: "details.json"))
+    let id = try saveEntryOfTheFirstVersion()
     let library = openLibraryWithoutAModel()
     #expect(library.entries.map(\.name) == ["AUD-0001"])
 
@@ -358,6 +406,72 @@ import TamlilCore
     let reopened = openLibraryWithoutAModel()
     #expect(reopened.entries.map(\.name) == ["Team meeting"])
     #expect(reopened.entries.map(\.state) == [.finished])
+  }
+
+  // MARK: Options
+
+  /// Guard the choice made when adding: it stays with its own Entry, also
+  /// after a restart, and is timestamps when none was made.
+  @Test func keepsTheOptionsChosenForEachEntry() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let plain = try recording("plain", level: 0.1)
+    _ = await library.add(plain, options: TranscriptionOptions(includesTimestamps: false))
+    _ = try await add(recording("timed", level: 0.2), to: library)
+
+    #expect(library.entries.map(\.options.includesTimestamps) == [true, false])
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+  }
+
+  /// Guard the name and the options against each other: changing either leaves
+  /// the other as it was, also on disk.
+  @Test func keepsTheOptionsOfARenamedEntry() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let entry = try await add(recording("memo"), to: library)
+
+    library.includeTimestamps(false, in: entry.id)
+    #expect(library.rename(entry.id, to: "Team meeting"))
+    #expect(library.entries.first?.options.includesTimestamps == false)
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+
+    library.includeTimestamps(true, in: entry.id)
+    #expect(library.entries.first?.name == "Team meeting")
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+  }
+
+  /// Guard the switch on a finished Transcript: it is remembered, and changes
+  /// how the Transcript is shown without making it again.
+  @Test func showsOrHidesTimestampsOfAFinishedEntryWithoutTranscribingAgain() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments)
+    let library = openLibrary(hearing: recognizer)
+    let entry = try await add(recording("memo"), to: library)
+    try await wait { !library.isUnderway }
+
+    library.includeTimestamps(false, in: entry.id)
+    #expect(library.entries.first?.options.includesTimestamps == false)
+    #expect(state(of: entry, in: library) == .finished)
+
+    let reopened = openLibraryWithoutAModel()
+    #expect(reopened.entries.first?.options.includesTimestamps == false)
+    #expect(reopened.transcript(of: entry.id) == Transcript(segments: segments))
+    reopened.includeTimestamps(true, in: entry.id)
+    #expect(openLibraryWithoutAModel().entries.first?.options.includesTimestamps == true)
+    #expect(recognizer.requests.count { $0 == .start } == 1)
+  }
+
+  /// Guard the Entries of the first version of the Library, which always
+  /// showed timestamps and wrote nothing about them.
+  @Test func showsTimestampsForAnEntrySavedBeforeThereWereOptions() throws {
+    defer { removeRoot() }
+    _ = try saveEntryOfTheFirstVersion()
+    let library = openLibraryWithoutAModel()
+    let entry = try #require(library.entries.first)
+    #expect(entry.options.includesTimestamps)
+
+    library.includeTimestamps(false, in: entry.id)
+    #expect(openLibraryWithoutAModel().entries.first?.options.includesTimestamps == false)
   }
 
   // MARK: The queue

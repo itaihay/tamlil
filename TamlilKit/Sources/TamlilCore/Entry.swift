@@ -22,8 +22,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   public let id: UUID
 
-  /// What the person calls it: at first the name of the file that was added,
-  /// without its extension. Two Entries may have the same name.
+  /// What the person calls it, which is at first what `firstName(for:)` says.
+  /// Two Entries may have the same name.
   public let name: String
 
   public let dateAdded: Date
@@ -37,6 +37,15 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// The text recognized so far, which is empty unless the state is
   /// `transcribing`.
   public let liveText: LiveText
+
+  /// What the person chose for its Transcription and its Transcript.
+  public let options: TranscriptionOptions
+
+  /// Return the name an Entry for `recording` has until the person renames it:
+  /// that of the file, without its extension.
+  public static func firstName(for recording: URL) -> String {
+    recording.deletingPathExtension().lastPathComponent
+  }
 
   /// Whether its Transcription is still to come or still running, and will
   /// end without the person doing anything more.

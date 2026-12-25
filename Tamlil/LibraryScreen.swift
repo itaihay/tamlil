@@ -4,7 +4,8 @@ import TamlilEngine
 import UniformTypeIdentifiers
 
 /// List the Entries of the Library, and let a person add a Recording to it
-/// from Files, or rename or delete an Entry.
+/// from Files, choosing the options for its Transcription first, or rename or
+/// delete an Entry.
 struct LibraryScreen: View {
   /// Something the person has to be told about a file they added, or an Entry
   /// they wanted to delete.
@@ -37,7 +38,8 @@ struct LibraryScreen: View {
   let library: Library<SpeechModel>
 
   /// Whether another screen lies above this one, which the files picker would
-  /// hide.
+  /// hide. A file still on its way into the Library by then is dropped, unless
+  /// its Transcription was already started.
   let isCovered: Bool
 
   /// What the person has to be told about an Entry that kept its old name, for
@@ -48,6 +50,13 @@ struct LibraryScreen: View {
   let onAddFile: () -> Void
 
   @State private var isChoosing = false
+
+  /// The picked file being looked up in the Library, until it is known whether
+  /// it is there already.
+  @State private var checking: PickedRecording?
+
+  /// The picked file whose options the person is to choose.
+  @State private var chosen: PickedRecording?
 
   /// How many files are being copied into the Library.
   @State private var additionsUnderway = 0
@@ -73,6 +82,18 @@ struct LibraryScreen: View {
   /// The Entry the person was last asked about deleting. It outlasts the
   /// question, which would otherwise lose its name while it disappears.
   @State private var deletionCandidate: Entry?
+
+  /// The picked file whose options are on screen. One that was looked up while
+  /// the person had a dialog open waits for them to close it, so that a name
+  /// they are typing is not lost.
+  private var offered: PickedRecording? {
+    isRenaming || isConfirmingDeletion ? nil : chosen
+  }
+
+  /// Whether the options or another screen lie above the list, where a dialog
+  /// about an Entry would have no place. A menu opened before that may still
+  /// ask for one.
+  private var isListHidden: Bool { isCovered || offered != nil }
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -103,10 +124,25 @@ struct LibraryScreen: View {
         EntryScreen(library: library, id: $0, onRename: startRenaming)
       }
     }
+    .accessibilityHidden(offered != nil)
+    // Laid over the list rather than presented, because a presentation is lost
+    // when the files picker is still on its way out.
+    .overlay {
+      if let offered {
+        TranscriptionOptionsScreen(name: offered.name) { options in
+          start(offered, options: options)
+        } cancel: {
+          chosen = nil
+        }
+        .background(.background)
+      }
+    }
     .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
       result in
       guard case .success(let recording) = result else { return }
-      Task { await add(recording) }
+      let picked = PickedRecording(recording)
+      checking = picked
+      Task { await check(picked) }
     }
     .alert("Rename", isPresented: $isRenaming, presenting: renamed) { entry in
       TextField("Name", text: $newName)
@@ -124,6 +160,8 @@ struct LibraryScreen: View {
     .onChange(of: isCovered) {
       guard isCovered else { return }
       isChoosing = false
+      checking = nil
+      chosen = nil
       isRenaming = false
       isConfirmingDeletion = false
     }
@@ -167,7 +205,9 @@ struct LibraryScreen: View {
           }
         }
       }
-      if additionsUnderway > 0 {
+      if checking != nil {
+        ProgressView("Checking…")
+      } else if additionsUnderway > 0 {
         ProgressView("Adding…")
       }
       Button("Add File") {
@@ -176,6 +216,7 @@ struct LibraryScreen: View {
         isChoosing = true
       }
       .buttonStyle(.borderedProminent)
+      .disabled(checking != nil)
     }
     .frame(maxWidth: .infinity)
     .padding()
@@ -188,6 +229,7 @@ struct LibraryScreen: View {
   }
 
   private func confirmDeletion(of entry: Entry) {
+    guard !isListHidden else { return }
     deletionCandidate = entry
     isConfirmingDeletion = true
   }
@@ -223,6 +265,7 @@ struct LibraryScreen: View {
 
   /// Open the dialog that renames `entry`, with its present name filled in.
   private func startRenaming(_ entry: Entry) {
+    guard !isListHidden else { return }
     renameFailure = nil
     renamed = entry
     newName = entry.name
@@ -235,19 +278,42 @@ struct LibraryScreen: View {
     renameFailure = "“\(entry.name)” wasn't renamed. Check that there is enough free space."
   }
 
-  /// Add `recording` to the Library, and say so if nothing new was saved.
-  private func add(_ recording: URL) async {
+  /// Go on to the options for `picked`, or say that the Library has it already.
+  private func check(_ picked: PickedRecording) async {
+    let existing = await library.entry(holding: picked.file)
+    // Dropped meanwhile, for a Recording shared from another app.
+    guard checking === picked else { return }
+    checking = nil
+    if let existing {
+      notices.append(Notice(name: picked.name, reason: .alreadySaved(existing.id)))
+    } else {
+      chosen = picked
+    }
+  }
+
+  /// Add `picked` with the `options` the person settled on, which the next
+  /// Recording starts out from.
+  private func start(_ picked: PickedRecording, options: TranscriptionOptions) {
+    TranscriptionOptions.lastChosen = options
+    chosen = nil
+    Task { await add(picked, options: options) }
+  }
+
+  /// Add `picked` to the Library, and say so if nothing new was saved.
+  private func add(_ picked: PickedRecording, options: TranscriptionOptions) async {
+    // The file can be read only while `picked` exists, and the addition may
+    // have to wait for another before it reads it.
+    defer { withExtendedLifetime(picked) {} }
     additionsUnderway += 1
     defer { additionsUnderway -= 1 }
 
-    let name = recording.deletingPathExtension().lastPathComponent
-    switch await library.add(recording) {
+    switch await library.add(picked.file, options: options) {
     case .added:
       break
     case .alreadySaved(let entry):
-      notices.append(Notice(name: name, reason: .alreadySaved(entry.id)))
+      notices.append(Notice(name: picked.name, reason: .alreadySaved(entry.id)))
     case .failed(let failure):
-      notices.append(Notice(name: name, reason: .notAdded(failure)))
+      notices.append(Notice(name: picked.name, reason: .notAdded(failure)))
     }
   }
 }

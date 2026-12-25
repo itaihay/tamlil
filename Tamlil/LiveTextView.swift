@@ -6,6 +6,9 @@ import TamlilCore
 struct LiveTextView: View {
   let text: LiveText
 
+  /// Whether each line starts with its time, as it will in the Transcript.
+  let includesTimestamps: Bool
+
   @State private var position = ScrollPosition(edge: .bottom)
 
   /// Whether the view moves along with new text. Scrolling back stops it,
@@ -54,7 +57,7 @@ struct LiveTextView: View {
 
   /// Show one Segment as the finished Transcript will.
   private func line(_ segment: Segment) -> some View {
-    Text(segment.line(includingTimestamp: true))
+    Text(segment.line(includingTimestamp: includesTimestamps))
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -70,5 +73,6 @@ extension ScrollGeometry {
   LiveTextView(
     text: LiveText(
       segments: [Segment(start: 0.5, end: 2, text: "בוקר טוב")],
-      unfinished: Segment(start: 4, end: 5, text: "מה")))
+      unfinished: Segment(start: 4, end: 5, text: "מה")),
+    includesTimestamps: true)
 }
