@@ -1,0 +1,101 @@
+import Foundation
+
+/// Hold what a search of the Library has found.
+public struct SearchResults: Equatable, Sendable {
+  /// The words that were searched for.
+  public let words: SearchWords
+
+  /// Every Entry in whose name or Transcript the words occur, the most recently
+  /// added first.
+  public let entries: [FoundEntry]
+}
+
+/// Hold one Entry that a search of the Library has found, and why.
+public struct FoundEntry: Identifiable, Equatable, Sendable {
+  public let entry: Entry
+
+  /// Where the words occur in its name, which may be nowhere.
+  public let nameRanges: [Range<String.Index>]
+
+  /// What was found in its Transcript, or `nil` if the words were not spoken or
+  /// there is no Transcript to search.
+  public let spoken: SpokenMatches?
+
+  public var id: Entry.ID { entry.id }
+}
+
+/// Sum up the Matches in one Transcript, of which there is at least one.
+public struct SpokenMatches: Equatable, Sendable {
+  public let count: Int
+
+  /// The Segment in which the first Match begins.
+  public let firstSegment: Segment
+
+  /// The part of that Segment's text which the first Match covers.
+  public let range: Range<String.Index>
+}
+
+/// Hold what one search found out about one Entry, which may be nothing.
+struct Finding: Sendable {
+  /// The name that was searched, which the Entry may have lost since.
+  let name: String
+  let nameRanges: [Range<String.Index>]
+  let spoken: SpokenMatches?
+}
+
+/// Search the names and the Transcripts of Entries, away from the main actor, holding on to
+/// each Transcript once it has been read.
+///
+/// One of these serves a search from its first letter to its end, and is then
+/// let go with everything it holds.
+actor EntrySearcher {
+  /// A Transcript that was read, in both of its forms.
+  private struct Prepared {
+    let transcript: Transcript
+    let searchable: SearchableTranscript
+  }
+
+  private let folder: LibraryFolder
+  private let model: ModelID
+
+  /// What came of reading each Transcript so far, where `nil` stands for one
+  /// that cannot be read.
+  private var prepared: [Entry.ID: Prepared?] = [:]
+
+  init(folder: LibraryFolder, model: ModelID) {
+    self.folder = folder
+    self.model = model
+  }
+
+  /// Look for `words` in the names of all `entries` and in the Transcripts of
+  /// the finished ones. Return `nil` if the task was cancelled.
+  func find(_ words: SearchWords, in entries: [Entry]) -> [Entry.ID: Finding]? {
+    var findings: [Entry.ID: Finding] = [:]
+    for entry in entries {
+      if Task.isCancelled { return nil }
+      findings[entry.id] = Finding(
+        name: entry.name, nameRanges: words.ranges(in: entry.name),
+        spoken: entry.state == .finished ? spokenMatches(of: words, in: entry.id) : nil)
+    }
+    return findings
+  }
+
+  private func spokenMatches(of words: SearchWords, in id: Entry.ID) -> SpokenMatches? {
+    guard let prepared = prepare(id) else { return nil }
+    let matches = prepared.searchable.matches(of: words)
+    guard let first = matches.first?.parts.first else { return nil }
+    return SpokenMatches(
+      count: matches.count, firstSegment: prepared.transcript.segments[first.segment],
+      range: first.range)
+  }
+
+  /// Return the Transcript that the Entry `id` shows, reading it only once.
+  private func prepare(_ id: Entry.ID) -> Prepared? {
+    if let known = prepared[id] { return known }
+    let result = folder.transcript(of: id, preferring: model).map {
+      Prepared(transcript: $0, searchable: SearchableTranscript($0))
+    }
+    prepared[id] = .some(result)
+    return result
+  }
+}

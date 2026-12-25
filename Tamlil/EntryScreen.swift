@@ -8,6 +8,10 @@ struct EntryScreen: View {
   let library: Library<SpeechModel>
   let id: Entry.ID
 
+  /// The words to search its Transcript for from the start, if the person came
+  /// from a search that found them there.
+  let openingWords: String?
+
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
@@ -40,7 +44,7 @@ struct EntryScreen: View {
         cancelButton
       }
     case .finished:
-      SavedTranscript(library: library, entry: entry)
+      SavedTranscript(library: library, entry: entry, openingWords: openingWords)
     case .failed:
       unfinished("The transcription failed.")
     case .cancelled:
@@ -70,6 +74,7 @@ struct EntryScreen: View {
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
   let entry: Entry
+  let openingWords: String?
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
@@ -78,7 +83,8 @@ private struct SavedTranscript: View {
     Group {
       if let transcript {
         TranscriptView(
-          transcript: transcript, includesTimestamps: entry.options.includesTimestamps
+          transcript: transcript, includesTimestamps: entry.options.includesTimestamps,
+          openingWords: openingWords
         ) {
           library.includeTimestamps($0, in: entry.id)
         }

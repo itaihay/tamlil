@@ -66,6 +66,30 @@ Tap an Entry to open it:
 - One that failed, was cancelled or was interrupted offers **Try Again**,
   which uses the saved audio and goes ahead of the Entries that are waiting.
 
+To find an Entry, type in the search field above the list. It looks through the
+names of all Entries and the Transcripts of the finished ones as you type, and
+lists what it finds newest first. An Entry whose Transcript has the words shows
+the first line where they were said, with its time, and the number of Matches.
+Tap it to open the Transcript at that line with the search already on. An Entry
+found only by its name opens at the top as usual, and going back returns to the
+results.
+
+To search one Transcript, also one of a shared Recording that is not saved, tap
+the magnifying glass above it. Every Match is highlighted, the current one more
+strongly, with a count such as "2 of 7" and arrows to the previous and the next,
+which go around at either end. **Copy** and **Share** still give the whole text.
+There is no search in text that is still being recognized.
+
+Both searches follow the same rules:
+
+- Letters are found anywhere in a word, so "שלום" finds "השלום", and also
+  "תשלום".
+- Several words are found only as one phrase, in the order typed, even if a pause
+  split it across lines.
+- Punctuation, vowel points and upper or lower case make no difference, a hyphen
+  is the same as a space, and a final letter is the same as its ordinary form.
+- Only what was said is searched, and not the timestamps.
+
 To rename an Entry, touch and hold it in the list, or tap its name at the top
 of its own screen, and choose **Rename**. This works at any time, and does not
 disturb a Transcription that is waiting or running. Two Entries may have the
