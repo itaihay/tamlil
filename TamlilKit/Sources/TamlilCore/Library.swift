@@ -120,6 +120,21 @@ public final class Library<R: Recognizer & Sendable> {
     workThroughQueue()
   }
 
+  /// Give the Entry `id` the name `name`, without any space or line breaks
+  /// around it, and return whether that was saved.
+  ///
+  /// Nothing else about the Entry changes, and a Transcription that is waiting
+  /// or running goes on. When this returns false the Entry keeps the name it
+  /// had: the new one could not be written to disk, or was blank.
+  public func rename(_ id: Entry.ID, to name: String) -> Bool {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty, var details = record(id)?.details else { return false }
+    details.name = name
+    guard (try? folder.write(details, of: id)) != nil else { return false }
+    update(id) { $0.details = details }
+    return true
+  }
+
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? {

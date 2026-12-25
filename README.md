@@ -33,10 +33,11 @@ with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
 from Files. Tamlil keeps its own copy, so the original can be moved or
 deleted, and transcribes it without being asked.
 
-Each Recording has one Entry in the list, named after its file. It shows
-whether its Transcription is waiting, running, finished, failed, cancelled or
-interrupted, with a progress bar while it runs. Entries are transcribed one at
-a time in the order they were added, and more can be added meanwhile.
+Each Recording has one Entry in the list, named after its file until you rename
+it. It shows whether its Transcription is waiting, running, finished, failed,
+cancelled or interrupted, with a progress bar while it runs. Entries are
+transcribed one at a time in the order they were added, and more can be added
+meanwhile.
 
 Tap an Entry to open it:
 
@@ -55,6 +56,11 @@ Tap an Entry to open it:
   recognized so far.
 - One that failed, was cancelled or was interrupted offers **Try Again**,
   which uses the saved audio and goes ahead of the Entries that are waiting.
+
+To rename an Entry, touch and hold it in the list, or tap its name at the top
+of its own screen, and choose **Rename**. This works at any time, and does not
+disturb a Transcription that is waiting or running. Two Entries may have the
+same name.
 
 Transcriptions carry on when you switch to another app or lock the phone, until
 every Entry has had its turn. The system shows their progress meanwhile, with a

@@ -218,6 +218,137 @@ import TamlilCore
     _ = try await add(file, to: library)
   }
 
+  // MARK: Renaming
+
+  /// Guard a new name: it shows at once, without the space around it, changes
+  /// nothing else, and is still there after a restart.
+  @Test func keepsANewNameAfterARestart() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
+    let entry = try await add(recording("AUD-0001", level: 0.1), to: library)
+    _ = try await add(recording("newer", level: 0.2), to: library)
+    try await wait { !library.isUnderway }
+
+    #expect(library.rename(entry.id, to: " \n Team meeting\n"))
+
+    #expect(library.entries.map(\.name) == ["newer", "Team meeting"])
+    #expect(library.entries.last?.dateAdded == entry.dateAdded)
+    let reopened = openLibraryWithoutAModel()
+    #expect(reopened.entries == library.entries)
+    #expect(reopened.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard the queue: renaming the running Entry and a waiting one neither
+  /// stops nor restarts either, and both names outlast their Transcriptions.
+  @Test func renamesEntriesWithoutDisturbingTheirTranscriptions() async throws {
+    defer { removeRoot() }
+    let live = LiveText(segments: [segments[0]])
+    let recognizer = FakeRecognizer(
+      hearing: segments, reporting: [live], holdingSecondBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1, seconds: 2), to: library)
+    let second = try await add(recording("two", level: 0.2), to: library)
+    try await wait { library.entries.last?.liveText == live }
+
+    #expect(library.rename(first.id, to: "Running"))
+    #expect(library.rename(second.id, to: "Waiting"))
+
+    #expect(library.entries.map(\.name) == ["Waiting", "Running"])
+    #expect(library.entries.map(\.state) == [.waiting, .transcribing])
+    #expect(library.entries.last?.liveText == live)
+    #expect(library.entries.last?.progress == 0.5)
+    recognizer.letSecondBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.map(\.name) == ["Waiting", "Running"])
+    #expect(library.entries.allSatisfy { $0.state == .finished })
+    #expect(recognizer.requests.count { $0 == .start } == 2)
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+  }
+
+  /// Guard two Recordings that go by one name: the second is not refused.
+  @Test func acceptsANameThatAnotherEntryHas() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let first = try await add(recording("one", level: 0.1), to: library)
+    _ = try await add(recording("two", level: 0.2), to: library)
+
+    #expect(library.rename(first.id, to: "two"))
+
+    #expect(library.entries.map(\.name) == ["two", "two"])
+  }
+
+  /// Guard against an Entry with nothing to show for a name.
+  @Test func keepsTheOldNameWhenTheNewOneIsBlank() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let entry = try await add(recording("memo"), to: library)
+
+    #expect(!library.rename(entry.id, to: ""))
+    #expect(!library.rename(entry.id, to: " \n "))
+
+    #expect(library.entries == [entry])
+  }
+
+  /// Guard a renamed Entry against being saved twice: its file is still
+  /// recognized, and the answer carries the name the person knows it by.
+  @Test func answersWithTheNewNameForAFileAddedBeforeARename() async throws {
+    defer { removeRoot() }
+    let file = try recording("AUD-0001")
+    let library = openLibraryWithoutAModel()
+    let entry = try await add(file, to: library)
+    #expect(library.rename(entry.id, to: "Team meeting"))
+
+    guard case .alreadySaved(let existing) = await library.add(file) else {
+      Issue.record("Expected the file to be recognized")
+      return
+    }
+
+    #expect(existing.id == entry.id)
+    #expect(existing.name == "Team meeting")
+    #expect(library.entries.count == 1)
+  }
+
+  /// Guard a rename that cannot be written: the old name stays, on screen and
+  /// on disk. Moving the Library's directory away is what prevents it here.
+  @Test func keepsTheOldNameWhenTheNewOneCannotBeWritten() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let entry = try await add(recording("memo"), to: library)
+    let directory = root.appending(path: "Library")
+    let elsewhere = root.appending(path: "Elsewhere")
+    try FileManager.default.moveItem(at: directory, to: elsewhere)
+
+    #expect(!library.rename(entry.id, to: "Team meeting"))
+
+    #expect(library.entries == [entry])
+    try FileManager.default.moveItem(at: elsewhere, to: directory)
+    #expect(openLibraryWithoutAModel().entries == [entry])
+  }
+
+  /// Guard what is already on people's phones: an Entry written before Entries
+  /// could be renamed still opens and takes a new name. The JSON is what that
+  /// version wrote, and must not be brought up to date with the code.
+  @Test func renamesAnEntrySavedByAnEarlierVersion() throws {
+    defer { removeRoot() }
+    let id = UUID()
+    let folder = root.appending(path: "Library/Entries/\(id.uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let details = """
+      {"formatVersion":1,"name":"AUD-0001","dateAdded":800000000,"audioDigest":"00",\
+      "audioFile":"audio.wav","state":"finished"}
+      """
+    try Data(details.utf8).write(to: folder.appending(path: "details.json"))
+    let library = openLibraryWithoutAModel()
+    #expect(library.entries.map(\.name) == ["AUD-0001"])
+
+    #expect(library.rename(id, to: "Team meeting"))
+
+    let reopened = openLibraryWithoutAModel()
+    #expect(reopened.entries.map(\.name) == ["Team meeting"])
+    #expect(reopened.entries.map(\.state) == [.finished])
+  }
+
   // MARK: The queue
 
   /// Guard one at a time, in the order added, with only the running Entry

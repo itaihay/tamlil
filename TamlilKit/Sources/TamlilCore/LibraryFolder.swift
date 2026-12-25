@@ -9,7 +9,7 @@ struct EntryDetails: Codable, Sendable {
   static let currentFormat = 1
 
   private(set) var formatVersion = currentFormat
-  let name: String
+  var name: String
   let dateAdded: Date
 
   /// The SHA-256 of the audio in hexadecimal, by which a file added twice is

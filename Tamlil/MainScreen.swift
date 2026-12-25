@@ -19,13 +19,21 @@ struct MainScreen: View {
   /// dismiss the message or go on to another Recording.
   @State private var hasRefused = false
 
+  /// Why an Entry kept its old name, until the person dismisses the message or
+  /// goes on to rename again.
+  @State private var renameFailure: String?
+
   var body: some View {
     VStack(spacing: 0) {
       // Laid over the Library rather than presented, because a presentation
       // is lost when the files picker is still on its way out.
       ZStack {
-        LibraryScreen(library: library, isCovered: shared != nil) { hasRefused = false }
-          .accessibilityHidden(shared != nil)
+        LibraryScreen(
+          library: library, isCovered: shared != nil, renameFailure: $renameFailure
+        ) {
+          hasRefused = false
+        }
+        .accessibilityHidden(shared != nil)
 
         if let shared {
           SharedRecordingScreen(
@@ -48,8 +56,9 @@ struct MainScreen: View {
     .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }
 
-  /// Say what matters on every screen: a refused Recording, a speech model
-  /// that is not ready, and the credit its CC-BY-4.0 licence requires.
+  /// Say what matters on every screen: a refused Recording, an Entry that
+  /// could not be renamed, a speech model that is not ready, and the credit its
+  /// CC-BY-4.0 licence requires.
   private var footer: some View {
     VStack(spacing: 8) {
       // A line rather than an alert, because an alert cannot appear while
@@ -57,6 +66,9 @@ struct MainScreen: View {
       // unseen looks like a Recording that was lost.
       if hasRefused {
         NoticeLine(text: TranscriptionFailure.alreadyTranscribing.message) { hasRefused = false }
+      }
+      if let renameFailure {
+        NoticeLine(text: renameFailure) { self.renameFailure = nil }
       }
       if loader.status != .loaded {
         Text(loader.status.message)

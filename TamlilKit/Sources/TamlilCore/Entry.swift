@@ -22,7 +22,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   public let id: UUID
 
-  /// The name of the file that was added, without its extension.
+  /// What the person calls it: at first the name of the file that was added,
+  /// without its extension. Two Entries may have the same name.
   public let name: String
 
   public let dateAdded: Date
