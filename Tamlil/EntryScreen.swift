@@ -8,6 +8,9 @@ struct EntryScreen: View {
   let library: Library<SpeechModel>
   let id: Entry.ID
 
+  /// Called when the person asks to rename the Entry.
+  let onRename: (Entry) -> Void
+
   var body: some View {
     if let entry = library.entries.first(where: { $0.id == id }) {
       content(of: entry)
@@ -15,6 +18,10 @@ struct EntryScreen: View {
         .padding()
         .navigationTitle(entry.name)
         .navigationBarTitleDisplayMode(.inline)
+        // What tapping the name opens.
+        .toolbarTitleMenu {
+          Button("Rename", systemImage: "pencil") { onRename(entry) }
+        }
     }
   }
 
