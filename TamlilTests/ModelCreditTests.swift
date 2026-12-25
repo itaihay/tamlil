@@ -11,8 +11,7 @@ import Testing
   /// The fetch script is what decides which model the app carries, so a
   /// credit that drifts from it attributes the Transcripts to the wrong work.
   @Test func namesTheModelThatTheFetchScriptObtains() throws {
-    let script = try String(contentsOf: Self.fetchScript, encoding: .utf8)
-    let repository = try #require(Self.setting("REPOSITORY", in: script))
+    let repository = try #require(try FetchScript.setting("REPOSITORY"))
     let parts = repository.split(separator: "/").map(String.init)
     try #require(parts.count == 2, "Expected an <owner>/<name> repository, got \(repository)")
 
@@ -28,22 +27,5 @@ import Testing
     #expect(
       ModelCredit.speechModel.notice
         == "Speech model: ivrit-ai zipformer2-66m-streaming-he, CC-BY-4.0")
-  }
-
-  /// The fetch script, reached from this file so that the test reads the
-  /// same checkout the app is built from.
-  private static let fetchScript = URL(filePath: #filePath)
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
-    .appending(path: "scripts/fetch-model.sh")
-
-  /// Return the value of the shell assignment `readonly <name>="<value>"`,
-  /// or `nil` when the script holds no such line.
-  private static func setting(_ name: String, in script: String) -> String? {
-    script.split(separator: "\n")
-      .first { $0.hasPrefix("readonly \(name)=") }?
-      .split(separator: "\"")
-      .dropFirst().first
-      .map(String.init)
   }
 }

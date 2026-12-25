@@ -61,6 +61,15 @@ public actor Transcriber<R: Recognizer & Sendable> {
     self.recognizer = recognizer
   }
 
+  /// Return once no Transcription is running.
+  ///
+  /// It is for a caller that has something to settle just before it starts a
+  /// Transcription. It reserves nothing: another may start in between, and is
+  /// then waited for as usual.
+  public func waitUntilFree() {
+    // Being given a turn on this actor is all the waiting there is to do.
+  }
+
   /// Run one Transcription and return the Transcript of `recording`.
   ///
   /// `progress` receives the fraction of the Recording processed, from 0 to

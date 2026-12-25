@@ -1,0 +1,77 @@
+import Foundation
+
+/// Hold one Recording's place in the Library, as the screens present it.
+public struct Entry: Identifiable, Equatable, Sendable {
+  /// Where the Transcription of an Entry stands.
+  ///
+  /// The raw values are what the Library writes to disk, so a case may be
+  /// added but never renamed.
+  public enum State: String, Codable, Sendable {
+    /// It has yet to be given its turn.
+    case waiting
+    case transcribing
+    /// It has a Transcript, though perhaps one with no speech in it.
+    case finished
+    case failed
+    /// The person stopped it, before or after it was given its turn.
+    case cancelled
+    /// The app was closed, or crashed, in the middle of it.
+    case interrupted
+  }
+
+  public let id: UUID
+
+  /// The name of the file that was added, without its extension.
+  public let name: String
+
+  public let dateAdded: Date
+
+  public let state: State
+
+  /// The fraction of the Recording processed so far, from 0 to 1, which means
+  /// something only while the state is `transcribing`.
+  public let progress: Double
+
+  /// Whether its Transcription is still to come or still running, and will
+  /// end without the person doing anything more.
+  public var isUnderway: Bool { state == .waiting || state == .transcribing }
+
+  /// Whether its Transcription ended without a Transcript, and so can be
+  /// tried again.
+  public var canBeTriedAgain: Bool {
+    switch state {
+    case .failed, .cancelled, .interrupted: true
+    case .waiting, .transcribing, .finished: false
+    }
+  }
+}
+
+/// What came of adding a Recording to the Library.
+public enum Addition: Equatable, Sendable {
+  /// It was saved under this new Entry.
+  case added(Entry)
+
+  /// The same audio already has this Entry, perhaps under another name, and
+  /// nothing was saved.
+  case alreadySaved(Entry)
+
+  /// It could not be added, and nothing was saved.
+  case failed(AdditionFailure)
+}
+
+/// Why a Recording could not be added to the Library, in the words shown for it.
+public enum AdditionFailure: Error, Equatable, Sendable {
+  /// The file is not audio that Tamlil can read.
+  case unreadableRecording
+
+  /// The file could not be copied into the Library.
+  case notSaved
+
+  /// The sentence shown to the person for this failure.
+  public var message: String {
+    switch self {
+    case .unreadableRecording: TranscriptionFailure.unreadableRecording.message
+    case .notSaved: "It couldn't be copied. Check that there is enough free space."
+    }
+  }
+}

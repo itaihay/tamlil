@@ -1,0 +1,425 @@
+import Foundation
+import Testing
+
+import TamlilCore
+
+/// Specify what becomes of the Recordings a person adds to the Library.
+///
+/// Closing and opening the app is a second Library made on the same directory.
+///
+/// The tests run one after another for the reason `TranscriberTests` gives:
+/// some stall a thread of the concurrency pool inside the fake recognizer.
+@MainActor
+@Suite(.serialized) struct LibraryTests {
+  /// A directory for one test, holding the Library and the files added to it.
+  private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+
+  private let segments = [
+    Segment(start: 0.1, end: 0.2, text: "בוקר טוב"),
+    Segment(start: 0.3, end: 0.4, text: "מה שלומך?"),
+  ]
+
+  private func removeRoot() { try? FileManager.default.removeItem(at: root) }
+
+  /// Open the Library with a speech model that has loaded.
+  private func openLibrary(
+    hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1"
+  ) -> Library<FakeRecognizer> {
+    openLibrary(transcriber: Transcriber(recognizer: recognizer), model: commit)
+  }
+
+  private func openLibrary(
+    transcriber: Transcriber<FakeRecognizer>, model commit: String = "1"
+  ) -> Library<FakeRecognizer> {
+    Library(directory: root.appending(path: "Library"), model: modelID(commit)) { transcriber }
+  }
+
+  /// Open the Library with a speech model that cannot be loaded, which leaves
+  /// every Entry that is added waiting.
+  private func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
+    Library(directory: root.appending(path: "Library"), model: modelID("1")) {
+      throw TranscriptionFailure.modelUnavailable
+    }
+  }
+
+  private func modelID(_ commit: String) -> ModelID {
+    ModelID(repository: "owner/model", commit: commit, variant: "int8")
+  }
+
+  /// Write a Recording of half a second named `name`, whose every sample is
+  /// `level`, so that a test can tell which Recording the recognizer heard.
+  private func recording(_ name: String, level: Float = 0.5) throws -> URL {
+    let written = try writeRecording(
+      channels: [[Float](repeating: level, count: 8_000)], sampleRate: 16_000)
+    return try rename(written, to: "\(name).wav")
+  }
+
+  /// Move `file` into the test's directory under another name.
+  private func rename(_ file: URL, to name: String) throws -> URL {
+    let parent = root.appending(path: "Files")
+    try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    let renamed = parent.appending(path: name)
+    try FileManager.default.moveItem(at: file, to: renamed)
+    return renamed
+  }
+
+  /// Add a Recording and return its new Entry.
+  private func add(_ recording: URL, to library: Library<FakeRecognizer>) async throws -> Entry {
+    let addition = await library.add(recording)
+    guard case .added(let entry) = addition else {
+      Issue.record("Expected a new Entry, got \(addition)")
+      throw CancellationError()
+    }
+    return entry
+  }
+
+  private func state(of entry: Entry, in library: Library<FakeRecognizer>) -> Entry.State? {
+    library.entries.first { $0.id == entry.id }?.state
+  }
+
+  /// Wait until `condition` holds, giving up after a generous time.
+  private func wait(
+    until condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition() {
+      try #require(
+        ContinuousClock.now < deadline, "Gave up waiting", sourceLocation: sourceLocation)
+      try await Task.sleep(for: .milliseconds(5))
+    }
+  }
+
+  /// Return the levels of the Recordings `recognizer` heard, in order.
+  private func levelsHeard(by recognizer: FakeRecognizer) -> [Float] {
+    recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
+  }
+
+  // MARK: Adding
+
+  /// Guard the point of it all: a Recording that is added is transcribed
+  /// without being asked for again, and can be read.
+  @Test func transcribesAnAddedRecordingAndKeepsItsTranscript() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
+
+    let entry = try await add(recording("Team meeting"), to: library)
+    #expect(entry.name == "Team meeting")
+    #expect(entry.state == .waiting)
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard "No speech found.": silence finishes, with an empty Transcript.
+  @Test func finishesARecordingWithNoSpeechInIt() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+
+    let entry = try await add(recording("silence"), to: library)
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: []))
+  }
+
+  /// Guard the order of the list, also once it has been read back.
+  @Test func listsTheNewestEntryFirst() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    for (index, name) in ["one", "two", "three"].enumerated() {
+      _ = try await add(recording(name, level: Float(index + 1) / 10), to: library)
+    }
+
+    #expect(library.entries.map(\.name) == ["three", "two", "one"])
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+  }
+
+  /// Guard the copy: the original can go before its turn has even come.
+  @Test func transcribesARecordingWhoseOriginalWasDeleted() async throws {
+    defer { removeRoot() }
+    let original = try recording("memo")
+    let entry = try await add(original, to: openLibraryWithoutAModel())
+    try FileManager.default.removeItem(at: original)
+
+    let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
+    try await wait { !library.isUnderway }
+
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard against saving the same audio twice, whatever the file is called
+  /// and however long ago it was added.
+  @Test func answersWithTheExistingEntryForAFileAddedBefore() async throws {
+    defer { removeRoot() }
+    let original = try recording("memo")
+    let entry = try await add(original, to: openLibraryWithoutAModel())
+    let library = openLibraryWithoutAModel()
+
+    #expect(await library.add(original) == .alreadySaved(entry))
+    let renamed = try rename(original, to: "renamed.wav")
+    #expect(await library.add(renamed) == .alreadySaved(entry))
+    #expect(library.entries == [entry])
+  }
+
+  /// Guard two taps in quick succession, where neither addition would find the
+  /// other's Entry if both ran at once.
+  @Test func savesAFileOnceWhenItIsAddedTwiceAtTheSameTime() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let file = try recording("memo")
+
+    async let first = library.add(file)
+    async let second = library.add(file)
+    _ = await (first, second)
+
+    #expect(library.entries.count == 1)
+  }
+
+  /// Guard against dead Entries: a file that is not audio leaves nothing.
+  @Test func savesNothingOfAFileThatIsNotAudio() async throws {
+    defer { removeRoot() }
+    let written = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try Data("not audio".utf8).write(to: written)
+    let file = try rename(written, to: "notes.m4a")
+    let library = openLibrary()
+
+    #expect(await library.add(file) == .failed(.unreadableRecording))
+    #expect(library.entries.isEmpty)
+    #expect(openLibrary().entries.isEmpty)
+  }
+
+  /// Guard against half-saved Entries: when the copy cannot be made, the
+  /// person is told and finds nothing. A file standing where the Library's
+  /// directory should be is what prevents it here.
+  @Test func savesNothingWhenTheFileCannotBeCopied() async throws {
+    defer { removeRoot() }
+    let file = try recording("memo")
+    let obstacle = root.appending(path: "Library")
+    try Data().write(to: obstacle)
+    let library = openLibrary()
+
+    #expect(await library.add(file) == .failed(.notSaved))
+    #expect(library.entries.isEmpty)
+
+    // Once there is room, the same file is not taken for one already saved.
+    try? FileManager.default.removeItem(at: obstacle)
+    #expect(openLibrary().entries.isEmpty)
+    _ = try await add(file, to: library)
+  }
+
+  // MARK: The queue
+
+  /// Guard one at a time, in the order added, with only the running Entry
+  /// shown as being transcribed.
+  @Test func transcribesEntriesOneAtATimeInTheOrderTheyWereAdded() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let second = try await add(recording("two", level: 0.2), to: library)
+    let third = try await add(recording("three", level: 0.3), to: library)
+
+    #expect(state(of: first, in: library) == .transcribing)
+    #expect(state(of: second, in: library) == .waiting)
+    #expect(state(of: third, in: library) == .waiting)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(levelsHeard(by: recognizer) == [0.1, 0.2, 0.3])
+    #expect(library.entries.allSatisfy { $0.state == .finished })
+  }
+
+  /// Guard an Entry behind a Transcription somebody else asked for, such as
+  /// the Action: it has not begun, so it waits and can still be cancelled.
+  @Test func keepsAnEntryWaitingWhileTheTranscriberIsInUseElsewhere() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let transcriber = Transcriber(recognizer: recognizer)
+    let elsewhere = try recording("shortcut", level: 0.1)
+    let action = Task { try await transcriber.transcribe(elsewhere) }
+    for await _ in recognizer.firstBlockHeld { break }
+    let library = openLibrary(transcriber: transcriber)
+
+    let first = try await add(recording("one", level: 0.2), to: library)
+    let second = try await add(recording("two", level: 0.3), to: library)
+    // Long enough for the first Entry to begin, were it free to.
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(state(of: first, in: library) == .waiting)
+    library.cancel(first.id)
+    recognizer.letFirstBlockThrough()
+    _ = try await action.value
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: second, in: library) == .finished)
+    #expect(levelsHeard(by: recognizer) == [0.1, 0.3])
+  }
+
+  /// Guard the queue against one bad Recording, which fails and is passed.
+  @Test func movesOnAfterAFailure() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, failingFirstStream: true)
+    let library = openLibrary(hearing: recognizer)
+
+    let first = try await add(recording("one", level: 0.1), to: library)
+    let second = try await add(recording("two", level: 0.2), to: library)
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: first, in: library) == .failed)
+    #expect(library.transcript(of: first.id) == nil)
+    #expect(state(of: second, in: library) == .finished)
+  }
+
+  /// Guard Cancel on the running Entry: it shows at once, leaves no text, and
+  /// lets the next one start.
+  @Test func cancelsTheRunningEntryAndMovesOn() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let second = try await add(recording("two", level: 0.2), to: library)
+
+    library.cancel(first.id)
+    #expect(state(of: first, in: library) == .cancelled)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: first, in: library) == .cancelled)
+    #expect(library.transcript(of: first.id) == nil)
+    #expect(state(of: second, in: library) == .finished)
+  }
+
+  /// Guard Cancel on a waiting Entry: its turn is skipped, for good.
+  @Test func skipsAnEntryCancelledWhileItWaits() async throws {
+    defer { removeRoot() }
+    let closed = openLibraryWithoutAModel()
+    let first = try await add(recording("one", level: 0.1), to: closed)
+    _ = try await add(recording("two", level: 0.2), to: closed)
+    closed.cancel(first.id)
+
+    let recognizer = FakeRecognizer()
+    let library = openLibrary(hearing: recognizer)
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: first, in: library) == .cancelled)
+    #expect(levelsHeard(by: recognizer) == [0.2])
+  }
+
+  /// Guard Try Again: ahead of those waiting, the latest first, and without
+  /// stopping the one that is running.
+  @Test func putsEntriesTriedAgainAtTheFrontLatestFirst() async throws {
+    defer { removeRoot() }
+    let closed = openLibraryWithoutAModel()
+    let first = try await add(recording("one", level: 0.1), to: closed)
+    let second = try await add(recording("two", level: 0.2), to: closed)
+    closed.cancel(first.id)
+    closed.cancel(second.id)
+    _ = try await add(recording("three", level: 0.3), to: closed)
+    _ = try await add(recording("four", level: 0.4), to: closed)
+
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    for await _ in recognizer.firstBlockHeld { break }
+    library.tryAgain(first.id)
+    library.tryAgain(second.id)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(levelsHeard(by: recognizer) == [0.3, 0.2, 0.1, 0.4])
+  }
+
+  /// Guard Try Again pressed before the cancelled Transcription has let go:
+  /// its late ending must not be taken for that of the new one.
+  @Test func triesAgainAnEntryWhoseCancelledTranscriptionIsStillEnding() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let entry = try await add(recording("memo"), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+
+    library.cancel(entry.id)
+    library.tryAgain(entry.id)
+    #expect(state(of: entry, in: library) == .waiting)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard against a second Transcript from the same model: a finished Entry
+  /// is not transcribed again.
+  @Test func leavesAFinishedEntryAlone() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments)
+    let library = openLibrary(hearing: recognizer)
+    let entry = try await add(recording("memo"), to: library)
+    try await wait { !library.isUnderway }
+
+    library.tryAgain(entry.id)
+    library.cancel(entry.id)
+    // Long enough for a second Transcription to start, were there to be one.
+    try await Task.sleep(for: .milliseconds(100))
+
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(recognizer.requests.count { $0 == .start } == 1)
+  }
+
+  // MARK: Closing and opening the app
+
+  /// Guard what is kept: a finished Entry reads the same after a restart,
+  /// even when the speech model cannot be loaded.
+  @Test func readsATranscriptBackAfterARestart() async throws {
+    defer { removeRoot() }
+    let closed = openLibrary(hearing: FakeRecognizer(hearing: segments))
+    let entry = try await add(recording("memo"), to: closed)
+    try await wait { !closed.isUnderway }
+
+    let library = openLibraryWithoutAModel()
+
+    #expect(library.entries == closed.entries)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard a Transcript against the app being updated with a newer model.
+  @Test func stillReadsATranscriptMadeByAnEarlierModel() async throws {
+    defer { removeRoot() }
+    let closed = openLibrary(hearing: FakeRecognizer(hearing: segments), model: "1")
+    let entry = try await add(recording("memo"), to: closed)
+    try await wait { !closed.isUnderway }
+
+    let library = openLibrary(model: "2")
+
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard both halves of a restart: the Entry that was running is left until
+  /// it is tried again, and those behind it continue in the same order.
+  @Test func interruptsTheRunningEntryAndContinuesTheWaitingOnesAfterARestart() async throws {
+    defer { removeRoot() }
+    let held = FakeRecognizer(holdingFirstBlock: true)
+    let closed = openLibrary(hearing: held)
+    let first = try await add(recording("one", level: 0.1), to: closed)
+    for await _ in held.firstBlockHeld { break }
+    _ = try await add(recording("two", level: 0.2), to: closed)
+    _ = try await add(recording("three", level: 0.3), to: closed)
+
+    let recognizer = FakeRecognizer(hearing: segments)
+    let library = openLibrary(hearing: recognizer)
+    try await wait { !library.isUnderway }
+    #expect(state(of: first, in: library) == .interrupted)
+    #expect(levelsHeard(by: recognizer) == [0.2, 0.3])
+
+    library.tryAgain(first.id)
+    try await wait { !library.isUnderway }
+    #expect(state(of: first, in: library) == .finished)
+    #expect(library.transcript(of: first.id) == Transcript(segments: segments))
+
+    // Only now, so that the Library that was closed does not touch the files
+    // while the open one is being looked at.
+    held.letFirstBlockThrough()
+    try await wait { !closed.isUnderway }
+  }
+}
