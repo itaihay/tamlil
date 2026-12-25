@@ -104,11 +104,15 @@ struct LibraryFolder: Sendable {
     try JSONEncoder().encode(details).write(to: detailsFile(of: id), options: .atomic)
   }
 
-  /// Copy `recording` into a new Entry `id` with these `details`.
+  /// Copy `recording` into a new Entry `id` with these `details` and, if there
+  /// is one already, the `transcript` that `model` made of it.
   ///
   /// The Entry appears complete or, when this throws, not at all. Being
   /// asynchronous and bound to no actor, the copying keeps off the main one.
-  func add(_ recording: URL, as id: UUID, details: EntryDetails) async throws {
+  func add(
+    _ recording: URL, as id: UUID, details: EntryDetails, transcript: Transcript?,
+    by model: ModelID
+  ) async throws {
     let files = FileManager.default
     let staging = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
     defer { try? files.removeItem(at: staging) }
@@ -116,6 +120,7 @@ struct LibraryFolder: Sendable {
     try files.createDirectory(at: staging, withIntermediateDirectories: true)
     try files.copyItem(at: recording, to: staging.appending(path: details.audioFile))
     try JSONEncoder().encode(details).write(to: staging.appending(path: Self.detailsName))
+    if let transcript { try write(transcript, by: model, in: staging) }
     try files.createDirectory(at: entries, withIntermediateDirectories: true)
     try files.moveItem(at: staging, to: folder(of: id))
   }
@@ -141,10 +146,15 @@ struct LibraryFolder: Sendable {
   /// Save the Transcript that `model` made of the Entry `id`, in place of any
   /// that the same model made before.
   func write(_ transcript: Transcript, by model: ModelID, of id: UUID) throws {
+    try write(transcript, by: model, in: folder(of: id))
+  }
+
+  /// Save a Transcript in the folder of an Entry, wherever that is so far.
+  private func write(_ transcript: Transcript, by model: ModelID, in folder: URL) throws {
     let saved = SavedTranscript(
       formatVersion: SavedTranscript.currentFormat, model: model,
       segments: transcript.segments.map { .init(start: $0.start, end: $0.end, text: $0.text) })
-    let file = transcriptFile(by: model, of: id)
+    let file = transcriptFile(by: model, in: folder)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try JSONEncoder().encode(saved).write(to: file, options: .atomic)
@@ -154,7 +164,7 @@ struct LibraryFolder: Sendable {
   /// another model made, so that a Transcript stays readable once the app
   /// carries a newer model. Return `nil` when there is none that can be read.
   func transcript(of id: UUID, preferring model: ModelID) -> Transcript? {
-    let preferred = transcriptFile(by: model, of: id)
+    let preferred = transcriptFile(by: model, in: folder(of: id))
     let others =
       (try? FileManager.default.contentsOfDirectory(
         at: preferred.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
@@ -197,10 +207,10 @@ struct LibraryFolder: Sendable {
 
   /// Name the file after the model, which is what keeps an Entry from ever
   /// holding two Transcripts by the same one.
-  private func transcriptFile(by model: ModelID, of id: UUID) -> URL {
+  private func transcriptFile(by model: ModelID, in folder: URL) -> URL {
     let name = [model.repository, model.commit, model.variant].joined(separator: "@")
       .replacingOccurrences(of: "/", with: "--")
-    return folder(of: id).appending(path: "Transcripts", directoryHint: .isDirectory)
+    return folder.appending(path: "Transcripts", directoryHint: .isDirectory)
       .appending(path: "\(name).json")
   }
 }

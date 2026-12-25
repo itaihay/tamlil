@@ -23,13 +23,22 @@ struct MainScreen: View {
   /// goes on to rename again.
   @State private var renameFailure: String?
 
+  /// Why a shared Recording was not saved, until the person dismisses the
+  /// message, tries again or closes the Recording's screen. It is kept here so
+  /// that a save that fails after that is not passed over in silence.
+  @State private var saveFailure: String?
+
+  /// The Entry the Library is to show in its list, for a moment.
+  @State private var highlighted: Entry.ID?
+
   var body: some View {
     VStack(spacing: 0) {
       // Laid over the Library rather than presented, because a presentation
       // is lost when the files picker is still on its way out.
       ZStack {
         LibraryScreen(
-          library: library, isCovered: shared != nil, renameFailure: $renameFailure
+          library: library, isCovered: shared != nil, renameFailure: $renameFailure,
+          highlighted: $highlighted
         ) {
           hasRefused = false
         }
@@ -37,11 +46,12 @@ struct MainScreen: View {
 
         if let shared {
           SharedRecordingScreen(
-            recording: shared, sharedRecordings: sharedRecordings,
-            isTranscribing: $isTranscribingShared
-          ) {
-            self.shared = nil
-            isTranscribingShared = false
+            recording: shared, library: library, sharedRecordings: sharedRecordings,
+            isTranscribing: $isTranscribingShared, saveFailure: $saveFailure,
+            close: { closeShared() }
+          ) { entry in
+            closeShared()
+            highlighted = entry
           }
           // Another Recording gets a screen and a Transcription of its own.
           .id(shared)
@@ -57,8 +67,8 @@ struct MainScreen: View {
   }
 
   /// Say what matters on every screen: a refused Recording, an Entry that
-  /// could not be renamed, a speech model that is not ready, and the credit its
-  /// CC-BY-4.0 licence requires.
+  /// could not be renamed, a shared Recording that could not be saved, a speech
+  /// model that is not ready, and the credit its CC-BY-4.0 licence requires.
   private var footer: some View {
     VStack(spacing: 8) {
       // A line rather than an alert, because an alert cannot appear while
@@ -69,6 +79,9 @@ struct MainScreen: View {
       }
       if let renameFailure {
         NoticeLine(text: renameFailure) { self.renameFailure = nil }
+      }
+      if let saveFailure {
+        NoticeLine(text: saveFailure) { self.saveFailure = nil }
       }
       if loader.status != .loaded {
         Text(loader.status.message)
@@ -92,11 +105,21 @@ struct MainScreen: View {
         sharedRecordings.discard(recording)
         hasRefused = true
       } else {
+        closeShared()
         hasRefused = false
         isTranscribingShared = true
         shared = recording
       }
     }
+  }
+
+  /// Take the shared Recording off the screen, if there is one, and let its
+  /// held copy go.
+  private func closeShared() {
+    if let shared { sharedRecordings.discard(shared) }
+    shared = nil
+    isTranscribingShared = false
+    saveFailure = nil
   }
 
   /// Whether a Recording is being transcribed or waiting to be.

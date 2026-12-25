@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Keep the Recordings a person adds, transcribe them one after another, and
-/// hold on to their Transcripts.
+/// hold on to their Transcripts, or to one that was made elsewhere.
 ///
 /// Everything a screen shows of an Entry comes from here, and everything here
 /// is on disk before it is shown, except how far the running Transcription
@@ -106,15 +106,22 @@ public final class Library<R: Recognizer & Sendable> {
   /// It returns once the copy is made, without waiting for the Transcription.
   /// The file may be one the person picked from outside the app's sandbox.
   public func add(_ recording: URL, options: TranscriptionOptions) async -> Addition {
-    // One at a time, or the same file added twice in quick succession would
-    // find no Entry of its own either time.
-    let previous = lastAddition
-    let addition = Task {
-      _ = await previous?.value
-      return await withAccess(to: recording) { await save(recording, options: options) }
-    }
-    lastAddition = addition
-    return await addition.value
+    await addInTurn(recording, transcript: nil, options: options)
+  }
+
+  /// Save a copy of `recording` together with the `transcript` already made of
+  /// it, as a new Entry that is finished and has these `options`, unless the
+  /// Library already holds the same audio. That Entry is then left as it is,
+  /// whether or not it has a Transcript.
+  ///
+  /// Nothing is transcribed, so this neither joins the queue nor asks to run in
+  /// the background. The Transcript has to come from the model this Library was
+  /// opened with. Once begun, the saving goes on to its end even if the task
+  /// that asked for it is cancelled.
+  public func save(
+    _ recording: URL, with transcript: Transcript, options: TranscriptionOptions
+  ) async -> Addition {
+    await addInTurn(recording, transcript: transcript, options: options)
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -186,8 +193,28 @@ public final class Library<R: Recognizer & Sendable> {
 
   // MARK: - Adding
 
-  /// Carry out one addition, while no other is running.
-  private func save(_ recording: URL, options: TranscriptionOptions) async -> Addition {
+  /// Add `recording` once every addition asked for before has ended.
+  private func addInTurn(
+    _ recording: URL, transcript: Transcript?, options: TranscriptionOptions
+  ) async -> Addition {
+    // One at a time, or the same file added twice in quick succession would
+    // find no Entry of its own either time.
+    let previous = lastAddition
+    let addition = Task {
+      _ = await previous?.value
+      return await withAccess(to: recording) {
+        await makeEntry(of: recording, transcript: transcript, options: options)
+      }
+    }
+    lastAddition = addition
+    return await addition.value
+  }
+
+  /// Carry out one addition, while no other is running. The Entry is finished
+  /// if it comes with a `transcript`, and otherwise goes to the end of the queue.
+  private func makeEntry(
+    of recording: URL, transcript: Transcript?, options: TranscriptionOptions
+  ) async -> Addition {
     do {
       let digest = try await folder.digest(of: recording)
       if let existing = record(holding: digest) {
@@ -202,14 +229,18 @@ public final class Library<R: Recognizer & Sendable> {
           audioDigest: digest,
           // The extension is kept because it helps the system tell the format.
           audioFile: "audio.\(recording.pathExtension)",
-          state: .waiting, turn: (turns.max() ?? 0) + 1,
+          state: transcript == nil ? .waiting : .finished,
+          turn: transcript == nil ? (turns.max() ?? 0) + 1 : nil,
           includesTimestamps: options.includesTimestamps))
-      try await folder.add(recording, as: record.id, details: record.details)
+      try await folder.add(
+        recording, as: record.id, details: record.details, transcript: transcript, by: model)
 
       records.append(record)
       records.sort(by: Self.isNewer)
-      continueInBackground(record.id)
-      workThroughQueue()
+      if record.entry.isUnderway {
+        continueInBackground(record.id)
+        workThroughQueue()
+      }
       return .added(record.entry)
     } catch {
       return .failed(.notSaved)

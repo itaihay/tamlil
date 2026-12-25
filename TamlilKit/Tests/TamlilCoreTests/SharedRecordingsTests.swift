@@ -105,4 +105,58 @@ import TamlilCore
 
     #expect(recordings.takeArrivals() == [missing])
   }
+
+  /// Guard against copies that nobody is left to delete: when the app was
+  /// closed with a Recording on screen, the next start clears it away, and
+  /// leaves what arrives from then on, such as the one that started the app.
+  @Test func deletesWhatAnEarlierRunLeftBehindAndNothingOfItsOwn() throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    let closed = makeRecordings()
+    closed.receive(try writeFile("old.m4a", in: "container/Inbox"))
+    let old = try #require(closed.takeArrivals().first)
+    #expect(exists(old))
+
+    let recordings = makeRecordings()
+    #expect(!exists(old))
+    recordings.receive(try writeFile("new.m4a", in: "container/Inbox"))
+
+    let new = try #require(recordings.takeArrivals().first)
+    #expect(exists(new))
+  }
+
+  /// Guard a screen closed in the middle of a save: the copy stays until it has
+  /// been read, and goes then.
+  @Test func putsOffDiscardingARecordingUntilTheWorkOnItIsDone() async throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    let recordings = makeRecordings()
+    recordings.receive(try writeFile("memo.m4a", in: "container/Inbox"))
+    let held = try #require(recordings.takeArrivals().first)
+    let (gate, opening) = AsyncStream.makeStream(of: Void.self)
+
+    let first = recordings.hold(held) { for await _ in gate {} }
+    let second = recordings.hold(held) { FileManager.default.fileExists(atPath: held.path) }
+    // Before either has begun.
+    recordings.discard(held)
+
+    #expect(await second.value)
+    #expect(exists(held))
+    opening.finish()
+    await first.value
+    #expect(!exists(held))
+  }
+
+  /// Guard trying again: work that ends while the screen is still open leaves
+  /// the copy where it is.
+  @Test func keepsARecordingAfterWorkOnItUntilItIsDiscarded() async throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    let recordings = makeRecordings()
+    recordings.receive(try writeFile("memo.m4a", in: "container/Inbox"))
+    let held = try #require(recordings.takeArrivals().first)
+
+    await recordings.hold(held) {}.value
+    #expect(exists(held))
+
+    recordings.discard(held)
+    #expect(!exists(held))
+  }
 }

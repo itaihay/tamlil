@@ -28,8 +28,8 @@ with "The speech model couldn't be loaded." below it.
 
 ## Use
 
-The main page is the Library: the Recordings you added, newest first, each
-with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
+The main page is the Library: the Recordings you added or saved, newest first,
+each with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
 from Files. Tamlil shows its name and the options for its Transcription:
 
 - **Include Timestamps** chooses whether each line of the Transcript starts
@@ -103,14 +103,25 @@ the Transcription at once, with the options you chose last for a file, on a
 screen of its own above the Library, where its text appears in the same way as
 it is recognized. Its timestamps can be shown or hidden there too. If you were
 choosing the options for a file, or renaming or deleting an Entry, that is
-closed and nothing changes. The shared Recording is not saved: Tamlil works on a
-copy, which it deletes afterwards, and the Transcript is gone once you tap
-**Done** (see [ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A
-Recording shared while any other is waiting or being transcribed, whether in the
-Library, on the screen or by a shortcut, is refused with a message, and the
-others carry on. It too is transcribed while you are in another app, and if that
-is ended early the screen shows "Transcription was interrupted. Open Tamlil to
-transcribe this recording."
+closed and nothing changes.
+
+A shared Recording is not saved by itself (see
+[ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
+transcribed, **Save to Library**, below **Copy** and **Share**, adds an Entry
+with its audio and its Transcript, with timestamps shown or hidden as they are
+on the screen, and without transcribing it again. The button then says **Saved
+to Library**. A Recording with no speech in it can be saved too. If the Library
+already holds the same audio, nothing is added, and the button is **Jump to
+Entry** instead, which closes the screen and shows where it is. If you save
+nothing, the Transcript is gone once you tap **Done**, and so is the copy of the
+audio that Tamlil works on. A copy left behind because the app was closed is
+deleted the next time it starts.
+
+A Recording shared while any other is waiting or being transcribed, whether in
+the Library, on the screen or by a shortcut, is refused with a message, and the
+others carry on. A shared Recording too is transcribed while you are in another
+app, and if that is ended early the screen shows "Transcription was interrupted.
+Open Tamlil to transcribe this recording."
 
 Every screen credits the speech model and links to its page, as the model's
 CC-BY-4.0 licence requires.

@@ -10,5 +10,7 @@ Tamlil is gaining a **Library** of **Recordings** and their **Transcripts**. Onl
 ## Consequences
 
 - A shortcut that fails after the Action still loses the text.
+- The copy of a shared Recording has to outlast its Transcription, so that the button can still save the audio. It is deleted once its screen moves on, or when the app next starts.
+- Saving a shared Recording whose audio already has an **Entry** adds nothing, and leaves that Entry as it is even if it has no Transcript yet.
 - A Recording shared while another is being transcribed is queued, and may finish with nobody looking. Those are listed on the main page as unsaved until the person saves or dismisses them, so that no Transcript is lost.
 - A Library Recording holds at most one Transcript per speech model, so each is stored with the model that made it. Transcribing again with the same model never adds a second one.
