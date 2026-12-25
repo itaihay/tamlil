@@ -62,6 +62,11 @@ of its own screen, and choose **Rename**. This works at any time, and does not
 disturb a Transcription that is waiting or running. Two Entries may have the
 same name.
 
+To delete an Entry, swipe its row to the left, or touch and hold it, and choose
+**Delete**. Once you confirm, its audio and Transcripts are removed for good. If
+it was waiting or being transcribed, its Transcription is cancelled and the next
+one starts. The original file is not touched, and can be added again as new.
+
 Transcriptions carry on when you switch to another app or lock the phone, until
 every Entry has had its turn. The system shows their progress meanwhile, with a
 way to cancel. It may also end them early, for instance when resources run
@@ -80,7 +85,7 @@ phone's backup. Entries that were waiting continue at the next launch. One
 that was being transcribed is marked as interrupted and left until you try it
 again, so that a file which crashes the app cannot do so at every launch.
 [ADR 0004](docs/adr/0004-keep-each-entry-in-a-folder.md) describes how it is
-stored. Entries cannot be deleted yet.
+stored.
 
 A Recording can also be shared to Tamlil from another app, such as Voice
 Memos, Files or Mail: choose Tamlil in the share sheet, and the app opens and

@@ -104,6 +104,17 @@ import TamlilCore
     recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
   }
 
+  /// Return every file the Library has on disk, whatever it is for.
+  private func filesKept() throws -> [String] {
+    let directory = root.appending(path: "Library")
+    return try FileManager.default.subpathsOfDirectory(atPath: directory.path).filter { path in
+      var isDirectory: ObjCBool = false
+      let file = directory.appending(path: path).path
+      return FileManager.default.fileExists(atPath: file, isDirectory: &isDirectory)
+        && !isDirectory.boolValue
+    }
+  }
+
   // MARK: Adding
 
   /// Guard the point of it all: a Recording that is added is transcribed
@@ -506,6 +517,147 @@ import TamlilCore
 
     #expect(state(of: entry, in: library) == .finished)
     #expect(recognizer.requests.count { $0 == .start } == 1)
+  }
+
+  // MARK: Deleting
+
+  /// Guard what deleting is for: the Entry and its Transcript are gone, now and
+  /// after a restart, and none of its files goes on taking up space.
+  @Test func deletesAFinishedEntryWithEverythingKeptOfIt() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
+    let entry = try await add(recording("memo"), to: library)
+    try await wait { !library.isUnderway }
+
+    try library.delete(entry.id)
+
+    #expect(library.entries.isEmpty)
+    #expect(library.transcript(of: entry.id) == nil)
+    #expect(try filesKept().isEmpty)
+    #expect(openLibraryWithoutAModel().entries.isEmpty)
+  }
+
+  /// Guard the queue against a deleted Entry that was waiting: its turn is
+  /// skipped, and the others are left as they are.
+  @Test func skipsAnEntryDeletedWhileItWaits() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let second = try await add(recording("two", level: 0.2), to: library)
+    let third = try await add(recording("three", level: 0.3), to: library)
+
+    try library.delete(second.id)
+    #expect(state(of: first, in: library) == .transcribing)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.map(\.id) == [third.id, first.id])
+    #expect(library.entries.allSatisfy { $0.state == .finished })
+    #expect(levelsHeard(by: recognizer) == [0.1, 0.3])
+  }
+
+  /// Guard deleting the running Entry: its Transcription stops without
+  /// bringing it back, and lets the next one start.
+  @Test func deletesTheRunningEntryAndMovesOn() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let second = try await add(recording("two", level: 0.2), to: library)
+
+    try library.delete(first.id)
+    #expect(library.entries.map(\.id) == [second.id])
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.map(\.id) == [second.id])
+    #expect(state(of: second, in: library) == .finished)
+    #expect(library.transcript(of: first.id) == nil)
+    // Stopped, rather than heard to its end: only the second was.
+    #expect(recognizer.requests.count { $0 == .finish } == 1)
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+  }
+
+  /// Guard against staying awake for nothing: the background task lasts while
+  /// another Entry needs it, and ends with the last one deleted.
+  @Test func letsGoOfTheBackgroundOnceEveryEntryUnderwayIsDeleted() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let task = scheduler.launch()
+    let second = try await add(recording("two", level: 0.2), to: library)
+
+    try library.delete(first.id)
+    #expect(task.completions.isEmpty)
+    try library.delete(second.id)
+    #expect(task.completions.count == 1)
+    #expect(!library.isUnderway)
+    recognizer.letFirstBlockThrough()
+  }
+
+  /// Guard a change of mind: the same file is new again, even while the
+  /// Transcription of the deleted Entry has yet to let go.
+  @Test func addsAFileAgainOnceItsEntryIsDeleted() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let file = try recording("memo")
+    let deleted = try await add(file, to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+
+    try library.delete(deleted.id)
+    let entry = try await add(file, to: library)
+    #expect(entry.id != deleted.id)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.map(\.id) == [entry.id])
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard an Entry deleted while its rename dialog is open: saving the name
+  /// neither works nor brings anything of it back.
+  @Test func doesNotRenameADeletedEntry() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    let entry = try await add(recording("memo"), to: library)
+    try library.delete(entry.id)
+
+    #expect(!library.rename(entry.id, to: "Team meeting"))
+
+    #expect(library.entries.isEmpty)
+    #expect(try filesKept().isEmpty)
+  }
+
+  /// Guard against a deletion by halves: when the files cannot be removed, the
+  /// person is told, and the Entry and its Transcription are as before. A file
+  /// standing where the Library's directory should be is what prevents it here.
+  @Test func leavesAnEntryThatCannotBeDeletedAsItWas() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let entry = try await add(recording("memo"), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let directory = root.appending(path: "Library")
+    let aside = root.appending(path: "Aside")
+    try FileManager.default.moveItem(at: directory, to: aside)
+    try Data().write(to: directory)
+
+    #expect(throws: (any Error).self) { try library.delete(entry.id) }
+    #expect(state(of: entry, in: library) == .transcribing)
+
+    try FileManager.default.removeItem(at: directory)
+    try FileManager.default.moveItem(at: aside, to: directory)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+    #expect(state(of: entry, in: library) == .finished)
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
   }
 
   // MARK: Live text

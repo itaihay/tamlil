@@ -4,23 +4,34 @@ import TamlilEngine
 import UniformTypeIdentifiers
 
 /// List the Entries of the Library, and let a person add a Recording to it
-/// from Files.
+/// from Files, or rename or delete an Entry.
 struct LibraryScreen: View {
-  /// Something the person has to be told about a file they added.
+  /// Something the person has to be told about a file they added, or an Entry
+  /// they wanted to delete.
   private struct Notice: Identifiable {
     let id = UUID()
 
-    /// The name of the file.
+    /// The name of the file or, if there is none, of the Entry.
     let name: String
 
     let reason: Reason
   }
 
-  /// Why nothing was saved of a file the person added.
+  /// Why nothing was saved of a file the person added, or nothing deleted.
   private enum Reason {
-    /// This Entry already holds it.
+    /// This Entry already holds the file.
     case alreadySaved(Entry.ID)
-    case failed(AdditionFailure)
+    case notAdded(AdditionFailure)
+    /// This Entry could not be deleted.
+    case notDeleted(Entry.ID)
+
+    /// The Entry it is about, without which there is nothing left to say.
+    var entry: Entry.ID? {
+      switch self {
+      case .alreadySaved(let id), .notDeleted(let id): id
+      case .notAdded: nil
+      }
+    }
   }
 
   let library: Library<SpeechModel>
@@ -54,15 +65,33 @@ struct LibraryScreen: View {
   /// The name as edited in the dialog.
   @State private var newName = ""
 
+  /// The Entry that is open, if any.
+  @State private var path: [Entry.ID] = []
+
+  @State private var isConfirmingDeletion = false
+
+  /// The Entry the person was last asked about deleting. It outlasts the
+  /// question, which would otherwise lose its name while it disappears.
+  @State private var deletionCandidate: Entry?
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       ScrollViewReader { list in
         List(library.entries) { entry in
           NavigationLink(value: entry.id) { EntryRow(entry: entry) }
+            .listRowBackground(entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
+            .swipeActions {
+              // Tinted rather than given the destructive role, with which the
+              // row would leave the list before the person has confirmed.
+              Button("Delete", systemImage: "trash") { confirmDeletion(of: entry) }
+                .tint(.red)
+            }
             .contextMenu {
               Button("Rename", systemImage: "pencil") { startRenaming(entry) }
+              Button("Delete", systemImage: "trash", role: .destructive) {
+                confirmDeletion(of: entry)
+              }
             }
-            .listRowBackground(entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
         }
         .overlay {
           if library.entries.isEmpty { emptyLibrary }
@@ -85,10 +114,26 @@ struct LibraryScreen: View {
       Button("Save") { rename(entry) }
         .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
+    .alert(deletionQuestion, isPresented: $isConfirmingDeletion, presenting: deletionCandidate) {
+      entry in
+      Button("Delete", role: .destructive) { delete(entry) }
+      Button("Cancel", role: .cancel) {}
+    } message: { _ in
+      Text("Its audio and transcript will be removed from Tamlil. This can't be undone.")
+    }
     .onChange(of: isCovered) {
       guard isCovered else { return }
       isChoosing = false
       isRenaming = false
+      isConfirmingDeletion = false
+    }
+    .onChange(of: library.entries.map(\.id)) { _, remaining in
+      // Nothing may lead to an Entry that was deleted, or go on showing it.
+      path.removeAll { !remaining.contains($0) }
+      notices.removeAll { notice in
+        notice.reason.entry.map { !remaining.contains($0) } ?? false
+      }
+      if let renamed, !remaining.contains(renamed.id) { isRenaming = false }
     }
     .task(id: highlighted) {
       guard highlighted != nil else { return }
@@ -137,19 +182,42 @@ struct LibraryScreen: View {
     .background(.bar)
   }
 
+  /// The title of the question asked before an Entry is deleted.
+  private var deletionQuestion: String {
+    "Delete “\(deletionCandidate?.name ?? "")”?"
+  }
+
+  private func confirmDeletion(of entry: Entry) {
+    deletionCandidate = entry
+    isConfirmingDeletion = true
+  }
+
+  /// Delete `entry` from the Library, and say so if it could not be.
+  private func delete(_ entry: Entry) {
+    do {
+      try withAnimation { try library.delete(entry.id) }
+    } catch {
+      notices.append(Notice(name: entry.name, reason: .notDeleted(entry.id)))
+    }
+  }
+
   private func dismiss(_ notice: Notice) {
     notices.removeAll { $0.id == notice.id }
   }
 
   /// Say what `notice` is about, with the name its Entry has by now.
   private func text(of notice: Notice) -> String {
+    let entry = library.entries.first { $0.id == notice.reason.entry }
+    let entryName = entry?.name ?? notice.name
     switch notice.reason {
-    case .alreadySaved(let id):
-      guard let entry = library.entries.first(where: { $0.id == id }), entry.name != notice.name
-      else { return "“\(notice.name)” is already in the Library." }
-      return "“\(notice.name)” is already in the Library, as “\(entry.name)”."
-    case .failed(let failure):
+    case .alreadySaved:
+      return entryName == notice.name
+        ? "“\(notice.name)” is already in the Library."
+        : "“\(notice.name)” is already in the Library, as “\(entryName)”."
+    case .notAdded(let failure):
       return "“\(notice.name)” wasn't added. \(failure.message)"
+    case .notDeleted:
+      return "“\(entryName)” couldn't be deleted."
     }
   }
 
@@ -179,7 +247,7 @@ struct LibraryScreen: View {
     case .alreadySaved(let entry):
       notices.append(Notice(name: name, reason: .alreadySaved(entry.id)))
     case .failed(let failure):
-      notices.append(Notice(name: name, reason: .failed(failure)))
+      notices.append(Notice(name: name, reason: .notAdded(failure)))
     }
   }
 }
