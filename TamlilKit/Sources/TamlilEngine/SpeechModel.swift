@@ -129,6 +129,13 @@ public final class SpeechStream: RecognizerStream {
     }
   }
 
+  /// The Segments ended so far, and the speech no pause has ended yet.
+  public var liveText: LiveText {
+    model.decoding.withLock {
+      LiveText(segments: segments, unfinished: speechSinceLastPause())
+    }
+  }
+
   /// Declare the audio complete and return every Segment recognized in it,
   /// the last being whatever speech no pause had ended yet.
   public func finish() -> [Segment] {
@@ -158,18 +165,22 @@ public final class SpeechStream: RecognizerStream {
   /// Keep what the engine has recognized since the last pause as a Segment,
   /// unless that was silence. The caller holds the lock.
   private func endSegment() {
+    if let segment = speechSinceLastPause() { segments.append(segment) }
+  }
+
+  /// Read what the engine has recognized since the last pause, or `nil` if
+  /// that was silence, without disturbing it. The caller holds the lock.
+  private func speechSinceLastPause() -> Segment? {
     // Only the JSON form of the result carries `start_time`, the offset
     // that the engine's token times are counted from after a reset.
     guard let json = SherpaOnnxGetOnlineStreamResultAsJson(model.recognizer, stream) else {
-      return
+      return nil
     }
     defer { SherpaOnnxDestroyOnlineStreamResultJson(json) }
     guard
-      let speech = try? JSONDecoder().decode(Speech.self, from: Data(String(cString: json).utf8)),
-      let segment = Segment(
-        text: speech.text, tokenTimes: speech.timestamps, offset: speech.start_time)
-    else { return }
-    segments.append(segment)
+      let speech = try? JSONDecoder().decode(Speech.self, from: Data(String(cString: json).utf8))
+    else { return nil }
+    return Segment(text: speech.text, tokenTimes: speech.timestamps, offset: speech.start_time)
   }
 
   /// The fields read from the engine's JSON result, under the engine's names.

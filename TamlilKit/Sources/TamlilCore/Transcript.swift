@@ -27,6 +27,21 @@ public struct Segment: Equatable, Sendable {
     self.init(
       start: offset + (tokenTimes.first ?? 0), end: offset + (tokenTimes.last ?? 0), text: text)
   }
+
+  /// Write the Segment out as its line of a Transcript, prefixed with its
+  /// start time when `includingTimestamp` is set.
+  public func line(includingTimestamp: Bool) -> String {
+    includingTimestamp ? "[\(Self.timestamp(start))] \(text)" : text
+  }
+
+  /// Write `time` as minutes and seconds, led by hours once there are any.
+  private static func timestamp(_ time: TimeInterval) -> String {
+    let seconds = Int(time)
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
+    return hours > 0
+      ? String(format: "%d:%02d:%02d", hours, minutes, seconds % 60)
+      : String(format: "%d:%02d", minutes, seconds % 60)
+  }
 }
 
 /// Hold the text of one Recording, as its Segments in the order spoken.
@@ -41,17 +56,6 @@ public struct Transcript: Equatable, Sendable {
   /// Write the Transcript out with one Segment per line, each prefixed
   /// with its start time when `includingTimestamps` is set.
   public func text(includingTimestamps: Bool) -> String {
-    segments.map { segment in
-      includingTimestamps ? "[\(Self.timestamp(segment.start))] \(segment.text)" : segment.text
-    }.joined(separator: "\n")
-  }
-
-  /// Write `time` as minutes and seconds, led by hours once there are any.
-  private static func timestamp(_ time: TimeInterval) -> String {
-    let seconds = Int(time)
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
-    return hours > 0
-      ? String(format: "%d:%02d:%02d", hours, minutes, seconds % 60)
-      : String(format: "%d:%02d", minutes, seconds % 60)
+    segments.map { $0.line(includingTimestamp: includingTimestamps) }.joined(separator: "\n")
   }
 }

@@ -32,6 +32,10 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// something only while the state is `transcribing`.
   public let progress: Double
 
+  /// The text recognized so far, which is empty unless the state is
+  /// `transcribing`.
+  public let liveText: LiveText
+
   /// Whether its Transcription is still to come or still running, and will
   /// end without the person doing anything more.
   public var isUnderway: Bool { state == .waiting || state == .transcribing }

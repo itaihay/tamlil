@@ -46,11 +46,12 @@ import TamlilCore
     ModelID(repository: "owner/model", commit: commit, variant: "int8")
   }
 
-  /// Write a Recording of half a second named `name`, whose every sample is
-  /// `level`, so that a test can tell which Recording the recognizer heard.
-  private func recording(_ name: String, level: Float = 0.5) throws -> URL {
+  /// Write a Recording named `name`, half a second long unless `seconds` says
+  /// otherwise. Its every sample is `level`, so that a test can tell which
+  /// Recording the recognizer heard.
+  private func recording(_ name: String, level: Float = 0.5, seconds: Double = 0.5) throws -> URL {
     let written = try writeRecording(
-      channels: [[Float](repeating: level, count: 8_000)], sampleRate: 16_000)
+      channels: [[Float](repeating: level, count: Int(seconds * 16_000))], sampleRate: 16_000)
     return try rename(written, to: "\(name).wav")
   }
 
@@ -365,6 +366,43 @@ import TamlilCore
 
     #expect(state(of: entry, in: library) == .finished)
     #expect(recognizer.requests.count { $0 == .start } == 1)
+  }
+
+  // MARK: Live text
+
+  /// Guard live text: the running Entry carries what has been recognized so
+  /// far, until its Transcript takes the place of it.
+  @Test func showsTheTextRecognizedSoFarUntilTheEntryFinishes() async throws {
+    defer { removeRoot() }
+    let live = LiveText(
+      segments: [segments[0]], unfinished: Segment(start: 0.3, end: 0.3, text: "מה"))
+    let recognizer = FakeRecognizer(
+      hearing: segments, reporting: [live], holdingSecondBlock: true)
+    let library = openLibrary(hearing: recognizer)
+
+    let entry = try await add(recording("memo", seconds: 2), to: library)
+    #expect(entry.liveText == LiveText())
+    try await wait { library.entries.first?.liveText == live }
+    #expect(library.entries.first?.progress == 0.5)
+    recognizer.letSecondBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.first?.liveText == LiveText())
+    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
+  }
+
+  /// Guard Cancel: the text recognized so far goes at once.
+  @Test func dropsTheTextRecognizedSoFarWhenTheEntryIsCancelled() async throws {
+    defer { removeRoot() }
+    let live = LiveText(segments: [segments[0]])
+    let recognizer = FakeRecognizer(reporting: [live], holdingSecondBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let entry = try await add(recording("memo", seconds: 2), to: library)
+    try await wait { library.entries.first?.liveText == live }
+
+    library.cancel(entry.id)
+    #expect(library.entries.first?.liveText == LiveText())
+    recognizer.letSecondBlockThrough()
   }
 
   // MARK: Closing and opening the app

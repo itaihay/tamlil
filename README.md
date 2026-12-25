@@ -46,6 +46,11 @@ Tap an Entry to open it:
   seconds of speech without one. **Copy** puts the text on the clipboard
   exactly as it is shown, and **Share** hands that same text to the system
   share sheet. A Recording with no speech in it shows "No speech found."
+- A running one shows its text as it is recognized. Finished Segments stay as
+  they are, and the line still being spoken, shown dimmed, grows and may change
+  until its Segment ends. The view follows new text until you scroll back, and
+  follows again once you return to the end. The finished Transcript then
+  replaces the live text.
 - A waiting or running one offers **Cancel**, which discards whatever was
   recognized so far.
 - One that failed, was cancelled or was interrupted offers **Try Again**,
@@ -64,7 +69,8 @@ stored. Entries cannot be deleted yet.
 
 A Recording can also be shared to Tamlil from another app, such as Voice
 Memos, Files or Mail: choose Tamlil in the share sheet, and the app opens and
-starts the Transcription at once, on a screen of its own above the Library.
+starts the Transcription at once, on a screen of its own above the Library,
+where its text appears in the same way as it is recognized.
 It is not saved: Tamlil works on a copy, which it deletes afterwards, and the
 Transcript is gone once you tap **Done** (see
 [ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A Recording
