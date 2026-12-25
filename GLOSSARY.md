@@ -36,6 +36,10 @@ _Avoid_: History, list, archive
 One **Recording**'s place in the **Library**: its name, the kept audio, its **Transcripts**, and where its **Transcription** stands.
 _Avoid_: Item, row, record
 
+**Folder**:
+A named place in the **Library** that holds **Entries** and other Folders. An Entry or a Folder is in at most one Folder, and one that is in none is on the main page.
+_Avoid_: Directory, group, category, album
+
 **Speaker**:
 One person heard in a **Recording**, known by a number given in order of first appearance, or by a name the person using Tamlil gives them. Neither means anything outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
 _Avoid_: Voice, participant, user
