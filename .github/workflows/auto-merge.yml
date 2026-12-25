@@ -1,0 +1,27 @@
+name: Auto-merge
+
+on:
+  pull_request:
+    # Only main, because a branch without required checks merges at once.
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+
+# issues: write lets the merge close the issues a pull request says it closes.
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  enable:
+    name: Enable auto-merge
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The ruleset on main allows rebase merges only.
+      - name: Enable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --rebase
