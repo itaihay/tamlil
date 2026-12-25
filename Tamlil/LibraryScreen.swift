@@ -46,6 +46,11 @@ struct LibraryScreen: View {
   /// the main screen to show, since they may be on any screen of the Library.
   @Binding var renameFailure: String?
 
+  /// The Entry the person has just jumped to, from this screen or from the
+  /// Transcript of a shared Recording. Setting it is what shows the Entry in
+  /// the list, and it is set back to `nil` a moment later.
+  @Binding var highlighted: Entry.ID?
+
   /// Called when the person goes on to add a file.
   let onAddFile: () -> Void
 
@@ -62,9 +67,6 @@ struct LibraryScreen: View {
   @State private var additionsUnderway = 0
 
   @State private var notices: [Notice] = []
-
-  /// The Entry the person has just jumped to.
-  @State private var highlighted: Entry.ID?
 
   @State private var isRenaming = false
 
@@ -117,7 +119,11 @@ struct LibraryScreen: View {
         .overlay {
           if library.entries.isEmpty { emptyLibrary }
         }
-        .safeAreaInset(edge: .bottom) { controls(for: list) }
+        .safeAreaInset(edge: .bottom) { controls }
+        .onChange(of: highlighted) { showHighlighted(in: list) }
+        // Asked again on coming back from an Entry, because a list that is off
+        // the screen may not scroll.
+        .onAppear { showHighlighted(in: list) }
       }
       .navigationTitle("Library")
       .navigationDestination(for: Entry.ID.self) {
@@ -173,6 +179,10 @@ struct LibraryScreen: View {
       }
       if let renamed, !remaining.contains(renamed.id) { isRenaming = false }
     }
+    .onChange(of: highlighted) {
+      // The Entry is shown in the list, which another one may be covering.
+      if highlighted != nil { path = [] }
+    }
     .task(id: highlighted) {
       guard highlighted != nil else { return }
       // Cancelled when another Entry is highlighted, which then has its own
@@ -190,7 +200,7 @@ struct LibraryScreen: View {
 
   /// Offer **Add File**, below whatever there is to say about files already
   /// added.
-  private func controls(for list: ScrollViewProxy) -> some View {
+  private var controls: some View {
     VStack(spacing: 12) {
       ForEach(notices) { notice in
         NoticeLine(text: text(of: notice)) {
@@ -200,7 +210,6 @@ struct LibraryScreen: View {
             Button("Jump to Entry") {
               dismiss(notice)
               highlighted = existing
-              withAnimation { list.scrollTo(existing, anchor: .center) }
             }
           }
         }
@@ -221,6 +230,12 @@ struct LibraryScreen: View {
     .frame(maxWidth: .infinity)
     .padding()
     .background(.bar)
+  }
+
+  /// Scroll `list` to the Entry the person has just jumped to, if any.
+  private func showHighlighted(in list: ScrollViewProxy) {
+    guard let highlighted else { return }
+    withAnimation { list.scrollTo(highlighted, anchor: .center) }
   }
 
   /// The title of the question asked before an Entry is deleted.
