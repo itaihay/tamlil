@@ -17,6 +17,10 @@ enum SharedTranscriber {
   /// rather than reading a second copy of the weights.
   static let loader = ModelLoader { try Transcriber(recognizer: SpeechModel.bundled()) }
 
+  /// What keeps the app's Transcriptions going once the person leaves it, and
+  /// follows the Action's, which they may have to wait for.
+  static let continued = ContinuedTranscriptions(scheduler: ContinuedProcessingScheduler.shared)
+
   /// Return the one transcriber, loading the speech model the first time it
   /// is asked for.
   ///

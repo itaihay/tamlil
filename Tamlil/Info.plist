@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The background task that keeps Transcriptions going once the app is
+	     left. See ContinuedProcessingScheduler. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).transcription</string>
+	</array>
 	<!-- What other apps' share sheets offer Tamlil for. Voice Memos shares
 	     com.apple.m4a-audio, which has to be named in its own right. -->
 	<key>CFBundleDocumentTypes</key>

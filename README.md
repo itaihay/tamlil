@@ -56,6 +56,15 @@ Tap an Entry to open it:
 - One that failed, was cancelled or was interrupted offers **Try Again**,
   which uses the saved audio and goes ahead of the Entries that are waiting.
 
+Transcriptions carry on when you switch to another app or lock the phone, until
+every Entry has had its turn. The system shows their progress meanwhile, with a
+way to cancel. It may also end them early, for instance when resources run
+short, and does not tell Tamlil which of the two happened. Either way the Entry
+being transcribed is marked as interrupted, and those waiting continue when you
+open Tamlil again. If the system declines to run Tamlil in the background at
+all, Transcriptions run while the app is open. Closing Tamlil in the app
+switcher stops them.
+
 A file whose audio is already in the Library is not saved again, whatever its
 name; **Jump to Entry** shows where it is. One that cannot be read as audio
 is refused with "This recording's format isn't supported."
@@ -76,7 +85,9 @@ Transcript is gone once you tap **Done** (see
 [ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A Recording
 shared while any other is waiting or being transcribed, whether in the
 Library, on the screen or by a shortcut, is refused with a message, and the
-others carry on.
+others carry on. It too is transcribed while you are in another app, and if that
+is ended early the screen shows "Transcription was interrupted. Open Tamlil to
+transcribe this recording."
 
 Every screen credits the speech model and links to its page, as the model's
 CC-BY-4.0 licence requires.

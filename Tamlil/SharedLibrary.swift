@@ -12,7 +12,8 @@ enum SharedLibrary {
   /// The Library in Application Support, which the phone's backup includes,
   /// transcribing through the transcriber the Action uses too.
   static let library = Library(
-    directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled
+    directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled,
+    continued: SharedTranscriber.continued
   ) {
     try await SharedTranscriber.transcriber()
   }
