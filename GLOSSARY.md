@@ -40,6 +40,10 @@ _Avoid_: Item, row, record
 A named place in the **Library** that holds **Entries** and other Folders. An Entry or a Folder is in at most one Folder, and one that is in none is on the main page.
 _Avoid_: Directory, group, category, album
 
+**Tag**:
+A short name a person puts on an **Entry** to find it, whatever its **Folder**, together with others that share it. An Entry can have any number of Tags, and a Tag exists only while some Entry has it.
+_Avoid_: Label, category, keyword
+
 **Speaker**:
 One person heard in a **Recording**, known by a number given in order of first appearance, or by a name the person using Tamlil gives them. Neither means anything outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
 _Avoid_: Voice, participant, user
