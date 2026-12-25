@@ -53,8 +53,9 @@ struct LibraryFolder: Sendable {
   /// Where every complete Entry has a folder, named by its id.
   private let entries: URL
 
-  /// Where an Entry is put together before it is moved into place. It lies
-  /// beside `entries` so that the move never crosses to another volume.
+  /// Where an Entry is put together before it is moved into place, and taken
+  /// apart once it is deleted. It lies beside `entries` so that neither move
+  /// crosses to another volume.
   private let incoming: URL
 
   init(directory: URL) {
@@ -62,7 +63,8 @@ struct LibraryFolder: Sendable {
     incoming = directory.appending(path: "Incoming", directoryHint: .isDirectory)
   }
 
-  /// Delete what was left behind by an addition that was cut short.
+  /// Delete what was left behind by an addition or a deletion that was cut
+  /// short.
   func removeLeftovers() {
     try? FileManager.default.removeItem(at: incoming)
   }
@@ -103,6 +105,19 @@ struct LibraryFolder: Sendable {
     try JSONEncoder().encode(details).write(to: staging.appending(path: Self.detailsName))
     try files.createDirectory(at: entries, withIntermediateDirectories: true)
     try files.moveItem(at: staging, to: folder(of: id))
+  }
+
+  /// Delete the Entry `id`, with its audio and its Transcripts.
+  ///
+  /// It leaves the Library in one move or, when this throws, not at all, so
+  /// that no part of it is ever found without the rest. What cannot be deleted
+  /// after that is left for `removeLeftovers()`.
+  func remove(_ id: UUID) throws {
+    let files = FileManager.default
+    let removed = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
+    try files.createDirectory(at: incoming, withIntermediateDirectories: true)
+    try files.moveItem(at: folder(of: id), to: removed)
+    try? files.removeItem(at: removed)
   }
 
   /// Return where the audio of the Entry `id` is.

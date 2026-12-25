@@ -10,7 +10,7 @@ Each **Entry** of the **Library** is a folder in the app's Application Support d
 
 - Listing the Library reads the details of every Entry. If it grows large enough for that to be slow, or gains search, an index can be built from the folders, which stay the source of truth.
 - Nothing migrates the files for us, so later versions must be able to read what earlier ones wrote.
-- An Entry must never be seen half-written: its folder is put together elsewhere and moved into place, and its JSON files are replaced whole.
+- An Entry must never be seen half-written: its folder is put together elsewhere and moved into place, and its JSON files are replaced whole. Nor half-deleted: its folder is moved out the same way before it is removed.
 - The details hold a SHA-256 of the audio, which is how a file added twice is recognized, whatever its name.
 - A Transcript is stored with its model's repository, commit and variant. A new version of a model can write different text, so it counts as another model.
 - The Library, audio included, is part of the phone's backup, since an Entry is kept until the person deletes it.

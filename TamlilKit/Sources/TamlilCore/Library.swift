@@ -135,6 +135,25 @@ public final class Library<R: Recognizer & Sendable> {
     return true
   }
 
+  /// Remove the Entry `id` for good, with its audio and its Transcripts,
+  /// stopping its Transcription or skipping its turn if it is underway.
+  ///
+  /// The same audio can then be added again as a new Entry.
+  ///
+  /// - Throws: When the files cannot be removed. The Entry is then left as it
+  ///   was, and so is its Transcription.
+  public func delete(_ id: Entry.ID) throws {
+    guard record(id) != nil else { return }
+    // The only step that can fail goes first. A running Transcription has no
+    // chance to miss its audio, because it is stopped before anything else
+    // happens on this actor.
+    try folder.remove(id)
+    if running?.id == id { stopRunning() }
+    records.removeAll { $0.id == id }
+    // Last, because the app may be suspended as soon as nothing is underway.
+    leaveBackground(id, finished: false)
+  }
+
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? {
