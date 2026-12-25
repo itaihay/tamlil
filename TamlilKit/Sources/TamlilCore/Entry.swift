@@ -15,7 +15,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     case failed
     /// The person stopped it, before or after it was given its turn.
     case cancelled
-    /// The app was closed, or crashed, in the middle of it.
+    /// The app was closed, or crashed, in the middle of it, or the system ended
+    /// it in the background.
     case interrupted
   }
 

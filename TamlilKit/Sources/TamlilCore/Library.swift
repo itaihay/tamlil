@@ -43,6 +43,11 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let model: ModelID
   @ObservationIgnored private let transcriber: @MainActor () async throws -> Transcriber<R>
 
+  @ObservationIgnored private let continued: ContinuedTranscriptions?
+
+  /// The part each Entry that is underway has in the background task.
+  @ObservationIgnored private var members: [UUID: ContinuedTranscriptions.Member] = [:]
+
   /// The task that works through the queue, while there is one to work through.
   @ObservationIgnored private var worker: Task<Void, Never>?
 
@@ -59,12 +64,14 @@ public final class Library<R: Recognizer & Sendable> {
   /// transcribe, and may take its time, since it stands for loading the speech
   /// model: Entries wait until it answers, and stay waiting if it throws.
   /// `model` identifies the model behind it, for the Transcripts it makes.
+  /// `continued` keeps the queue going while the app is in the background.
   public init(
-    directory: URL, model: ModelID,
+    directory: URL, model: ModelID, continued: ContinuedTranscriptions? = nil,
     transcriber: @escaping @MainActor () async throws -> Transcriber<R>
   ) {
     self.folder = LibraryFolder(directory: directory)
     self.model = model
+    self.continued = continued
     self.transcriber = transcriber
 
     folder.removeLeftovers()
@@ -76,6 +83,7 @@ public final class Library<R: Recognizer & Sendable> {
     for record in records where record.details.state == .transcribing {
       move(record.id, to: .interrupted)
     }
+    for record in records where record.entry.isUnderway { continueInBackground(record.id) }
     workThroughQueue()
   }
 
@@ -100,10 +108,7 @@ public final class Library<R: Recognizer & Sendable> {
   /// waiting. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) {
     guard let record = record(id), record.entry.isUnderway else { return }
-    if let running, running.id == id {
-      running.task.cancel()
-      self.running = nil
-    }
+    if running?.id == id { stopRunning() }
     move(id, to: .cancelled)
   }
 
@@ -151,6 +156,7 @@ public final class Library<R: Recognizer & Sendable> {
 
       records.append(record)
       records.sort(by: Self.isNewer)
+      continueInBackground(record.id)
       workThroughQueue()
       return .added(record.entry)
     } catch {
@@ -184,7 +190,11 @@ public final class Library<R: Recognizer & Sendable> {
   /// Transcribe the waiting Entries one at a time until none is left.
   private func transcribeWaiting() async {
     defer { worker = nil }
-    guard let transcriber = try? await transcriber() else { return }
+    guard let transcriber = try? await transcriber() else {
+      // Nothing is going to happen that is worth staying awake for.
+      for id in Array(members.keys) { leaveBackground(id, finished: false) }
+      return
+    }
     while next != nil {
       // The Action uses the same transcriber. Until it is done with it no
       // Entry has begun, and the person may yet change which goes first.
@@ -219,6 +229,7 @@ public final class Library<R: Recognizer & Sendable> {
         $0.progress = latest.fraction
         $0.liveText = latest.text
       }
+      members[id]?.report(latest.fraction)
     }
     let outcome = await task.result
 
@@ -236,6 +247,36 @@ public final class Library<R: Recognizer & Sendable> {
     }
   }
 
+  /// Cancel the Transcription that is running, leaving it to the caller to say
+  /// what becomes of its Entry.
+  private func stopRunning() {
+    running?.task.cancel()
+    running = nil
+  }
+
+  // MARK: - In the background
+
+  /// Keep the app going in the background until the Entry `id` has been dealt
+  /// with.
+  private func continueInBackground(_ id: UUID) {
+    guard let continued, members[id] == nil else { return }
+    members[id] = continued.add { [weak self] _ in self?.interrupt(id) }
+  }
+
+  /// Give up the Entry `id` if it is being transcribed, now that the system no
+  /// longer lets the app run in the background. One that is waiting has lost
+  /// nothing, and has its turn when the app is next open.
+  private func interrupt(_ id: UUID) {
+    guard running?.id == id else { return }
+    stopRunning()
+    move(id, to: .interrupted)
+  }
+
+  /// Stop counting on the background for the Entry `id`.
+  private func leaveBackground(_ id: UUID, finished: Bool) {
+    members.removeValue(forKey: id)?.end(finished: finished)
+  }
+
   // MARK: - Records
 
   /// Put the Entry `id` in `state`, giving it a `turn` if it is to wait, and
@@ -248,8 +289,15 @@ public final class Library<R: Recognizer & Sendable> {
       $0.progress = 0
       $0.liveText = LiveText()
     }
-    guard let details = record(id)?.details else { return false }
-    return (try? folder.write(details, of: id)) != nil
+    guard let record = record(id) else { return false }
+    let isWritten = (try? folder.write(record.details, of: id)) != nil
+    // Last, because the app may be suspended as soon as nothing is underway.
+    if record.entry.isUnderway {
+      continueInBackground(id)
+    } else {
+      leaveBackground(id, finished: state == .finished)
+    }
+    return isWritten
   }
 
   private func record(_ id: UUID) -> Record? {

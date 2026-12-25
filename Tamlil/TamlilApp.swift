@@ -9,6 +9,8 @@ struct TamlilApp: App {
   /// precede that screen.
   @State private var sharedRecordings = SharedRecordings()
 
+  @Environment(\.scenePhase) private var scenePhase
+
   var body: some Scene {
     WindowGroup {
       MainScreen(
@@ -17,6 +19,9 @@ struct TamlilApp: App {
       )
       .task { await SharedTranscriber.loader.load() }
       .onOpenURL { sharedRecordings.receive($0) }
+      .onChange(of: scenePhase, initial: true) {
+        if scenePhase == .active { SharedTranscriber.continued.returnedToForeground() }
+      }
     }
   }
 }

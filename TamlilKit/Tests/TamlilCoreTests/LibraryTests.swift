@@ -14,6 +14,9 @@ import TamlilCore
   /// A directory for one test, holding the Library and the files added to it.
   private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
+  /// What the Library asks for background tasks.
+  private let scheduler = FakeScheduler()
+
   private let segments = [
     Segment(start: 0.1, end: 0.2, text: "בוקר טוב"),
     Segment(start: 0.3, end: 0.4, text: "מה שלומך?"),
@@ -31,13 +34,19 @@ import TamlilCore
   private func openLibrary(
     transcriber: Transcriber<FakeRecognizer>, model commit: String = "1"
   ) -> Library<FakeRecognizer> {
-    Library(directory: root.appending(path: "Library"), model: modelID(commit)) { transcriber }
+    Library(
+      directory: root.appending(path: "Library"), model: modelID(commit),
+      continued: ContinuedTranscriptions(scheduler: scheduler)
+    ) { transcriber }
   }
 
   /// Open the Library with a speech model that cannot be loaded, which leaves
   /// every Entry that is added waiting.
   private func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
-    Library(directory: root.appending(path: "Library"), model: modelID("1")) {
+    Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      continued: ContinuedTranscriptions(scheduler: scheduler)
+    ) {
       throw TranscriptionFailure.modelUnavailable
     }
   }
@@ -403,6 +412,75 @@ import TamlilCore
     library.cancel(entry.id)
     #expect(library.entries.first?.liveText == LiveText())
     recognizer.letSecondBlockThrough()
+  }
+
+  // MARK: Leaving the app
+
+  /// Guard the queue in the background: one task lasts until every Entry has
+  /// had its turn.
+  @Test func holdsOneBackgroundTaskUntilTheQueueIsEmpty() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    _ = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let task = scheduler.launch()
+    _ = try await add(recording("two", level: 0.2), to: library)
+    #expect(task.completions.isEmpty)
+
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(library.entries.allSatisfy { $0.state == .finished })
+    #expect(scheduler.requests == 1)
+    #expect(task.completions == [true])
+  }
+
+  /// Guard a task that the system ended: the running Entry is interrupted and
+  /// can be tried again, and the one behind it keeps its turn.
+  @Test func interruptsOnlyTheRunningEntryWhenTheSystemEndsTheTask() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let first = try await add(recording("one", level: 0.1), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let task = scheduler.launch()
+    let second = try await add(recording("two", level: 0.2), to: library)
+
+    task.onExpiry?()
+    #expect(state(of: first, in: library) == .interrupted)
+    #expect(state(of: second, in: library) == .waiting)
+    #expect(task.completions == [false])
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: first, in: library) == .interrupted)
+    #expect(library.transcript(of: first.id) == nil)
+    #expect(state(of: second, in: library) == .finished)
+  }
+
+  /// Guard a refusal: Entries are transcribed all the same.
+  @Test func transcribesWithoutABackgroundTask() async throws {
+    defer { removeRoot() }
+    scheduler.refuses = true
+    let library = openLibrary()
+
+    let entry = try await add(recording("memo"), to: library)
+    try await wait { !library.isUnderway }
+
+    #expect(state(of: entry, in: library) == .finished)
+  }
+
+  /// Guard against a task that nothing will ever end: without a speech model
+  /// the Entries wait, but not in the background.
+  @Test func letsGoOfTheBackgroundWithoutASpeechModel() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+
+    _ = try await add(recording("memo"), to: library)
+    try await wait { scheduler.withdrawals == 1 }
+
+    #expect(library.isUnderway)
   }
 
   // MARK: Closing and opening the app

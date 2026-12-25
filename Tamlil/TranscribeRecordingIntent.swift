@@ -64,6 +64,11 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     let file = recording
     let includingTimestamps = includeTimestamps
 
+    // One of the app's own may be waiting for this Transcription, and must not
+    // look stuck to the system meanwhile.
+    let member = await SharedTranscriber.continued.follow()
+    defer { Task { @MainActor in member.end(finished: true) } }
+
     // Why the run ended, which only the system knows. It says so through the
     // handler below and not through the error the work throws.
     let cancellation = OSAllocatedUnfairLock<IntentCancellationReason?>(initialState: nil)
@@ -85,7 +90,9 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
             if isScoped { url.stopAccessingSecurityScopedResource() }
           }
           return try await action.text(of: url, includingTimestamps: includingTimestamps) {
-            reporter.record($0)
+            fraction in
+            reporter.record(fraction)
+            Task { @MainActor in member.report(fraction) }
           }
         }
       } onCancel: { reason in

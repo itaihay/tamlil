@@ -38,7 +38,7 @@ struct EntryScreen: View {
     case .cancelled:
       unfinished("The transcription was cancelled.")
     case .interrupted:
-      unfinished("The transcription was interrupted because Tamlil was closed.")
+      unfinished("The transcription was interrupted.")
     }
   }
 

@@ -58,8 +58,9 @@ struct SharedRecordingScreen: View {
     }
   }
 
-  /// Run the Transcription, showing its progress and the text recognized
-  /// so far as it goes, and its Transcript once it has finished.
+  /// Run the Transcription, in the background too if the person leaves the app,
+  /// showing its progress and the text recognized so far as it goes, and its
+  /// Transcript once it has finished.
   ///
   /// Once its task is cancelled the main screen belongs to whatever came
   /// next, so from then on this leaves `isTranscribing` alone.
@@ -72,18 +73,34 @@ struct SharedRecordingScreen: View {
     // them, and the recognizer never waits for the screen.
     let (updates, reports) = AsyncStream.makeStream(
       of: TranscriptionUpdate.self, bufferingPolicy: .bufferingNewest(1))
-    async let outcome = transcript(of: recording, reportingTo: reports)
-    for await update in updates where !Task.isCancelled {
+    let transcription = Task { await transcript(of: recording, reportingTo: reports) }
+    let member = SharedTranscriber.continued.add { member in
+      member.end(finished: false)
+      transcription.cancel()
+      stage = .failed(.interrupted)
+      isTranscribing = false
+    }
+    defer { member.end(finished: false) }
+    for await update in updates where !Task.isCancelled && !transcription.isCancelled {
       stage = .transcribing(update)
+      member.report(update.fraction)
+    }
+    if Task.isCancelled {
+      // At once, and not when the Block in hand has been recognized.
+      member.end(finished: false)
+      transcription.cancel()
     }
 
-    let result = await outcome
-    guard !Task.isCancelled else { return }
-    switch result {
-    case .success(let transcript): stage = .finished(transcript)
-    case .failure(let failure): stage = .failed(failure)
-    }
+    let result = await transcription.value
+    guard !Task.isCancelled, !transcription.isCancelled else { return }
     isTranscribing = false
+    switch result {
+    case .success(let transcript):
+      stage = .finished(transcript)
+      member.end(finished: true)
+    case .failure(let failure):
+      stage = .failed(failure)
+    }
   }
 }
 
