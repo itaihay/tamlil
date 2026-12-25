@@ -9,7 +9,7 @@ An audio file that a person hands to Tamlil to be turned into text.
 _Avoid_: Audio file, clip, audio, input
 
 **Transcript**:
-The text Tamlil produces from one **Recording**.
+The text Tamlil produces from one **Recording** with one speech model. Text left by a **Transcription** that did not finish is not a Transcript, and is shown only as incomplete.
 _Avoid_: Result, output, transcription
 
 **Transcription**:
@@ -27,6 +27,10 @@ _Avoid_: Chunk, line, cue
 **Action**:
 The ability Tamlil offers to Shortcuts: a shortcut hands it a **Recording** and receives the **Transcript** as text. Declared to the system as an App Intent, which is the framework's word for it and not the domain's.
 _Avoid_: Shortcut, command, integration
+
+**Library**:
+The **Recordings** a person chose to keep in Tamlil, each with its **Transcripts**, at most one per speech model.
+_Avoid_: History, list, archive
 
 **Speaker**:
 One person heard in a **Recording**, known only by a number given in order of first appearance. A number means nothing outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
