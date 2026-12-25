@@ -26,7 +26,7 @@ public final class Library<R: Recognizer & Sendable> {
     var entry: Entry {
       Entry(
         id: id, name: details.name, dateAdded: details.dateAdded, state: details.state,
-        progress: progress, liveText: liveText)
+        progress: progress, liveText: liveText, options: details.options)
     }
   }
 
@@ -87,18 +87,31 @@ public final class Library<R: Recognizer & Sendable> {
     workThroughQueue()
   }
 
-  /// Save a copy of `recording` as a new Entry and put it at the end of the
-  /// queue, unless the Library already holds the same audio.
+  /// Return the Entry that already holds the same audio as `recording`, perhaps
+  /// under another name, or `nil` if there is none or the file cannot be read.
+  ///
+  /// This saves nothing, so that a person can be told before they are asked
+  /// anything about the file. One still being added is waited for and counts.
+  /// The file may be one the person picked from outside the app's sandbox.
+  public func entry(holding recording: URL) async -> Entry? {
+    _ = await lastAddition?.value
+    let digest = await withAccess(to: recording) { try? await folder.digest(of: recording) }
+    guard let digest else { return nil }
+    return record(holding: digest)?.entry
+  }
+
+  /// Save a copy of `recording` as a new Entry with these `options` and put it
+  /// at the end of the queue, unless the Library already holds the same audio.
   ///
   /// It returns once the copy is made, without waiting for the Transcription.
   /// The file may be one the person picked from outside the app's sandbox.
-  public func add(_ recording: URL) async -> Addition {
+  public func add(_ recording: URL, options: TranscriptionOptions) async -> Addition {
     // One at a time, or the same file added twice in quick succession would
     // find no Entry of its own either time.
     let previous = lastAddition
     let addition = Task {
       _ = await previous?.value
-      return await save(recording)
+      return await withAccess(to: recording) { await save(recording, options: options) }
     }
     lastAddition = addition
     return await addition.value
@@ -154,6 +167,17 @@ public final class Library<R: Recognizer & Sendable> {
     leaveBackground(id, finished: false)
   }
 
+  /// Show the Transcript of the Entry `id` with or without timestamps from now
+  /// on, which leaves the Transcript itself as it is.
+  ///
+  /// The choice holds until the app is closed even if it cannot be written to
+  /// disk, since what is at stake is only how the text looks.
+  public func includeTimestamps(_ included: Bool, in id: Entry.ID) {
+    update(id) { $0.details.includesTimestamps = included }
+    guard let record = record(id) else { return }
+    try? folder.write(record.details, of: id)
+  }
+
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? {
@@ -163,17 +187,10 @@ public final class Library<R: Recognizer & Sendable> {
   // MARK: - Adding
 
   /// Carry out one addition, while no other is running.
-  private func save(_ recording: URL) async -> Addition {
-    // A Recording picked from Files lives outside the app's sandbox and can be
-    // read only between these two calls.
-    let isScoped = recording.startAccessingSecurityScopedResource()
-    defer {
-      if isScoped { recording.stopAccessingSecurityScopedResource() }
-    }
-
+  private func save(_ recording: URL, options: TranscriptionOptions) async -> Addition {
     do {
       let digest = try await folder.digest(of: recording)
-      if let existing = records.first(where: { $0.details.audioDigest == digest }) {
+      if let existing = record(holding: digest) {
         return .alreadySaved(existing.entry)
       }
       guard await opensAsAudio(recording) else { return .failed(.unreadableRecording) }
@@ -181,11 +198,12 @@ public final class Library<R: Recognizer & Sendable> {
       let record = Record(
         id: UUID(),
         details: EntryDetails(
-          name: recording.deletingPathExtension().lastPathComponent, dateAdded: Date(),
+          name: Entry.firstName(for: recording), dateAdded: Date(),
           audioDigest: digest,
           // The extension is kept because it helps the system tell the format.
           audioFile: "audio.\(recording.pathExtension)",
-          state: .waiting, turn: (turns.max() ?? 0) + 1))
+          state: .waiting, turn: (turns.max() ?? 0) + 1,
+          includesTimestamps: options.includesTimestamps))
       try await folder.add(recording, as: record.id, details: record.details)
 
       records.append(record)
@@ -196,6 +214,19 @@ public final class Library<R: Recognizer & Sendable> {
     } catch {
       return .failed(.notSaved)
     }
+  }
+
+  /// Run `work`, which reads `recording`, with permission to do so. A Recording
+  /// picked from Files lives outside the app's sandbox and cannot be read
+  /// without it.
+  private func withAccess<Outcome>(
+    to recording: URL, _ work: () async -> Outcome
+  ) async -> Outcome {
+    let isScoped = recording.startAccessingSecurityScopedResource()
+    defer {
+      if isScoped { recording.stopAccessingSecurityScopedResource() }
+    }
+    return await work()
   }
 
   /// Say whether `recording` can be opened the way a Transcription opens it,
@@ -336,6 +367,10 @@ public final class Library<R: Recognizer & Sendable> {
 
   private func record(_ id: UUID) -> Record? {
     records.first { $0.id == id }
+  }
+
+  private func record(holding digest: String) -> Record? {
+    records.first { $0.details.audioDigest == digest }
   }
 
   /// Change the Entry `id` in memory alone.

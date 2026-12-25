@@ -30,8 +30,15 @@ with "The speech model couldn't be loaded." below it.
 
 The main page is the Library: the Recordings you added, newest first, each
 with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
-from Files. Tamlil keeps its own copy, so the original can be moved or
-deleted, and transcribes it without being asked.
+from Files. Tamlil shows its name and the options for its Transcription:
+
+- **Include Timestamps** chooses whether each line of the Transcript starts
+  with its time.
+
+The options start out as you chose them last, with timestamps on the first
+time. **Transcribe** saves the Recording and starts, and **Cancel** goes back
+without saving anything. Tamlil keeps its own copy, so the original can be
+moved or deleted.
 
 Each Recording has one Entry in the list, named after its file until you rename
 it. It shows whether its Transcription is waiting, running, finished, failed,
@@ -41,12 +48,14 @@ meanwhile.
 
 Tap an Entry to open it:
 
-- A finished one shows its Transcript: one line per Segment, each prefixed
-  with the time at which it starts, such as `[0:03]`, or `[1:02:45]` past an
-  hour. A Segment ends wherever the engine detects a pause, and after 20
-  seconds of speech without one. **Copy** puts the text on the clipboard
-  exactly as it is shown, and **Share** hands that same text to the system
-  share sheet. A Recording with no speech in it shows "No speech found."
+- A finished one shows its Transcript: one line per Segment, each prefixed, if
+  timestamps were chosen, with the time at which it starts, such as `[0:03]`,
+  or `[1:02:45]` past an hour. **Hide Timestamps** and **Show Timestamps**
+  change that at any time, for this Entry alone. A Segment ends wherever the
+  engine detects a pause, and after 20 seconds of speech without one. **Copy**
+  puts the text on the clipboard exactly as it is shown, and **Share** hands
+  that same text to the system share sheet. A Recording with no speech in it
+  shows "No speech found."
 - A running one shows its text as it is recognized. Finished Segments stay as
   they are, and the line still being spoken, shown dimmed, grows and may change
   until its Segment ends. The view follows new text until you scroll back, and
@@ -77,8 +86,9 @@ all, Transcriptions run while the app is open. Closing Tamlil in the app
 switcher stops them.
 
 A file whose audio is already in the Library is not saved again, whatever its
-name; **Jump to Entry** shows where it is. One that cannot be read as audio
-is refused with "This recording's format isn't supported."
+name: instead of the options, **Jump to Entry** shows where it is. One that
+cannot be read as audio is refused with "This recording's format isn't
+supported."
 
 The Library is still there after the app is closed, and is part of the
 phone's backup. Entries that were waiting continue at the next launch. One
@@ -87,14 +97,16 @@ again, so that a file which crashes the app cannot do so at every launch.
 [ADR 0004](docs/adr/0004-keep-each-entry-in-a-folder.md) describes how it is
 stored.
 
-A Recording can also be shared to Tamlil from another app, such as Voice
-Memos, Files or Mail: choose Tamlil in the share sheet, and the app opens and
-starts the Transcription at once, on a screen of its own above the Library,
-where its text appears in the same way as it is recognized.
-It is not saved: Tamlil works on a copy, which it deletes afterwards, and the
-Transcript is gone once you tap **Done** (see
-[ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A Recording
-shared while any other is waiting or being transcribed, whether in the
+A Recording can also be shared to Tamlil from another app, such as Voice Memos,
+Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
+the Transcription at once, with the options you chose last for a file, on a
+screen of its own above the Library, where its text appears in the same way as
+it is recognized. Its timestamps can be shown or hidden there too. If you were
+choosing the options for a file, or renaming or deleting an Entry, that is
+closed and nothing changes. The shared Recording is not saved: Tamlil works on a
+copy, which it deletes afterwards, and the Transcript is gone once you tap
+**Done** (see [ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A
+Recording shared while any other is waiting or being transcribed, whether in the
 Library, on the screen or by a shortcut, is refused with a message, and the
 others carry on. It too is transcribed while you are in another app, and if that
 is ended early the screen shows "Transcription was interrupted. Open Tamlil to
@@ -108,7 +120,8 @@ CC-BY-4.0 licence requires.
 Tamlil offers Shortcuts one Action, **Transcribe Recording**: a shortcut
 hands it a Recording and receives the Transcript as text. **Include
 Timestamps**, on by default, chooses between the timestamped lines the screen
-shows and the same lines without the prefix.
+shows and the same lines without the prefix. It does not follow the options
+chosen in the app.
 
 The Action runs without Tamlil coming to the foreground, and without the
 time limit an ordinary background Action has, because it does its work in

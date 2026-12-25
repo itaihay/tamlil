@@ -2,7 +2,8 @@ import SwiftUI
 import TamlilCore
 
 /// Transcribe one Recording shared from another app, which starts as soon as
-/// this screen appears, and show its Transcript without saving it (ADR 0003).
+/// this screen appears with the options chosen last, and show its Transcript
+/// without saving it (ADR 0003).
 struct SharedRecordingScreen: View {
   /// Where the screen stands with the Recording.
   private enum Stage {
@@ -24,12 +25,16 @@ struct SharedRecordingScreen: View {
   @State private var stage = Stage.transcribing(
     TranscriptionUpdate(fraction: 0, text: LiveText()))
 
+  /// Taken from the last choice when the screen appears, and from then on this
+  /// Recording's own.
+  @State private var options = TranscriptionOptions.lastChosen
+
   var body: some View {
     NavigationStack {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
-        .navigationTitle(recording.deletingPathExtension().lastPathComponent)
+        .navigationTitle(Entry.firstName(for: recording))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           if !isTranscribing {
@@ -46,12 +51,16 @@ struct SharedRecordingScreen: View {
     case .transcribing(let update):
       VStack(spacing: 16) {
         ProgressView("Transcribing…", value: update.fraction)
-        LiveTextView(text: update.text)
+        LiveTextView(text: update.text, includesTimestamps: options.includesTimestamps)
         Button("Cancel", role: .cancel, action: close)
           .buttonStyle(.bordered)
       }
     case .finished(let transcript):
-      TranscriptView(transcript: transcript)
+      TranscriptView(
+        transcript: transcript, includesTimestamps: options.includesTimestamps
+      ) {
+        options.includesTimestamps = $0
+      }
     case .failed(let failure):
       Text(failure.message)
         .multilineTextAlignment(.center)

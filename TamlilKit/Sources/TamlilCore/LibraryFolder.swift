@@ -6,9 +6,10 @@ import Foundation
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: Codable, Sendable {
-  static let currentFormat = 1
+  /// 2 added `includesTimestamps`.
+  static let currentFormat = 2
 
-  private(set) var formatVersion = currentFormat
+  fileprivate(set) var formatVersion = currentFormat
   var name: String
   let dateAdded: Date
 
@@ -24,6 +25,15 @@ struct EntryDetails: Codable, Sendable {
   /// The place in the queue of an Entry that is waiting: the lowest goes
   /// first. Turns are compared with each other and mean nothing else.
   var turn: Int?
+
+  /// Whether the Transcript is shown with timestamps, or `nil` in an Entry
+  /// from before that could be chosen, when it always was.
+  var includesTimestamps: Bool?
+
+  /// The options in the form the rest of the app knows them.
+  var options: TranscriptionOptions {
+    TranscriptionOptions(includesTimestamps: includesTimestamps ?? true)
+  }
 }
 
 /// Hold what is written to disk of one Transcript.
@@ -86,8 +96,11 @@ struct LibraryFolder: Sendable {
     }
   }
 
-  /// Replace the details of the Entry `id`.
+  /// Replace the details of the Entry `id`, in the current format even if they
+  /// were read from an older one.
   func write(_ details: EntryDetails, of id: UUID) throws {
+    var details = details
+    details.formatVersion = EntryDetails.currentFormat
     try JSONEncoder().encode(details).write(to: detailsFile(of: id), options: .atomic)
   }
 
