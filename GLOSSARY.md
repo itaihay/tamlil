@@ -37,12 +37,20 @@ One **Recording**'s place in the **Library**: its name, the kept audio, its **Tr
 _Avoid_: Item, row, record
 
 **Speaker**:
-One person heard in a **Recording**, known only by a number given in order of first appearance. A number means nothing outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
+One person heard in a **Recording**, known by a number given in order of first appearance, or by a name the person using Tamlil gives them. Neither means anything outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
 _Avoid_: Voice, participant, user
 
 **Speaker Detection**:
-The optional part of a **Transcription** that works out which **Speaker** spoke each **Segment**. With it on, a Segment also ends where one Speaker stops and another carries on alone; speech over another Speaker who keeps talking does not end one.
+Working out which **Speaker** spoke each part of a **Transcript**, either as the optional last part of a **Transcription** or later, on a finished Transcript. With Speakers shown, a **Segment** also ends where one Speaker stops and another carries on alone; speech over another Speaker who keeps talking does not end one.
 _Avoid_: Diarization, speaker recognition, speaker identification
+
+**Labelling**:
+What one **Speaker Detection** found in a **Transcript**, with the names and **Merges** made since. A Transcript has at most one per set of speaker models, and reads the same as before when its Labelling is hidden.
+_Avoid_: Diarization, speaker data, annotation
+
+**Merge**:
+A person's statement that two **Speakers** of a **Labelling** are one person, which can be taken back at any time.
+_Avoid_: Join, combine, link
 
 **Stretch**:
 A few minutes of a **Recording**, taken in order and searched for **Speakers** on its own before they are matched with those of the other Stretches. Longer than a **Block**, and existing only to bound memory and the wait for progress or a cancellation.

@@ -17,4 +17,4 @@ This is decided from reading sherpa-onnx 2.0.4, the version we pin. How accurate
 - Audio in memory is bounded by the Stretch, not the Recording. Only the embeddings and the times of each Speaker's speech grow with length.
 - Progress is reported, and a cancellation noticed, at least between Stretches. The Stretch must be short enough for both and long enough to hear each Speaker clearly; its length is set by measurement.
 - The engine does not expose its clustering, so grouping the voices is ours to write. It needs no engine, so it belongs in `TamlilCore` and is tested with `swift test`.
-- A mistake in matching across Stretches gives one person two numbers, or two people one. The number of Speakers is always worked out automatically, so nobody can correct it by hand; this is the main accuracy risk.
+- A mistake in matching across Stretches gives one person two numbers, or two people one. The number of Speakers is always worked out automatically. A person can undo the first mistake with a **Merge**, but not the second, so when in doubt the matching should keep two voices apart. This is the main accuracy risk.
