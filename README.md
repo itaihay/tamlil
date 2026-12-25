@@ -23,36 +23,57 @@ This downloads four files from a pinned Hugging Face commit into
 is discarded and the script exits with an error. Running it again skips the
 files that are already in place.
 
-An app built without the model files still launches, and shows "The speech
-model couldn't be loaded."
+An app built without the model files still launches and shows what is saved,
+with "The speech model couldn't be loaded." below it.
 
 ## Use
 
-Tap **Choose Recording**, pick an m4a, mp3 or wav Recording from Files, and
-its Transcript appears when the Transcription finishes: one line per Segment,
-each prefixed with the time at which it starts, such as `[0:03]`, or
-`[1:02:45]` past an hour. A Segment ends wherever the engine detects a pause, and
-after 20 seconds of speech without one. Until then a progress bar shows how
-much of the Recording has been processed, and **Cancel** stops the
-Transcription and discards what was recognized so far.
+The main page is the Library: the Recordings you added, newest first, each
+with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
+from Files. Tamlil keeps its own copy, so the original can be moved or
+deleted, and transcribes it without being asked.
 
-A Recording with no speech in it shows "No speech found." One that cannot be
-read as audio shows "This recording's format isn't supported."
+Each Recording has one Entry in the list, named after its file. It shows
+whether its Transcription is waiting, running, finished, failed, cancelled or
+interrupted, with a progress bar while it runs. Entries are transcribed one at
+a time in the order they were added, and more can be added meanwhile.
 
-Transcriptions run one at a time: one chosen here while a shortcut's is
-running waits for it to end.
+Tap an Entry to open it:
+
+- A finished one shows its Transcript: one line per Segment, each prefixed
+  with the time at which it starts, such as `[0:03]`, or `[1:02:45]` past an
+  hour. A Segment ends wherever the engine detects a pause, and after 20
+  seconds of speech without one. **Copy** puts the text on the clipboard
+  exactly as it is shown, and **Share** hands that same text to the system
+  share sheet. A Recording with no speech in it shows "No speech found."
+- A waiting or running one offers **Cancel**, which discards whatever was
+  recognized so far.
+- One that failed, was cancelled or was interrupted offers **Try Again**,
+  which uses the saved audio and goes ahead of the Entries that are waiting.
+
+A file whose audio is already in the Library is not saved again, whatever its
+name; **Jump to Entry** shows where it is. One that cannot be read as audio
+is refused with "This recording's format isn't supported."
+
+The Library is still there after the app is closed, and is part of the
+phone's backup. Entries that were waiting continue at the next launch. One
+that was being transcribed is marked as interrupted and left until you try it
+again, so that a file which crashes the app cannot do so at every launch.
+[ADR 0004](docs/adr/0004-keep-each-entry-in-a-folder.md) describes how it is
+stored. Entries cannot be deleted yet.
 
 A Recording can also be shared to Tamlil from another app, such as Voice
 Memos, Files or Mail: choose Tamlil in the share sheet, and the app opens and
-starts the Transcription at once. Tamlil works on a copy of its own, which it
-deletes afterwards. A Recording shared while a Transcription is running,
-whether the screen or a shortcut started it, is refused with a message, and
-the running one carries on.
+starts the Transcription at once, on a screen of its own above the Library.
+It is not saved: Tamlil works on a copy, which it deletes afterwards, and the
+Transcript is gone once you tap **Done** (see
+[ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). A Recording
+shared while any other is waiting or being transcribed, whether in the
+Library, on the screen or by a shortcut, is refused with a message, and the
+others carry on.
 
-**Copy** puts the Transcript on the clipboard exactly as it is shown, and
-**Share** hands that same text to the system share sheet. The screen credits
-the speech model and links to its page, as the model's CC-BY-4.0 licence
-requires.
+Every screen credits the speech model and links to its page, as the model's
+CC-BY-4.0 licence requires.
 
 ## Use from Shortcuts
 
@@ -74,9 +95,10 @@ recording's format isn't supported."; and a run the system ends early fails
 with "Transcription was interrupted. Open Tamlil to transcribe this
 recording."
 
-The Action and the screen transcribe through the one transcriber, so their
-Transcriptions never run at the same time: a shortcut run while the screen is
-already transcribing waits its turn.
+The Action saves nothing to the Library. The two transcribe through the one
+transcriber, so their Transcriptions never run at the same time: a shortcut
+run while the app is already transcribing waits its turn, and an Entry waits
+for a shortcut's in the same way.
 
 ## Build and run
 
@@ -102,7 +124,7 @@ thin app on top:
 | --- | --- | --- |
 | `TamlilCore` | Everything that needs no speech engine | `swift test` on the Mac |
 | `TamlilEngine` | The only code that imports sherpa-onnx (iOS only) | The simulator |
-| `Tamlil` (app) | The screen, and the bundled model | The simulator |
+| `Tamlil` (app) | The screens, and the bundled model | The simulator |
 
 ```sh
 # Core, on the Mac, no simulator needed

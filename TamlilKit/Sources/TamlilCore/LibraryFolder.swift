@@ -1,0 +1,178 @@
+import CryptoKit
+import Foundation
+
+/// Hold what is written to disk about one Entry, beside its audio.
+///
+/// Later versions of Tamlil read what this one writes, so a change to these
+/// fields has to raise `currentFormat` and keep the older ones readable.
+struct EntryDetails: Codable, Sendable {
+  static let currentFormat = 1
+
+  private(set) var formatVersion = currentFormat
+  let name: String
+  let dateAdded: Date
+
+  /// The SHA-256 of the audio in hexadecimal, by which a file added twice is
+  /// recognized.
+  let audioDigest: String
+
+  /// The name of the audio file within the Entry's folder.
+  let audioFile: String
+
+  var state: Entry.State
+
+  /// The place in the queue of an Entry that is waiting: the lowest goes
+  /// first. Turns are compared with each other and mean nothing else.
+  var turn: Int?
+}
+
+/// Hold what is written to disk of one Transcript.
+private struct SavedTranscript: Codable {
+  static let currentFormat = 1
+
+  /// One Segment, under names that do not change with the type in memory.
+  struct SavedSegment: Codable {
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
+  }
+
+  let formatVersion: Int
+  let model: ModelID
+  let segments: [SavedSegment]
+}
+
+/// Read and write the Library's files, laid out as ADR 0004 describes.
+///
+/// It knows nothing of the queue: what an Entry's state should be is for the
+/// `Library` to decide, and only recorded here.
+struct LibraryFolder: Sendable {
+  /// A file was written by a later version of Tamlil than this one.
+  private struct UnknownFormat: Error {}
+
+  /// Where every complete Entry has a folder, named by its id.
+  private let entries: URL
+
+  /// Where an Entry is put together before it is moved into place. It lies
+  /// beside `entries` so that the move never crosses to another volume.
+  private let incoming: URL
+
+  init(directory: URL) {
+    entries = directory.appending(path: "Entries", directoryHint: .isDirectory)
+    incoming = directory.appending(path: "Incoming", directoryHint: .isDirectory)
+  }
+
+  /// Delete what was left behind by an addition that was cut short.
+  func removeLeftovers() {
+    try? FileManager.default.removeItem(at: incoming)
+  }
+
+  /// Read the details of every Entry, in no particular order.
+  ///
+  /// A folder that cannot be understood is passed over and left as it is, so
+  /// that one damaged Entry, or one from a later version, does not take the
+  /// rest of the Library with it.
+  func readAll() -> [(id: UUID, details: EntryDetails)] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: entries.path)) ?? []
+    return names.compactMap { name in
+      guard let id = UUID(uuidString: name),
+        let data = try? Data(contentsOf: detailsFile(of: id)),
+        let details = try? JSONDecoder().decode(EntryDetails.self, from: data),
+        details.formatVersion <= EntryDetails.currentFormat
+      else { return nil }
+      return (id, details)
+    }
+  }
+
+  /// Replace the details of the Entry `id`.
+  func write(_ details: EntryDetails, of id: UUID) throws {
+    try JSONEncoder().encode(details).write(to: detailsFile(of: id), options: .atomic)
+  }
+
+  /// Copy `recording` into a new Entry `id` with these `details`.
+  ///
+  /// The Entry appears complete or, when this throws, not at all. Being
+  /// asynchronous and bound to no actor, the copying keeps off the main one.
+  func add(_ recording: URL, as id: UUID, details: EntryDetails) async throws {
+    let files = FileManager.default
+    let staging = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
+    defer { try? files.removeItem(at: staging) }
+
+    try files.createDirectory(at: staging, withIntermediateDirectories: true)
+    try files.copyItem(at: recording, to: staging.appending(path: details.audioFile))
+    try JSONEncoder().encode(details).write(to: staging.appending(path: Self.detailsName))
+    try files.createDirectory(at: entries, withIntermediateDirectories: true)
+    try files.moveItem(at: staging, to: folder(of: id))
+  }
+
+  /// Return where the audio of the Entry `id` is.
+  func audio(of id: UUID, details: EntryDetails) -> URL {
+    folder(of: id).appending(path: details.audioFile)
+  }
+
+  /// Save the Transcript that `model` made of the Entry `id`, in place of any
+  /// that the same model made before.
+  func write(_ transcript: Transcript, by model: ModelID, of id: UUID) throws {
+    let saved = SavedTranscript(
+      formatVersion: SavedTranscript.currentFormat, model: model,
+      segments: transcript.segments.map { .init(start: $0.start, end: $0.end, text: $0.text) })
+    let file = transcriptFile(by: model, of: id)
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONEncoder().encode(saved).write(to: file, options: .atomic)
+  }
+
+  /// Read the Transcript that `model` made of the Entry `id`, or else one that
+  /// another model made, so that a Transcript stays readable once the app
+  /// carries a newer model. Return `nil` when there is none that can be read.
+  func transcript(of id: UUID, preferring model: ModelID) -> Transcript? {
+    let preferred = transcriptFile(by: model, of: id)
+    let others =
+      (try? FileManager.default.contentsOfDirectory(
+        at: preferred.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+    let candidates = [preferred] + others.sorted { $0.path < $1.path }
+    return candidates.lazy.compactMap { try? Self.readTranscript(from: $0) }.first
+  }
+
+  /// Return the SHA-256 of `file` in hexadecimal, holding no more than a small
+  /// part of it in memory. Like the copying, this keeps off the main actor.
+  func digest(of file: URL) async throws -> String {
+    let handle = try FileHandle(forReadingFrom: file)
+    defer { try? handle.close() }
+    var hash = SHA256()
+    // Each part is released before the next is read, or a long Recording would
+    // pile up in memory until the whole of it had been hashed.
+    while try autoreleasepool(invoking: {
+      guard let part = try handle.read(upToCount: 1 << 20), !part.isEmpty else { return false }
+      hash.update(data: part)
+      return true
+    }) {}
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  private static func readTranscript(from file: URL) throws -> Transcript {
+    let saved = try JSONDecoder().decode(SavedTranscript.self, from: Data(contentsOf: file))
+    guard saved.formatVersion <= SavedTranscript.currentFormat else { throw UnknownFormat() }
+    return Transcript(
+      segments: saved.segments.map { Segment(start: $0.start, end: $0.end, text: $0.text) })
+  }
+
+  private static let detailsName = "details.json"
+
+  private func folder(of id: UUID) -> URL {
+    entries.appending(path: id.uuidString, directoryHint: .isDirectory)
+  }
+
+  private func detailsFile(of id: UUID) -> URL {
+    folder(of: id).appending(path: Self.detailsName)
+  }
+
+  /// Name the file after the model, which is what keeps an Entry from ever
+  /// holding two Transcripts by the same one.
+  private func transcriptFile(by model: ModelID, of id: UUID) -> URL {
+    let name = [model.repository, model.commit, model.variant].joined(separator: "@")
+      .replacingOccurrences(of: "/", with: "--")
+    return folder(of: id).appending(path: "Transcripts", directoryHint: .isDirectory)
+      .appending(path: "\(name).json")
+  }
+}

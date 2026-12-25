@@ -25,6 +25,9 @@ final class FakeRecognizer: Recognizer, Sendable {
   /// Whether the very first Block is held until `letFirstBlockThrough()`.
   let holdsFirstBlock: Bool
 
+  /// Whether the first Recording fails before any of it is heard.
+  let failsFirstStream: Bool
+
   /// Yield once a first Block is being held.
   let firstBlockHeld: AsyncStream<Void>
 
@@ -37,20 +40,27 @@ final class FakeRecognizer: Recognizer, Sendable {
   /// The Transcription is cancelled during its work once `cancellationPoint`
   /// Blocks have been accepted. With `holdingFirstBlock`, the recognizer
   /// stalls in its first Block, which keeps one Transcription running for
-  /// as long as a test needs to request another.
+  /// as long as a test needs to request another. With `failingFirstStream`,
+  /// the first Transcription fails and any later one does not.
   init(
     hearing script: [Segment] = [], cancellingAfter cancellationPoint: Int? = nil,
-    holdingFirstBlock: Bool = false
+    holdingFirstBlock: Bool = false, failingFirstStream: Bool = false
   ) {
     self.script = script
     self.cancellationPoint = cancellationPoint
     self.holdsFirstBlock = holdingFirstBlock
+    self.failsFirstStream = failingFirstStream
     (firstBlockHeld, announceFirstBlockHeld) = AsyncStream.makeStream()
   }
 
-  /// Start one stream that reports to this recognizer.
-  func makeStream() -> FakeStream {
+  /// The scripted failure of a first stream.
+  struct StreamFailure: Error {}
+
+  /// Start one stream that reports to this recognizer, or fail to if this is
+  /// the first and it is to fail.
+  func makeStream() throws -> FakeStream {
     note(.start)
+    if failsFirstStream, requests.count(where: { $0 == .start }) == 1 { throw StreamFailure() }
     return FakeStream(recognizer: self)
   }
 

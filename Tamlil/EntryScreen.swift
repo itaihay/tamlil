@@ -1,0 +1,84 @@
+import SwiftUI
+import TamlilCore
+import TamlilEngine
+
+/// Show one Entry: its Transcript, or where its Transcription stands and what
+/// can be done about it.
+struct EntryScreen: View {
+  let library: Library<SpeechModel>
+  let id: Entry.ID
+
+  var body: some View {
+    if let entry = library.entries.first(where: { $0.id == id }) {
+      content(of: entry)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+        .navigationTitle(entry.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+  }
+
+  @ViewBuilder private func content(of entry: Entry) -> some View {
+    switch entry.state {
+    case .waiting:
+      VStack(spacing: 16) {
+        Text("Waiting to be transcribed.")
+        cancelButton
+      }
+    case .transcribing:
+      VStack(spacing: 16) {
+        ProgressView("Transcribing…", value: entry.progress)
+        cancelButton
+      }
+    case .finished:
+      SavedTranscript(library: library, id: id)
+    case .failed:
+      unfinished("The transcription failed.")
+    case .cancelled:
+      unfinished("The transcription was cancelled.")
+    case .interrupted:
+      unfinished("The transcription was interrupted because Tamlil was closed.")
+    }
+  }
+
+  private var cancelButton: some View {
+    Button("Cancel", role: .cancel) { library.cancel(id) }
+      .buttonStyle(.bordered)
+  }
+
+  /// Say why there is no Transcript, and offer to try again.
+  private func unfinished(_ explanation: String) -> some View {
+    VStack(spacing: 16) {
+      Text(explanation)
+        .multilineTextAlignment(.center)
+      Button("Try Again") { library.tryAgain(id) }
+        .buttonStyle(.borderedProminent)
+    }
+  }
+}
+
+/// Show the Transcript of a finished Entry, reading it from disk once.
+private struct SavedTranscript: View {
+  let library: Library<SpeechModel>
+  let id: Entry.ID
+
+  @State private var transcript: Transcript?
+  @State private var isUnreadable = false
+
+  var body: some View {
+    Group {
+      if let transcript {
+        TranscriptView(transcript: transcript)
+      } else if isUnreadable {
+        Text("The saved transcript couldn't be read.")
+      } else {
+        Color.clear
+      }
+    }
+    .onAppear {
+      guard transcript == nil else { return }
+      transcript = library.transcript(of: id)
+      isUnreadable = transcript == nil
+    }
+  }
+}
