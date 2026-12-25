@@ -31,7 +31,13 @@ public struct Segment: Equatable, Sendable {
   /// Write the Segment out as its line of a Transcript, prefixed with its
   /// start time when `includingTimestamp` is set.
   public func line(includingTimestamp: Bool) -> String {
-    includingTimestamp ? "[\(Self.timestamp(start))] \(text)" : text
+    prefix(includingTimestamp: includingTimestamp) + text
+  }
+
+  /// Return what comes before the text in that line, which is nothing without
+  /// the timestamp.
+  public func prefix(includingTimestamp: Bool) -> String {
+    includingTimestamp ? "[\(Self.timestamp(start))] " : ""
   }
 
   /// Write `time` as minutes and seconds, led by hours once there are any.

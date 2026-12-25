@@ -895,6 +895,224 @@ extension Library {
     #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
   }
 
+  // MARK: Searching
+
+  /// Save a Recording named `name` in which `lines` were spoken, a second each.
+  private func save(
+    _ name: String, saying lines: String..., in library: Library<FakeRecognizer>
+  ) async throws {
+    // Any level will do that no other Recording of the test has.
+    let level = Float(library.entries.count + 1) / 100
+    let spoken = lines.enumerated().map {
+      Segment(start: Double($0.offset), end: Double($0.offset) + 1, text: $0.element)
+    }
+    let addition = await library.save(
+      try recording(name, level: level), with: Transcript(segments: spoken),
+      options: TranscriptionOptions())
+    guard case .added = addition else {
+      Issue.record("Expected a new Entry, got \(addition)")
+      return
+    }
+  }
+
+  /// Search `library` for what was `typed`, and return the Entries found once
+  /// it is done.
+  private func search(
+    _ library: Library<FakeRecognizer>, for typed: String,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws -> [FoundEntry] {
+    library.search(for: typed)
+    try await wait(
+      until: { library.searchResults?.words.typed == typed }, sourceLocation: sourceLocation)
+    return library.searchResults?.entries ?? []
+  }
+
+  /// Guard one row per Entry, newest first, with the line to recognize it by.
+  @Test func findsEntriesByWhatWasSaidInThem() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("one", saying: "בוקר טוב", "דיברנו על הכסף", "ועל כספים", in: library)
+    try await save("two", saying: "שום דבר", in: library)
+    try await save("three", saying: "אין כסף", in: library)
+
+    let found = try await search(library, for: "כסף")
+
+    #expect(found.map(\.entry.name) == ["three", "one"])
+    #expect(found.map(\.spoken?.count) == [1, 2])
+    #expect(found.allSatisfy { $0.nameRanges.isEmpty })
+    let first = try #require(found.last?.spoken)
+    #expect(first.firstSegment == Segment(start: 1, end: 2, text: "דיברנו על הכסף"))
+    #expect(first.firstSegment.text[first.range] == "כסף")
+  }
+
+  /// Guard the one field for both: names are searched along with what was said.
+  @Test func findsEntriesByName() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("Call with Dana", saying: "שלום", in: library)
+    try await save("Memo", saying: "Dana, שלום", in: library)
+
+    let found = try await search(library, for: "dana")
+
+    #expect(found.map(\.entry.name) == ["Memo", "Call with Dana"])
+    #expect(found.map(\.spoken?.count) == [1, nil])
+    #expect(found.map { found in found.nameRanges.map { found.entry.name[$0] } } == [[], ["Dana"]])
+  }
+
+  /// Guard a sentence split by a pause: the line shown is where it begins.
+  @Test func showsTheLineInWhichAPhraseBegins() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שלום, מה", "שלומך היום?", in: library)
+
+    let found = try await search(library, for: "מה שלומך")
+
+    let spoken = try #require(found.first?.spoken)
+    #expect(spoken.count == 1)
+    #expect(spoken.firstSegment.text == "שלום, מה")
+    #expect(spoken.firstSegment.text[spoken.range] == "מה")
+  }
+
+  /// Guard Entries that have no Transcript, whatever the reason: they are found
+  /// by name, and text recognized so far is not searched.
+  @Test func findsEntriesWithoutATranscriptByNameAlone() async throws {
+    defer { removeRoot() }
+    let live = LiveText(segments: [Segment(start: 0, end: 1, text: "memo")])
+    let recognizer = FakeRecognizer(reporting: [live], holdingSecondBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let running = try await add(recording("memo running", level: 0.1, seconds: 2), to: library)
+    _ = try await add(recording("other", level: 0.2), to: library)
+    _ = try await add(recording("memo waiting", level: 0.3), to: library)
+    let cancelled = try await add(recording("memo cancelled", level: 0.4), to: library)
+    library.cancel(cancelled.id)
+    try await wait { library.entries.last?.liveText == live }
+
+    let found = try await search(library, for: "memo")
+
+    #expect(found.map(\.entry.state) == [.cancelled, .waiting, .transcribing])
+    #expect(found.allSatisfy { $0.spoken == nil })
+    library.cancel(running.id)
+    recognizer.letSecondBlockThrough()
+  }
+
+  /// Guard an Entry whose Transcription finishes during a search: it joins the
+  /// results without another search.
+  @Test func addsAnEntryToTheResultsOnceItsTranscriptMatches() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    _ = try await add(recording("memo"), to: library)
+    #expect(try await search(library, for: "שלומך").isEmpty)
+
+    recognizer.letFirstBlockThrough()
+    try await wait { library.searchResults?.entries.first?.spoken?.count == 1 }
+
+    #expect(library.searchResults?.entries.map(\.entry.state) == [.finished])
+  }
+
+  /// Guard a Recording that is saved with its Transcript during a search.
+  @Test func addsASavedRecordingToTheResults() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    #expect(try await search(library, for: "שלום").isEmpty)
+
+    try await save("memo", saying: "שלום", in: library)
+
+    try await wait { library.searchResults?.entries.map(\.entry.name) == ["memo"] }
+  }
+
+  /// Guard the results against going out of date while they are on screen.
+  @Test func followsRenamesAndDeletionsDuringASearch() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("one", saying: "שלום", in: library)
+    try await save("two", saying: "שלום", in: library)
+    try await save("three", saying: "בוקר טוב", in: library)
+    let ids = library.entries.map(\.id)
+    #expect(try await search(library, for: "שלום").count == 2)
+
+    #expect(library.rename(ids[0], to: "אומר שלום"))
+    try library.delete(ids[1])
+
+    let found = try #require(library.searchResults?.entries)
+    #expect(found.map(\.entry.name) == ["אומר שלום", "one"])
+    #expect(found.map { found in found.nameRanges.map { found.entry.name[$0] } } == [["שלום"], []])
+  }
+
+  /// Guard typing on: whatever was searched for last is what is found, and
+  /// nothing of the searches it replaced shows up later.
+  @Test func answersForTheWordsTypedLast() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("one", saying: "שלום", in: library)
+    try await save("two", saying: "שלומך", in: library)
+
+    for typed in ["ש", "שלו", "שלום"] { library.search(for: typed) }
+    let found = try await search(library, for: "שלומך")
+    #expect(found.map(\.entry.name) == ["two"])
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(library.searchResults?.words.typed == "שלומך")
+  }
+
+  /// Guard clearing the field, also while a search is still going.
+  @Test(arguments: ["", " ", "?"])
+  func endsTheSearchWhenNothingIsTyped(typed: String) async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שלום", in: library)
+    #expect(!library.isSearching)
+    _ = try await search(library, for: "שלום")
+    #expect(library.isSearching)
+
+    library.search(for: "בוקר")
+    library.search(for: typed)
+
+    #expect(!library.isSearching)
+    #expect(library.searchResults == nil)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(library.searchResults == nil)
+  }
+
+  /// Guard “nothing found”, which has to be told from a search still going.
+  @Test func answersWithNoEntriesWhenNothingIsFound() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שלום", in: library)
+
+    #expect(try await search(library, for: "להתראות").isEmpty)
+    #expect(library.searchResults != nil)
+  }
+
+  /// Guard the rest of the Library against one damaged Transcript, whose own
+  /// Entry is still found by name.
+  @Test func searchesTheRestWhenATranscriptCannotBeRead() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo one", saying: "memo", in: library)
+    try await save("memo two", saying: "memo", in: library)
+    let damaged = try #require(library.entries.first)
+    let kept = try #require(
+      filesKept().first { $0.contains(damaged.id.uuidString) && $0.contains("Transcripts") })
+    try Data("{".utf8).write(to: root.appending(path: "Library").appending(path: kept))
+
+    let found = try await search(library, for: "memo")
+
+    #expect(found.map(\.entry.name) == ["memo two", "memo one"])
+    #expect(found.map(\.spoken?.count) == [nil, 1])
+  }
+
+  /// Guard a search after a restart, also once the app carries a newer model:
+  /// what is searched is the Transcript the Entry shows.
+  @Test func searchesTranscriptsOfAnEarlierModelAfterARestart() async throws {
+    defer { removeRoot() }
+    try await save("memo", saying: "שלום", in: openLibrary(model: "1"))
+
+    let found = try await search(openLibrary(model: "2"), for: "שלום")
+
+    #expect(found.map(\.spoken?.count) == [1])
+  }
+
   // MARK: Live text
 
   /// Guard live text: the running Entry carries what has been recognized so

@@ -3,10 +3,31 @@ import TamlilCore
 import TamlilEngine
 import UniformTypeIdentifiers
 
-/// List the Entries of the Library, and let a person add a Recording to it
-/// from Files, choosing the options for its Transcription first, or rename or
-/// delete an Entry.
+/// List the Entries of the Library, or those that a search finds, and let a
+/// person add a Recording to it from Files, choosing the options for its
+/// Transcription first, or rename or delete an Entry.
 struct LibraryScreen: View {
+  /// One row of the list.
+  private struct Row: Identifiable {
+    let entry: Entry
+
+    /// Why the Entry is listed, if that is because a search found it.
+    var found: FoundEntry?
+
+    /// What tapping the row opens.
+    let destination: OpenEntry
+
+    var id: Entry.ID { entry.id }
+  }
+
+  /// An Entry that is open.
+  private struct OpenEntry: Hashable {
+    let id: Entry.ID
+
+    /// The words to search its Transcript for from the start, if any.
+    var openingWords: String?
+  }
+
   /// Something the person has to be told about a file they added, or an Entry
   /// they wanted to delete.
   private struct Notice: Identifiable {
@@ -77,7 +98,13 @@ struct LibraryScreen: View {
   @State private var newName = ""
 
   /// The Entry that is open, if any.
-  @State private var path: [Entry.ID] = []
+  @State private var path: [OpenEntry] = []
+
+  /// What is typed in the search field.
+  @State private var typed = ""
+
+  /// Whether the search field is in use.
+  @State private var isSearchPresented = false
 
   @State private var isConfirmingDeletion = false
 
@@ -97,11 +124,28 @@ struct LibraryScreen: View {
   /// ask for one.
   private var isListHidden: Bool { isCovered || offered != nil }
 
+  /// What the search has found, or every Entry while there is none.
+  private func rows(for results: SearchResults?) -> [Row] {
+    guard let results else {
+      return library.entries.map { Row(entry: $0, destination: OpenEntry(id: $0.id)) }
+    }
+    return results.entries.map { found in
+      // One found by its name alone has nothing to search for in its Transcript.
+      let words = found.spoken == nil ? nil : results.words.typed
+      return Row(
+        entry: found.entry, found: found,
+        destination: OpenEntry(id: found.id, openingWords: words))
+    }
+  }
+
   var body: some View {
+    // Asked for once, because it is put together anew each time.
+    let results = library.searchResults
     NavigationStack(path: $path) {
       ScrollViewReader { list in
-        List(library.entries) { entry in
-          NavigationLink(value: entry.id) { EntryRow(entry: entry) }
+        List(rows(for: results)) { row in
+          let entry = row.entry
+          NavigationLink(value: row.destination) { EntryRow(entry: entry, found: row.found) }
             .listRowBackground(entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
             .swipeActions {
               // Tinted rather than given the destructive role, with which the
@@ -117,19 +161,38 @@ struct LibraryScreen: View {
             }
         }
         .overlay {
-          if library.entries.isEmpty { emptyLibrary }
+          if let results {
+            if results.entries.isEmpty {
+              ContentUnavailableView.search(text: results.words.typed)
+            }
+          } else if library.entries.isEmpty {
+            emptyLibrary
+          }
         }
-        .safeAreaInset(edge: .bottom) { controls }
+        .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .bottom) {
+          if results == nil || hasNews { controls }
+        }
         .onChange(of: highlighted) { showHighlighted(in: list) }
+        // Until a search has ended, the Entry may not be in the list.
+        .onChange(of: results == nil) { showHighlighted(in: list) }
         // Asked again on coming back from an Entry, because a list that is off
         // the screen may not scroll.
         .onAppear { showHighlighted(in: list) }
       }
       .navigationTitle("Library")
-      .navigationDestination(for: Entry.ID.self) {
-        EntryScreen(library: library, id: $0, onRename: startRenaming)
+      // Always in view above the list, because Add File takes the bottom.
+      .searchable(
+        text: $typed, isPresented: $isSearchPresented,
+        placement: .navigationBarDrawer(displayMode: .always), prompt: "Names and Transcripts"
+      )
+      .autocorrectionDisabled()
+      .navigationDestination(for: OpenEntry.self) {
+        EntryScreen(
+          library: library, id: $0.id, openingWords: $0.openingWords, onRename: startRenaming)
       }
     }
+    .onChange(of: typed) { library.search(for: typed) }
     .accessibilityHidden(offered != nil)
     // Laid over the list rather than presented, because a presentation is lost
     // when the files picker is still on its way out.
@@ -163,6 +226,13 @@ struct LibraryScreen: View {
     } message: { _ in
       Text("Its audio and transcript will be removed from Tamlil. This can't be undone.")
     }
+    .onChange(of: isListHidden) {
+      // The keyboard of a search, here or in an open Entry, would stay above
+      // whatever covers it.
+      guard isListHidden else { return }
+      UIApplication.shared.sendAction(
+        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
     .onChange(of: isCovered) {
       guard isCovered else { return }
       isChoosing = false
@@ -173,15 +243,19 @@ struct LibraryScreen: View {
     }
     .onChange(of: library.entries.map(\.id)) { _, remaining in
       // Nothing may lead to an Entry that was deleted, or go on showing it.
-      path.removeAll { !remaining.contains($0) }
+      path.removeAll { !remaining.contains($0.id) }
       notices.removeAll { notice in
         notice.reason.entry.map { !remaining.contains($0) } ?? false
       }
       if let renamed, !remaining.contains(renamed.id) { isRenaming = false }
     }
     .onChange(of: highlighted) {
-      // The Entry is shown in the list, which another one may be covering.
-      if highlighted != nil { path = [] }
+      guard highlighted != nil else { return }
+      // The Entry is shown in the list, which another one may be covering, or
+      // a search may have left it out of.
+      path = []
+      typed = ""
+      isSearchPresented = false
     }
     .task(id: highlighted) {
       guard highlighted != nil else { return }
@@ -198,8 +272,15 @@ struct LibraryScreen: View {
       description: Text("Tap Add File to transcribe a recording and keep it here."))
   }
 
-  /// Offer **Add File**, below whatever there is to say about files already
-  /// added.
+  /// Whether there is anything to say about files being added or already added.
+  /// During a search nothing else is shown below the list, which leaves the room
+  /// to what was found.
+  private var hasNews: Bool {
+    !notices.isEmpty || checking != nil || additionsUnderway > 0
+  }
+
+  /// Offer **Add File**, unless a search is on, below whatever there is to say
+  /// about files already added.
   private var controls: some View {
     VStack(spacing: 12) {
       ForEach(notices) { notice in
@@ -219,13 +300,17 @@ struct LibraryScreen: View {
       } else if additionsUnderway > 0 {
         ProgressView("Adding…")
       }
-      Button("Add File") {
-        notices = []
-        onAddFile()
-        isChoosing = true
+      if !library.isSearching {
+        Button("Add File") {
+          notices = []
+          onAddFile()
+          isChoosing = true
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(checking != nil)
+      } else if library.searchResults == nil {
+        ProgressView("Searching…")
       }
-      .buttonStyle(.borderedProminent)
-      .disabled(checking != nil)
     }
     .frame(maxWidth: .infinity)
     .padding()
@@ -334,17 +419,32 @@ struct LibraryScreen: View {
 }
 
 /// Show one Entry in the list: its name, when it was added, and where its
-/// Transcription stands.
+/// Transcription stands or, if a search found the words in its Transcript, the
+/// first line that has them and how often they occur.
 private struct EntryRow: View {
   let entry: Entry
+  let found: FoundEntry?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(entry.name)
+      Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
+      if let spoken = found?.spoken {
+        Text(excerpt(of: spoken))
+          .font(.callout)
+          .lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          // The text is Hebrew, so it starts at the right edge whatever the
+          // language of the interface around it.
+          .environment(\.layoutDirection, .rightToLeft)
+      }
       HStack {
         Text(entry.dateAdded, format: .dateTime.day().month().year().hour().minute())
         Spacer()
-        Text(entry.state.label)
+        if let count = found?.spoken?.count {
+          Text(count == 1 ? "1 match" : "\(count) matches")
+        } else {
+          Text(entry.state.label)
+        }
       }
       .font(.footnote)
       .foregroundStyle(.secondary)
@@ -352,6 +452,21 @@ private struct EntryRow: View {
         ProgressView(value: entry.progress)
       }
     }
+  }
+
+  /// Write out the line in which the first Match begins, leaving out words at
+  /// its start if they would push the Match out of the two lines there are.
+  private func excerpt(of spoken: SpokenMatches) -> AttributedString {
+    let text = spoken.firstSegment.text
+    let match = spoken.range.lowerBound
+    var start = text.startIndex
+    if let earliest = text.index(match, offsetBy: -30, limitedBy: start), earliest > start {
+      let space = text[earliest..<match].firstIndex(of: " ")
+      start = space.map { text.index(after: $0) } ?? match
+    }
+    return AttributedString(spoken.firstSegment.prefix(includingTimestamp: true))
+      + AttributedString(start > text.startIndex ? "…" : "")
+      + AttributedString(text, from: start, highlighting: [spoken.range])
   }
 }
 

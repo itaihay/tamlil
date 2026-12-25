@@ -57,6 +57,19 @@ public final class Library<R: Recognizer & Sendable> {
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
 
+  /// The words being searched for, while a search is on.
+  private var words: SearchWords?
+
+  /// What the last search to be done found out about each Entry, and the words
+  /// it was for, which are the ones before `words` while those are looked for.
+  private var completed: (words: SearchWords, findings: [Entry.ID: Finding])?
+
+  /// What does the searching while a search is on, and holds the Transcripts.
+  @ObservationIgnored private var searcher: EntrySearcher?
+
+  /// The look through the Entries that was begun last.
+  @ObservationIgnored private var lookup: Task<Void, Never>?
+
   /// Open the Library kept in `directory`, and carry on with the Entries that
   /// were waiting when it was last closed.
   ///
@@ -191,6 +204,69 @@ public final class Library<R: Recognizer & Sendable> {
     folder.transcript(of: id, preferring: model)
   }
 
+  // MARK: - Searching
+
+  /// Whether a search is on, even if it has yet to find out anything.
+  public var isSearching: Bool { words != nil }
+
+  /// What the search that is on has found, or `nil` while there is no search or
+  /// the first one is still going.
+  ///
+  /// While the person types on, this stays what was found for the words before,
+  /// until the search for the new ones is done. It follows every change to the
+  /// Library meanwhile.
+  public var searchResults: SearchResults? {
+    guard let completed else { return nil }
+    let found = records.compactMap { record -> FoundEntry? in
+      let finding = completed.findings[record.id]
+      let name = record.details.name
+      // Only an Entry added or renamed since is left to look at here.
+      let nameRanges =
+        finding?.name == name
+        ? finding?.nameRanges ?? [] : completed.words.ranges(in: name)
+      let spoken = finding?.spoken
+      guard !nameRanges.isEmpty || spoken != nil else { return nil }
+      return FoundEntry(entry: record.entry, nameRanges: nameRanges, spoken: spoken)
+    }
+    return SearchResults(words: completed.words, entries: found)
+  }
+
+  /// Search the names and the Transcripts of all Entries for what was `typed`,
+  /// in place of anything searched for before, or end the search if that holds
+  /// nothing to search for.
+  ///
+  /// It returns at once, and `searchResults` changes when the search is done.
+  /// The Transcripts stay in memory until the search ends.
+  public func search(for typed: String) {
+    guard let words = SearchWords(typed) else { return endSearch() }
+    guard words != self.words else { return }
+    self.words = words
+    searchEntries()
+  }
+
+  private func endSearch() {
+    lookup?.cancel()
+    lookup = nil
+    searcher = nil
+    words = nil
+    completed = nil
+  }
+
+  /// Look for the words in every Entry there is by now, if a search is on.
+  private func searchEntries() {
+    guard let words else { return }
+    let searcher = searcher ?? EntrySearcher(folder: folder, model: model)
+    self.searcher = searcher
+    let entries = entries
+    lookup?.cancel()
+    lookup = Task {
+      let findings = await searcher.find(words, in: entries)
+      // Cancelled when another search took its place, whose answer counts.
+      guard !Task.isCancelled, let findings else { return }
+      completed = (words, findings)
+    }
+  }
+
   // MARK: - Adding
 
   /// Add `recording` once every addition asked for before has ended.
@@ -240,6 +316,8 @@ public final class Library<R: Recognizer & Sendable> {
       if record.entry.isUnderway {
         continueInBackground(record.id)
         workThroughQueue()
+      } else {
+        searchEntries()
       }
       return .added(record.entry)
     } catch {
@@ -336,6 +414,7 @@ public final class Library<R: Recognizer & Sendable> {
     do {
       try folder.write(outcome.get(), by: model, of: id)
       move(id, to: .finished)
+      searchEntries()
     } catch is CancellationError {
       move(id, to: .cancelled)
     } catch {
