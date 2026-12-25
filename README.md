@@ -204,7 +204,7 @@ thin app on top:
 
 ```sh
 # Core, on the Mac, no simulator needed
-(cd TamlilKit && swift test)
+(cd TamlilKit && swift test --no-parallel)
 
 # Engine, on the simulator
 (cd TamlilKit && xcodebuild test -scheme TamlilKit-Package \
