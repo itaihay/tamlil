@@ -27,3 +27,15 @@ _Avoid_: Chunk, line, cue
 **Action**:
 The ability Tamlil offers to Shortcuts: a shortcut hands it a **Recording** and receives the **Transcript** as text. Declared to the system as an App Intent, which is the framework's word for it and not the domain's.
 _Avoid_: Shortcut, command, integration
+
+**Speaker**:
+One person heard in a **Recording**, known only by a number given in order of first appearance. A number means nothing outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.
+_Avoid_: Voice, participant, user
+
+**Speaker Detection**:
+The optional part of a **Transcription** that works out which **Speaker** spoke each **Segment**. With it on, a Segment also ends where one Speaker stops and another carries on alone; speech over another Speaker who keeps talking does not end one.
+_Avoid_: Diarization, speaker recognition, speaker identification
+
+**Stretch**:
+A few minutes of a **Recording**, taken in order and searched for **Speakers** on its own before they are matched with those of the other Stretches. Longer than a **Block**, and existing only to bound memory and the wait for progress or a cancellation.
+_Avoid_: Window, chunk, section
