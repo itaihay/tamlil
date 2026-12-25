@@ -14,14 +14,11 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        round: [1]
-        name: [engine-only, app-only, app-only-nodebug, preboot-nodebug, compile-cache]
+        round: [1, 2]
+        name: [one-session, base]
         include:
-          - {name: engine-only, engine: 1}
-          - {name: app-only, app: 1}
-          - {name: app-only-nodebug, app: 1, nodebug: 1}
-          - {name: preboot-nodebug, engine: 1, app: 1, preboot: 1, nodebug: 1}
-          - {name: compile-cache, cache: 1}
+          - {name: one-session, app: 1, merged: 1}
+          - {name: base, engine: 1, app: 1}
     steps:
       - name: Machine
         run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
@@ -32,6 +29,15 @@ jobs:
         run: git clone --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
       - name: Model
         run: ./scripts/fetch-model.sh
+      - name: Test the package and the app in one session
+        if: matrix.merged
+        run: |
+          python3 - <<'P'
+          p='Tamlil.xcodeproj/xcshareddata/xcschemes/Tamlil.xcscheme'; s=open(p).read()
+          t=''.join(f'''<TestableReference skipped = "NO"><BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{n}" BuildableName = "{n}" BlueprintName = "{n}" ReferencedContainer = "container:TamlilKit"></BuildableReference></TestableReference>''' for n in ('TamlilCoreTests','TamlilEngineTests'))
+          assert '</Testables>' in s
+          open(p,'w').write(s.replace('</Testables>', t+'</Testables>'))
+          P
       - name: Launch without the debugger
         if: matrix.nodebug
         run: |
