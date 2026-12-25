@@ -6,7 +6,7 @@ import TamlilCore
 extension Library {
   /// Add `recording` with the options of someone who has not chosen any, for
   /// the tests that are about something else.
-  fileprivate func add(_ recording: URL) async -> Addition {
+  func add(_ recording: URL) async -> Addition {
     await add(recording, options: TranscriptionOptions())
   }
 }
@@ -20,26 +20,26 @@ extension Library {
 @MainActor
 @Suite(.serialized) struct LibraryTests {
   /// A directory for one test, holding the Library and the files added to it.
-  private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
   /// What the Library asks for background tasks.
-  private let scheduler = FakeScheduler()
+  let scheduler = FakeScheduler()
 
-  private let segments = [
+  let segments = [
     Segment(start: 0.1, end: 0.2, text: "בוקר טוב"),
     Segment(start: 0.3, end: 0.4, text: "מה שלומך?"),
   ]
 
-  private func removeRoot() { try? FileManager.default.removeItem(at: root) }
+  func removeRoot() { try? FileManager.default.removeItem(at: root) }
 
   /// Open the Library with a speech model that has loaded.
-  private func openLibrary(
+  func openLibrary(
     hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1"
   ) -> Library<FakeRecognizer> {
     openLibrary(transcriber: Transcriber(recognizer: recognizer), model: commit)
   }
 
-  private func openLibrary(
+  func openLibrary(
     transcriber: Transcriber<FakeRecognizer>, model commit: String = "1"
   ) -> Library<FakeRecognizer> {
     Library(
@@ -50,7 +50,7 @@ extension Library {
 
   /// Open the Library with a speech model that cannot be loaded, which leaves
   /// every Entry that is added waiting.
-  private func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
+  func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
     Library(
       directory: root.appending(path: "Library"), model: modelID("1"),
       continued: ContinuedTranscriptions(scheduler: scheduler)
@@ -59,21 +59,21 @@ extension Library {
     }
   }
 
-  private func modelID(_ commit: String) -> ModelID {
+  func modelID(_ commit: String) -> ModelID {
     ModelID(repository: "owner/model", commit: commit, variant: "int8")
   }
 
   /// Write a Recording named `name`, half a second long unless `seconds` says
   /// otherwise. Its every sample is `level`, so that a test can tell which
   /// Recording the recognizer heard.
-  private func recording(_ name: String, level: Float = 0.5, seconds: Double = 0.5) throws -> URL {
+  func recording(_ name: String, level: Float = 0.5, seconds: Double = 0.5) throws -> URL {
     let written = try writeRecording(
       channels: [[Float](repeating: level, count: Int(seconds * 16_000))], sampleRate: 16_000)
     return try rename(written, to: "\(name).wav")
   }
 
   /// Move `file` into the test's directory under another name.
-  private func rename(_ file: URL, to name: String) throws -> URL {
+  func rename(_ file: URL, to name: String) throws -> URL {
     let parent = root.appending(path: "Files")
     try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
     let renamed = parent.appending(path: name)
@@ -82,7 +82,7 @@ extension Library {
   }
 
   /// Add a Recording and return its new Entry.
-  private func add(_ recording: URL, to library: Library<FakeRecognizer>) async throws -> Entry {
+  func add(_ recording: URL, to library: Library<FakeRecognizer>) async throws -> Entry {
     let addition = await library.add(recording)
     guard case .added(let entry) = addition else {
       Issue.record("Expected a new Entry, got \(addition)")
@@ -91,12 +91,12 @@ extension Library {
     return entry
   }
 
-  private func state(of entry: Entry, in library: Library<FakeRecognizer>) -> Entry.State? {
+  func state(of entry: Entry, in library: Library<FakeRecognizer>) -> Entry.State? {
     library.entries.first { $0.id == entry.id }?.state
   }
 
   /// Wait until `condition` holds, giving up after a generous time.
-  private func wait(
+  func wait(
     until condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
   ) async throws {
     let deadline = ContinuousClock.now + .seconds(10)
@@ -108,14 +108,14 @@ extension Library {
   }
 
   /// Return the levels of the Recordings `recognizer` heard, in order.
-  private func levelsHeard(by recognizer: FakeRecognizer) -> [Float] {
+  func levelsHeard(by recognizer: FakeRecognizer) -> [Float] {
     recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
   }
 
   /// Put a finished Entry named AUD-0001 on disk as the first version of the
   /// Library did, and return its id. The JSON is what that version wrote, and
   /// must not be brought up to date with the code.
-  private func saveEntryOfTheFirstVersion() throws -> UUID {
+  func saveEntryOfTheFirstVersion() throws -> UUID {
     let id = UUID()
     let folder = root.appending(path: "Library/Entries/\(id.uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -128,7 +128,7 @@ extension Library {
   }
 
   /// Return every file the Library has on disk, whatever it is for.
-  private func filesKept() throws -> [String] {
+  func filesKept() throws -> [String] {
     let directory = root.appending(path: "Library")
     return try FileManager.default.subpathsOfDirectory(atPath: directory.path).filter { path in
       var isDirectory: ObjCBool = false
@@ -898,7 +898,7 @@ extension Library {
   // MARK: Searching
 
   /// Save a Recording named `name` in which `lines` were spoken, a second each.
-  private func save(
+  func save(
     _ name: String, saying lines: String..., in library: Library<FakeRecognizer>
   ) async throws {
     // Any level will do that no other Recording of the test has.
@@ -915,13 +915,13 @@ extension Library {
     }
   }
 
-  /// Search `library` for what was `typed`, and return the Entries found once
-  /// it is done.
-  private func search(
-    _ library: Library<FakeRecognizer>, for typed: String,
+  /// Search `library` for what was `typed`, in `place`, and return the
+  /// Entries found once it is done.
+  func search(
+    _ library: Library<FakeRecognizer>, for typed: String, in place: Folder.ID? = nil,
     sourceLocation: SourceLocation = #_sourceLocation
   ) async throws -> [FoundEntry] {
-    library.search(for: typed)
+    library.search(for: typed, in: place)
     try await wait(
       until: { library.searchResults?.words.typed == typed }, sourceLocation: sourceLocation)
     return library.searchResults?.entries ?? []

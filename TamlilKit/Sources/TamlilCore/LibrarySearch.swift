@@ -21,6 +21,13 @@ public struct FoundEntry: Identifiable, Equatable, Sendable {
   /// there is no Transcript to search.
   public let spoken: SpokenMatches?
 
+  /// The Folder it is in, or `nil` on the main page.
+  let folder: Folder.ID?
+
+  /// The name of the Folder it is in, if what was found is in more than one
+  /// place. It stays `nil` for an Entry on the main page.
+  public internal(set) var folderName: String?
+
   public var id: Entry.ID { entry.id }
 }
 

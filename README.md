@@ -28,9 +28,11 @@ with "The speech model couldn't be loaded." below it.
 
 ## Use
 
-The main page is the Library: the Recordings you added or saved, newest first,
-each with its Transcript. Tap **Add File** and pick an m4a, mp3 or wav Recording
-from Files. Tamlil shows its name and the options for its Transcription:
+The main page is the Library: the Recordings you added or saved, each with its
+Transcript. Your [Folders](#folders) come first, by name, and below them the
+Recordings that are in none, newest first. Tap **Add File** and pick an m4a, mp3
+or wav Recording from Files. Tamlil shows its name and the options for its
+Transcription:
 
 - **Include Timestamps** chooses whether each line of the Transcript starts
   with its time.
@@ -43,8 +45,8 @@ moved or deleted.
 Each Recording has one Entry in the list, named after its file until you rename
 it. It shows whether its Transcription is waiting, running, finished, failed,
 cancelled or interrupted, with a progress bar while it runs. Entries are
-transcribed one at a time in the order they were added, and more can be added
-meanwhile.
+transcribed one at a time in the order they were added, whatever Folder they are
+in, and more can be added meanwhile.
 
 Tap an Entry to open it:
 
@@ -67,10 +69,12 @@ Tap an Entry to open it:
   which uses the saved audio and goes ahead of the Entries that are waiting.
 
 To find an Entry, type in the search field above the list. It looks through the
-names of all Entries and the Transcripts of the finished ones as you type, and
-lists what it finds newest first. An Entry whose Transcript has the words shows
-the first line where they were said, with its time, and the number of Matches.
-Tap it to open the Transcript at that line with the search already on. An Entry
+names of all Entries in the Folder that is open and in its inner Folders, or in
+the whole Library on the main page, and the Transcripts of the finished ones as
+you type. It lists what it finds newest first, with the name of each one's
+Folder if they are in several. An Entry whose Transcript has the words shows the
+first line where they were said, with its time, and the number of Matches. Tap
+it to open the Transcript at that line with the search already on. An Entry
 found only by its name opens at the top as usual, and going back returns to the
 results.
 
@@ -110,9 +114,9 @@ all, Transcriptions run while the app is open. Closing Tamlil in the app
 switcher stops them.
 
 A file whose audio is already in the Library is not saved again, whatever its
-name: instead of the options, **Jump to Entry** shows where it is. One that
-cannot be read as audio is refused with "This recording's format isn't
-supported."
+name: instead of the options, **Jump to Entry** opens the Folder it is in and
+shows where it is. One that cannot be read as audio is refused with "This
+recording's format isn't supported."
 
 The Library is still there after the app is closed, and is part of the
 phone's backup. Entries that were waiting continue at the next launch. One
@@ -126,20 +130,20 @@ Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
 the Transcription at once, with the options you chose last for a file, on a
 screen of its own above the Library, where its text appears in the same way as
 it is recognized. Its timestamps can be shown or hidden there too. If you were
-choosing the options for a file, or renaming or deleting an Entry, that is
-closed and nothing changes.
+choosing the options for a file, or naming, moving or deleting an Entry or a
+Folder, that is closed and nothing changes.
 
-A shared Recording is not saved by itself (see
-[ADR 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
-transcribed, **Save to Library**, below **Copy** and **Share**, adds an Entry
-with its audio and its Transcript, with timestamps shown or hidden as they are
-on the screen, and without transcribing it again. The button then says **Saved
-to Library**. A Recording with no speech in it can be saved too. If the Library
-already holds the same audio, nothing is added, and the button is **Jump to
-Entry** instead, which closes the screen and shows where it is. If you save
-nothing, the Transcript is gone once you tap **Done**, and so is the copy of the
-audio that Tamlil works on. A copy left behind because the app was closed is
-deleted the next time it starts.
+A shared Recording is not saved by itself (see [ADR
+0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
+transcribed, **Save to Library**, below **Copy** and **Share**, adds an Entry to
+the main page with its audio and its Transcript, with timestamps shown or hidden
+as they are on the screen, and without transcribing it again. The button then
+says **Saved to Library**. A Recording with no speech in it can be saved too. If
+the Library already holds the same audio, nothing is added, and the button is
+**Jump to Entry** instead, which closes the screen and shows where it is. If you
+save nothing, the Transcript is gone once you tap **Done**, and so is the copy
+of the audio that Tamlil works on. A copy left behind because the app was closed
+is deleted the next time it starts.
 
 A Recording shared while any other is waiting or being transcribed, whether in
 the Library, on the screen or by a shortcut, is refused with a message, and the
@@ -149,6 +153,33 @@ Open Tamlil to transcribe this recording."
 
 Every screen credits the speech model and links to its page, as the model's
 CC-BY-4.0 licence requires.
+
+### Folders
+
+Tap **New Folder**, on the main page or in a Folder, to make one there. Folders
+can hold Folders, to any depth, and each opens a page like the main one. **Add
+File** saves to the Folder that is open. Two Folders in the same place cannot
+have the same name, whatever the case of its letters.
+
+A Folder's row shows how many Recordings are in it, inner Folders included. An
+hourglass means that one of them is waiting or being transcribed, and a warning
+sign that a Transcription failed or was interrupted, until you try it again or
+delete it.
+
+- To move an Entry or a Folder, touch and hold it and choose **Move**, open the
+  place it should go to, and tap **Move Here**. **New Folder** is there too. To
+  move several at once, tap **Select** first. A Transcription that is waiting or
+  running is not disturbed.
+- To rename a Folder, touch and hold it and choose **Rename**.
+- To delete a Folder, swipe its row to the left, or touch and hold it, and
+  choose **Delete**. If it holds anything, you choose whether to keep that, which
+  moves it up one level, or delete it too.
+
+If the list of Folders is ever lost or damaged, every Recording is on the main
+page. A damaged list, or one from a later version of Tamlil, is left as it is,
+and Folders cannot be made or changed while it is there.
+[ADR 0006](docs/adr/0006-record-folders-in-the-entry.md) describes how Folders
+are stored.
 
 ## Use from Shortcuts
 

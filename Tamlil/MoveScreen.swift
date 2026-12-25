@@ -1,0 +1,60 @@
+import SwiftUI
+import TamlilCore
+import TamlilEngine
+
+/// Let the person go through their Folders, and make new ones, to choose where
+/// to put what they are moving.
+struct MoveScreen: View {
+  let library: Library<SpeechModel>
+  let contents: Set<LibraryContent>
+
+  /// The place `contents` are in, where moving them would do nothing.
+  let origin: Folder.ID?
+
+  /// The Folders opened so far, one inside the other.
+  @Binding var path: [Folder.ID]
+
+  /// Called when the person asks for a new Folder in the place that is open.
+  let makeFolder: (Folder.ID?) -> Void
+
+  /// Called with the place the person chose.
+  let move: (Folder.ID?) -> Void
+
+  /// Called when the person backs out.
+  let cancel: () -> Void
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      list(of: nil)
+        .navigationDestination(for: Folder.ID.self) { list(of: $0) }
+    }
+  }
+
+  private func list(of place: Folder.ID?) -> some View {
+    // A Folder that is being moved is not offered, nor, since it cannot be
+    // opened here, is anything inside it.
+    let folders = library.folders(in: place).filter { !contents.contains(.folder($0.id)) }
+    return List(folders) { folder in
+      NavigationLink(value: folder.id) { Label(folder.name, systemImage: "folder") }
+    }
+    .overlay {
+      if folders.isEmpty { ContentUnavailableView("No Folders", systemImage: "folder") }
+    }
+    .safeAreaInset(edge: .bottom) {
+      Button("Move Here") { move(place) }
+        .buttonStyle(.borderedProminent)
+        .disabled(place == origin)
+        .frame(maxWidth: .infinity)
+        .padding()
+        .background(.bar)
+    }
+    .navigationTitle(library.title(of: place))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
+      ToolbarItem(placement: .primaryAction) {
+        Button("New Folder", systemImage: "folder.badge.plus") { makeFolder(place) }
+      }
+    }
+  }
+}

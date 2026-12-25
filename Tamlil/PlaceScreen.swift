@@ -1,0 +1,322 @@
+import SwiftUI
+import TamlilCore
+import TamlilEngine
+
+/// Name one thing the Library holds, a Folder or an Entry.
+enum LibraryContent: Hashable {
+  case folder(Folder.ID)
+  case entry(Entry.ID)
+}
+
+/// A screen of the Library that lies above the main page.
+enum OpenPage: Hashable {
+  case folder(Folder.ID)
+  /// An Entry, with the words to search its Transcript for from the start, if
+  /// any.
+  case entry(Entry.ID, openingWords: String?)
+}
+
+/// Something the person asks for in the list, which may take a dialog or another
+/// screen to settle.
+enum LibraryRequest {
+  case newFolder
+  case rename(LibraryContent)
+  case delete(LibraryContent)
+  case move(LibraryContent)
+}
+
+/// List what is in one place of the Library, the main page or a Folder: its
+/// Folders, and below them its Entries, or what a search finds inside it.
+struct PlaceScreen<Controls: View>: View {
+  let library: Library<SpeechModel>
+
+  /// The Folder to list, or `nil` for the main page.
+  let place: Folder.ID?
+
+  /// Whether another screen lies above the list.
+  let isHidden: Bool
+
+  /// The Entry the person has just jumped to, wherever it is.
+  let highlighted: Entry.ID?
+
+  /// What the search that is on in this place has found, or `nil` while there is
+  /// nothing to show for one.
+  let results: SearchResults?
+
+  /// What is typed in the search field.
+  @Binding var typed: String
+
+  /// Whether the search field is in use.
+  @Binding var isSearchPresented: Bool
+
+  /// Whether the person is choosing several rows to do something with.
+  @Binding var isSelecting: Bool
+  @Binding var selection: Set<LibraryContent>
+
+  let ask: (LibraryRequest) -> Void
+
+  /// What is shown below the list.
+  @ViewBuilder let controls: Controls
+
+  var body: some View {
+    let folders = results == nil ? library.folders(in: place) : []
+    let entries = results == nil ? library.entries(in: place) : []
+    let isEmpty = folders.isEmpty && entries.isEmpty
+
+    ScrollViewReader { list in
+      List {
+        if !folders.isEmpty {
+          Section {
+            ForEach(folders) { folder in
+              row(of: .folder(folder.id), opening: .folder(folder.id)) {
+                FolderRow(folder: folder)
+              }
+            }
+          }
+        }
+        if !entries.isEmpty {
+          Section {
+            ForEach(entries) { entry in
+              row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: nil)) {
+                EntryRow(entry: entry, found: nil)
+              }
+              .listRowBackground(
+                entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
+            }
+          }
+        }
+        if let results {
+          ForEach(results.entries) { found in
+            // One found by its name alone has nothing to search for in its
+            // Transcript.
+            let words = found.spoken == nil ? nil : results.words.typed
+            row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
+              EntryRow(entry: found.entry, found: found)
+            }
+          }
+        }
+      }
+      .overlay {
+        if let results {
+          if results.entries.isEmpty {
+            ContentUnavailableView.search(text: results.words.typed)
+          }
+        } else if isEmpty {
+          emptyPlace
+        }
+      }
+      .scrollDismissesKeyboard(.immediately)
+      .safeAreaInset(edge: .bottom) { controls }
+      .onChange(of: highlighted) { showHighlighted(in: list) }
+      // Until a search has ended, the Entry may not be in the list.
+      .onChange(of: results == nil) { showHighlighted(in: list) }
+      // Asked again on appearing, because a list that is off the screen may not
+      // scroll, and the one with the Entry may only now have been opened.
+      .onAppear { showHighlighted(in: list) }
+    }
+    .navigationTitle(library.title(of: place))
+    .navigationBarTitleDisplayMode(place == nil ? .large : .inline)
+    .navigationBarBackButtonHidden(isSelecting)
+    // Always in view above the list, because Add File takes the bottom.
+    .searchable(
+      text: $typed, isPresented: $isSearchPresented,
+      placement: .navigationBarDrawer(displayMode: .always), prompt: "Names and Transcripts"
+    )
+    .autocorrectionDisabled()
+    .toolbar {
+      if isHidden {
+        // VoiceOver would find the buttons behind the other screen.
+      } else if isSelecting {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { withAnimation { isSelecting = false } }
+        }
+      } else if results == nil {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+          if !isEmpty {
+            Button("Select") {
+              selection = []
+              withAnimation { isSelecting = true }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private var emptyPlace: some View {
+    ContentUnavailableView(
+      place == nil ? "No Recordings" : "Empty Folder",
+      systemImage: place == nil ? "waveform" : "folder",
+      description: Text(
+        place == nil
+          ? "Tap Add File to transcribe a recording and keep it here."
+          : "Tap Add File to transcribe a recording and keep it in this folder."))
+  }
+
+  /// Show `label` as the row of `content`, which opens `page` and offers what can be
+  /// done to it or, while the person is selecting, adds it to the selection.
+  @ViewBuilder private func row(
+    of content: LibraryContent, opening page: OpenPage, @ViewBuilder label: () -> some View
+  ) -> some View {
+    if isSelecting {
+      selectableRow(of: content, label: label)
+    } else {
+      NavigationLink(value: page, label: label)
+        .swipeActions {
+          // Tinted rather than given the destructive role, with which the row
+          // would leave the list before the person has confirmed.
+          Button("Delete", systemImage: "trash") { ask(.delete(content)) }
+            .tint(.red)
+        }
+        .contextMenu {
+          Button("Rename", systemImage: "pencil") { ask(.rename(content)) }
+          Button("Move", systemImage: "folder") { ask(.move(content)) }
+          Button("Delete", systemImage: "trash", role: .destructive) { ask(.delete(content)) }
+        }
+    }
+  }
+
+  /// Show `label` with a mark that says whether `content` is selected.
+  ///
+  /// The selection of `List` itself is not used, because a list that has one
+  /// selects a row that is tapped instead of opening it, even when not editing.
+  private func selectableRow(
+    of content: LibraryContent, @ViewBuilder label: () -> some View
+  ) -> some View {
+    let isSelected = selection.contains(content)
+    let label = label()
+    return Button {
+      if isSelected { selection.remove(content) } else { selection.insert(content) }
+    } label: {
+      HStack(spacing: 12) {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+          .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+          .accessibilityHidden(true)
+        label
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// Scroll `list` to the Entry the person has just jumped to, if any.
+  private func showHighlighted(in list: ScrollViewProxy) {
+    guard let highlighted else { return }
+    withAnimation { list.scrollTo(highlighted, anchor: .center) }
+  }
+}
+
+/// Show one Folder in the list: its name, how many Entries it holds, and
+/// whether any of them is underway or needs attention.
+private struct FolderRow: View {
+  let folder: Folder
+
+  var body: some View {
+    HStack {
+      Label(folder.name, systemImage: "folder")
+      Spacer()
+      if folder.hasProblem {
+        Image(systemName: "exclamationmark.triangle.fill")
+          .foregroundStyle(.orange)
+          .accessibilityLabel("Needs attention")
+      }
+      if folder.isUnderway {
+        Image(systemName: "hourglass")
+          .foregroundStyle(.secondary)
+          .accessibilityLabel("Transcribing")
+      }
+      Text(folder.entryCount, format: .number)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(folder.recordingCountText)
+    }
+  }
+}
+
+extension Library {
+  /// Return what the screen of `place` is called.
+  func title(of place: Folder.ID?) -> String {
+    guard let place else { return "Library" }
+    return folder(place)?.name ?? ""
+  }
+}
+
+extension Folder {
+  /// How many Entries it holds, in words.
+  var recordingCountText: String {
+    entryCount == 1 ? "1 recording" : "\(entryCount) recordings"
+  }
+}
+
+/// Show one Entry in the list: its name, when it was added, and where its
+/// Transcription stands or, if a search found the words in its Transcript, the
+/// first line that has them and how often they occur. What a search found in
+/// several places has the name of its Folder too.
+private struct EntryRow: View {
+  let entry: Entry
+  let found: FoundEntry?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
+      if let spoken = found?.spoken {
+        Text(excerpt(of: spoken))
+          .font(.callout)
+          .lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          // The text is Hebrew, so it starts at the right edge whatever the
+          // language of the interface around it.
+          .environment(\.layoutDirection, .rightToLeft)
+      }
+      HStack {
+        Text(entry.dateAdded, format: .dateTime.day().month().year().hour().minute())
+        Spacer()
+        if let count = found?.spoken?.count {
+          Text(count == 1 ? "1 match" : "\(count) matches")
+        } else {
+          Text(entry.state.label)
+        }
+      }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      if let folderName = found?.folderName {
+        Label(folderName, systemImage: "folder")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      }
+      if entry.state == .transcribing {
+        ProgressView(value: entry.progress)
+      }
+    }
+  }
+
+  /// Write out the line in which the first Match begins, leaving out words at
+  /// its start if they would push the Match out of the two lines there are.
+  private func excerpt(of spoken: SpokenMatches) -> AttributedString {
+    let text = spoken.firstSegment.text
+    let match = spoken.range.lowerBound
+    var start = text.startIndex
+    if let earliest = text.index(match, offsetBy: -30, limitedBy: start), earliest > start {
+      let space = text[earliest..<match].firstIndex(of: " ")
+      start = space.map { text.index(after: $0) } ?? match
+    }
+    return AttributedString(spoken.firstSegment.prefix(includingTimestamp: true))
+      + AttributedString(start > text.startIndex ? "…" : "")
+      + AttributedString(text, from: start, highlighting: [spoken.range])
+  }
+}
+
+extension Entry.State {
+  /// The word or two that a row shows for this state.
+  fileprivate var label: String {
+    switch self {
+    case .waiting: "Waiting"
+    case .transcribing: "Transcribing…"
+    case .finished: "Finished"
+    case .failed: "Failed"
+    case .cancelled: "Cancelled"
+    case .interrupted: "Interrupted"
+    }
+  }
+}
