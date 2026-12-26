@@ -238,7 +238,8 @@ struct GuideScreen: View {
 ///
 /// In place of the system's page for this, which does not scroll and so is cut off when
 /// the text is large or the keyboard is up. This one is part of what scrolls: a page, or a
-/// list with `asRow()`.
+/// list with `asRow()`. It has no margins at its sides, since a page has its own and in the
+/// largest text a word such as "Transcription" takes all the width there is.
 struct EmptyPage: View {
   let title: String
   let symbol: String
@@ -263,11 +264,13 @@ struct EmptyPage: View {
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
-    .padding(Theme.Distance.pageMargin)
+    .padding(.vertical, Theme.Distance.pageMargin)
   }
+
   /// Show it as the one row of a list, below what else is at the top of that.
   func asRow() -> some View {
-    padding(.top, Theme.Distance.aboveEmptyPage)
+    padding(.horizontal, Theme.Distance.pageMargin)
+      .padding(.top, Theme.Distance.aboveEmptyPage)
       .listRowInsets(EdgeInsets())
       .listRowSeparator(.hidden)
       .listRowBackground(Color.clear)

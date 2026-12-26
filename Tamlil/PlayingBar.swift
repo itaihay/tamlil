@@ -42,13 +42,16 @@ extension View {
   ///
   /// `own` is the player this screen has itself. While that is in view and is the one that
   /// is heard, there is no bar.
-  func playingAtBottom(besides own: OwnPlayer? = nil) -> some View {
-    modifier(PlayingAtBottom(own: own))
+  ///
+  /// `isOnRaised` says that the screen has the background of a sheet.
+  func playingAtBottom(besides own: OwnPlayer? = nil, isOnRaised: Bool = false) -> some View {
+    modifier(PlayingAtBottom(own: own, isOnRaised: isOnRaised))
   }
 }
 
 private struct PlayingAtBottom: ViewModifier {
   let own: OwnPlayer?
+  let isOnRaised: Bool
 
   @Environment(\.playing) private var playing
 
@@ -65,6 +68,9 @@ private struct PlayingAtBottom: ViewModifier {
           )
           .padding(.horizontal, Theme.Distance.inset)
           .padding(.vertical, Theme.Distance.close)
+          // Down to the edge of the screen, behind the system's bar too, or scraps of text
+          // would show between the two.
+          .background(isOnRaised ? Theme.raised : Theme.paper)
         }
       }
     }

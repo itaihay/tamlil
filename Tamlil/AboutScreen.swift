@@ -99,7 +99,7 @@ struct AboutScreen: View {
     }
     .sheetBackground()
     .noticesAtTop(isOnRaised: true)
-    .playingAtBottom()
+    .playingAtBottom(isOnRaised: true)
     .navigationTitle("About")
     .navigationBarTitleDisplayMode(.inline)
   }
