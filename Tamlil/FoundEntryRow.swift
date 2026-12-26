@@ -62,8 +62,7 @@ struct FoundEntryRow: View {
     var text = Text(found.entry.addedText(now: now))
     if let folderName = found.folderName {
       // Isolated, or a Hebrew name would be mixed up with what is around it.
-      let name = "\u{2068}\(folderName)\u{2069}"
-      text = Text("\(text) · \(Image(systemName: "folder")) \(name)")
+      text = Text("\(text) · \(Image(systemName: "folder")) \(isolated(folderName))")
     }
     return Text("\(text) · \(spoken.countText)")
   }

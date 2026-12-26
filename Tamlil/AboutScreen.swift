@@ -8,6 +8,8 @@ import TamlilEngine
 struct AboutScreen: View {
   let loader: ModelLoader<Transcriber<SpeechModel>>
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   private let credit = ModelCredit.speechModel
 
   /// Where the face of the Transcripts comes from, with its authors and its licence. The
@@ -37,11 +39,15 @@ struct AboutScreen: View {
       }
       Section {
         Label {
-          lines("On this phone only", detail: "Recordings and transcripts never leave it")
+          // Said of Tamlil, as in the welcome, since the person may take both elsewhere.
+          lines("On this phone only", detail: "Tamlil sends no recording or text to a server")
         } icon: {
           Image(systemName: "lock")
             .foregroundStyle(Theme.ink2)
+            .accessibilityHidden(true)
         }
+        .labelStyle(RowLabelStyle())
+        .accessibilityElement(children: .combine)
         Link(destination: Self.shortcuts) {
           HStack(spacing: Theme.Distance.besideText) {
             Label {
@@ -50,6 +56,7 @@ struct AboutScreen: View {
               Image(systemName: "square.stack.3d.up")
                 .foregroundStyle(Theme.blue)
             }
+            .labelStyle(RowLabelStyle())
             .frame(maxWidth: .infinity, alignment: .leading)
             leavesTheApp
           }
@@ -66,13 +73,7 @@ struct AboutScreen: View {
           }
         }
         .accessibilityHint("Opens the model's page")
-        LabeledContent {
-          Label(loader.status.label, systemImage: loader.status.symbol)
-            .foregroundStyle(loader.status == .failed ? Theme.warning : Theme.ink2)
-        } label: {
-          Text("Status")
-            .foregroundStyle(Theme.ink)
-        }
+        status
       } header: {
         Text("Speech model")
           .foregroundStyle(Theme.ink2)
@@ -101,6 +102,27 @@ struct AboutScreen: View {
     .playingAtBottom()
     .navigationTitle("About")
     .navigationBarTitleDisplayMode(.inline)
+  }
+
+  /// Say whether the model is loaded.
+  ///
+  /// Not with the system's `LabeledContent`, which makes the row far too high with a symbol
+  /// in it.
+  private var status: some View {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+    return layout {
+      Text("Status")
+        .foregroundStyle(Theme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Label(loader.status.label, systemImage: loader.status.symbol)
+        .labelStyle(CloseLabelStyle())
+        .foregroundStyle(loader.status == .failed ? Theme.warning : Theme.ink2)
+    }
+    .font(Theme.Style.body)
+    .accessibilityElement(children: .combine)
   }
 
   /// The Shortcuts app, by the address Apple documents for it. There is none for a

@@ -92,7 +92,7 @@ struct MainScreen: View {
     .environment(\.playing, Playing(player: player, name: name(of:), open: opening(_:)))
     .announcing(notices)
     .alert(
-      "Close “\(closingQuestion?.name ?? "")”?", isPresented: $isConfirmingClosing,
+      "Close \(quoted(closingQuestion?.name ?? ""))?", isPresented: $isConfirmingClosing,
       presenting: closingQuestion
     ) { question in
       Button("Close", role: .destructive) { open(question.entry) }

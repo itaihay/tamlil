@@ -44,14 +44,34 @@ extension EnvironmentValues {
   }
 }
 
+/// Show the notices of every screen, and after them `own`, as the first rows of a plain list.
+/// They scroll with it, so however long one is, everything else can be reached.
+struct NoticeRows: View {
+  let own: [NoticeContent]
+
+  @Environment(\.notices) private var shared
+
+  var body: some View {
+    ForEach(shared + own) { notice in
+      NoticeBox(notice: notice, fill: Theme.raised)
+        .listRowInsets(
+          EdgeInsets(
+            top: Theme.Distance.rowLines, leading: Theme.Distance.pageMargin,
+            bottom: Theme.Distance.rowLines, trailing: Theme.Distance.pageMargin)
+        )
+        .listRowSeparator(.hidden)
+        .listRowBackground(Theme.paper)
+    }
+  }
+}
+
 extension View {
-  /// Show the notices of every screen at the top of this one, below its bar, and
-  /// after them `own`, which are of this screen alone.
+  /// Show the notices of every screen at the top of this one, below its bar.
   ///
   /// `isOnRaised` says that the screen has the background of a sheet, from which the
-  /// usual box of a notice would not stand out.
-  func noticesAtTop(_ own: [NoticeContent] = [], isOnRaised: Bool = false) -> some View {
-    modifier(NoticesAtTop(own: own, isOnRaised: isOnRaised))
+  /// usual box of a notice would not stand out. A plain list has `NoticeRows` instead.
+  func noticesAtTop(isOnRaised: Bool = false) -> some View {
+    modifier(NoticesAtTop(isOnRaised: isOnRaised))
   }
 
   /// Have VoiceOver read each of `notices` when it appears.
@@ -63,25 +83,53 @@ extension View {
 }
 
 private struct NoticesAtTop: ViewModifier {
-  let own: [NoticeContent]
   let isOnRaised: Bool
 
-  @Environment(\.notices) private var shared
+  @Environment(\.notices) private var notices
+
+  /// How high the notices are, and the page they are on.
+  @State private var height: CGFloat = 0
+  @State private var pageHeight: CGFloat = 0
 
   func body(content: Content) -> some View {
-    let notices = shared + own
-    content.safeAreaInset(edge: .top, spacing: 0) {
-      if !notices.isEmpty {
-        VStack(spacing: Theme.Distance.close) {
-          ForEach(notices) { notice in
-            NoticeBox(notice: notice, fill: isOnRaised ? Theme.cell : Theme.raised)
+    let limit = pageHeight * Theme.noticesShare
+    content
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if !notices.isEmpty {
+          Group {
+            // In the largest text one alone may be higher than the screen.
+            if limit > 0, height > limit {
+              ScrollView { boxes }
+                .scrollIndicatorsFlash(onAppear: true)
+                .frame(height: limit)
+            } else {
+              boxes
+            }
           }
+          // What is scrolled goes under it.
+          .background(isOnRaised ? Theme.raised : Theme.paper)
         }
-        .padding(.horizontal, Theme.Distance.pageMargin)
-        .padding(.vertical, Theme.Distance.close)
-        // What is scrolled goes under it.
-        .background(isOnRaised ? Theme.raised : Theme.paper)
       }
+      .onGeometryChange(for: CGFloat.self) { geometry in
+        geometry.size.height
+      } action: { height in
+        pageHeight = height
+      }
+  }
+
+  private var boxes: some View {
+    VStack(spacing: Theme.Distance.close) {
+      ForEach(notices) { notice in
+        NoticeBox(notice: notice, fill: isOnRaised ? Theme.cell : Theme.raised)
+      }
+    }
+    .padding(.horizontal, Theme.Distance.pageMargin)
+    .padding(.vertical, Theme.Distance.close)
+    .fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGFloat.self) { geometry in
+      geometry.size.height
+    } action: { height in
+      self.height = height
     }
   }
 }
@@ -93,7 +141,8 @@ private struct NoticeBox: View {
   let fill: Color
 
   var body: some View {
-    HStack(alignment: .top, spacing: 0) {
+    // The mark that dismisses it is on the first line, like the symbol at the start.
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText) {
         icon
           .accessibilityHidden(true)
