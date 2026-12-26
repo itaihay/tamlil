@@ -319,8 +319,8 @@ private struct PlayerButton: View {
   }
 }
 
-/// Say that a Recording can't be played, with the symbol of a warning and aloud too with VoiceOver, since it takes
-/// the place of a sound the person is waiting for.
+/// Say that a Recording can't be played, with the symbol of a warning, and aloud too with
+/// VoiceOver, since it takes the place of a sound the person is waiting for.
 private struct PlaybackFailureText: View {
   private let message = "This recording can't be played."
 

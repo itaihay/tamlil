@@ -140,31 +140,35 @@ private struct NoticeBox: View {
   let notice: NoticeContent
   let fill: Color
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
-    // The mark that dismisses it is on the first line, like the symbol at the start.
-    HStack(alignment: .firstTextBaseline, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText) {
-        icon
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: Theme.Distance.close) {
-          Text(notice.text)
-            .foregroundStyle(Theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-          if let action = notice.action {
-            Button(action.title, action: action.perform)
+    Group {
+      if typeSize.isAccessibilitySize {
+        // The words have the whole width, or many would be broken in two.
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 0) {
+            icon
+              .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            dismissButton
           }
+          words
+            // What it says comes before the button that takes it away.
+            .accessibilitySortPriority(1)
         }
-      }
-      .padding(Theme.Distance.noticeInset)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let dismiss = notice.dismiss {
-        Button(action: dismiss) {
-          Label("Dismiss", systemImage: "xmark")
-            .labelStyle(.iconOnly)
-            .frame(
-              minWidth: Theme.Distance.touchTarget, minHeight: Theme.Distance.touchTarget
-            )
-            .contentShape(.rect)
+        .padding(Theme.Distance.noticeInset)
+      } else {
+        // The mark that dismisses it is on the first line, like the symbol at the start.
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+          HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText) {
+            icon
+              .accessibilityHidden(true)
+            words
+          }
+          .padding(Theme.Distance.noticeInset)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          dismissButton
         }
       }
     }
@@ -172,6 +176,30 @@ private struct NoticeBox: View {
     .multilineTextAlignment(.leading)
     .buttonStyle(.borderless)
     .background(fill, in: .rect(cornerRadius: Theme.Corner.notice))
+  }
+
+  /// What it says, and below that what can be done about it.
+  private var words: some View {
+    VStack(alignment: .leading, spacing: Theme.Distance.close) {
+      Text(notice.text)
+        .foregroundStyle(Theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+      if let action = notice.action {
+        Button(action.title, action: action.perform)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder private var dismissButton: some View {
+    if let dismiss = notice.dismiss {
+      Button(action: dismiss) {
+        Label("Dismiss", systemImage: "xmark")
+          .labelStyle(.iconOnly)
+          .frame(minWidth: Theme.Distance.touchTarget, minHeight: Theme.Distance.touchTarget)
+          .contentShape(.rect)
+      }
+    }
   }
 
   @ViewBuilder private var icon: some View {

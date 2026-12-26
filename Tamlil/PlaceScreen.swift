@@ -268,7 +268,7 @@ struct PlaceScreen<Controls: View>: View {
       return EmptyPage(
         title: "This folder is empty", symbol: "folder",
         advice: "To save a new recording here, tap Add below, then Add File. To move one "
-          + "here, touch and hold it in its list, then choose Move.")
+          + "here, select it in its own list, then tap Move.")
     }
   }
 
