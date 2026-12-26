@@ -93,16 +93,15 @@ public final class SharedRecordings {
     }
   }
 
-  /// Save `recording` with its `transcript` and `summary` to `library`, as its own `save` does,
+  /// Save `recording` with its `transcript` to `library`, as its own `save` does,
   /// which goes on even if the Recording is discarded meanwhile.
   public func save<R>(
-    _ recording: URL, with transcript: Transcript, summary: UnsavedSummary? = nil,
-    options: TranscriptionOptions, to library: Library<R>
+    _ recording: URL, with transcript: Transcript, options: TranscriptionOptions,
+    to library: Library<R>
   ) -> Task<Addition, Never> {
     saves[recording] = .underway
     return hold(recording) {
-      let addition = await library.save(
-        recording, with: transcript, summary: summary, options: options)
+      let addition = await library.save(recording, with: transcript, options: options)
       // An Entry that was there before is no reason to play on: the person did not
       // keep this Recording, and that Entry has a place of its own.
       if case .added(let entry) = addition, let audio = library.audio(of: entry.id) {

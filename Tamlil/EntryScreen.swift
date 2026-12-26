@@ -15,9 +15,6 @@ struct EntryScreen: View {
   /// from a search that found them there.
   let openingWords: String?
 
-  /// The words to show its Summary with from the start, if the search found them there.
-  let summaryWords: String?
-
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
@@ -47,8 +44,7 @@ struct EntryScreen: View {
         } else {
           SavedTranscript(
             library: library, player: player, entry: entry, audio: audio,
-            openingWords: openingWords, summaryWords: summaryWords, openingPlace: place,
-            changes: changes)
+            openingWords: openingWords, openingPlace: place, changes: changes)
         }
       }
       .toolbar {
@@ -121,14 +117,12 @@ private struct SavedTranscript: View {
   let audio: URL
 
   let openingWords: String?
-  let summaryWords: String?
   let openingPlace: ReadingPlace
   let changes: RecordingHeading.Changes
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
   @State private var isShowingSummary = false
-  @State private var hasOpenedSummary = false
 
   /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
   @State private var position = ScrollPosition(idType: Int.self)
@@ -140,18 +134,15 @@ private struct SavedTranscript: View {
           view(of: transcript) { EmptyView() }
         } else {
           view(of: transcript) {
-            SummaryButton { isShowingSummary = true }
-              .disabled(!entry.canBeSummarized)
+            Button {
+              isShowingSummary = true
+            } label: {
+              BarButtonLabel(title: "Summary", symbol: "list.bullet.clipboard")
+            }
+            .disabled(!entry.canBeSummarized)
           }
           .sheet(isPresented: $isShowingSummary) {
-            SummarySheet(source: .entry(entry, in: library), words: summaryWords) {
-              isShowingSummary = false
-            }
-          }
-          // Once, and not again on coming back from another screen.
-          .onAppear {
-            if summaryWords != nil, !hasOpenedSummary { isShowingSummary = true }
-            hasOpenedSummary = true
+            SummarySheet(library: library, entry: entry) { isShowingSummary = false }
           }
         }
       } else {

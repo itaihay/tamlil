@@ -20,8 +20,7 @@ jobs:
       - run: ./scripts/fetch-model.sh
       - name: Prepare
         run: |
-          mkdir -p /tmp/shots/model
-          cp Tamlil/Model/joiner.int8.onnx Tamlil/Model/tokens.txt /tmp/shots/model/
+          mkdir -p /tmp/shots
           afconvert -f WAVE -d LEI16@16000 -c 1 fixtures/reference.m4a /tmp/ref.wav
           python3 capture/patch.py
           python3 capture/seed.py /tmp/ref.wav /tmp/seed /tmp/shots
@@ -55,9 +54,6 @@ jobs:
             dark) xcrun simctl ui booted appearance dark; t Dark ;;
             xxxl) t Largest ;;
           esac
-          if [ "${{ matrix.part }}" = light ]; then
-            xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil -destination "$DESTINATION" -derivedDataPath /tmp/dd -only-testing:TamlilTests/SummarizeTextIntentTests -only-testing:TamlilTests/ModelCreditTests | grep -aE "error|✘|✔ Test run|TEST " | sort -u | tail -30 || true
-          fi
           grep -aE "^(CHECK|NOTE|ISSUE)|error:|TEST " /tmp/shots/log.txt || true
       - if: always()
         name: Shots

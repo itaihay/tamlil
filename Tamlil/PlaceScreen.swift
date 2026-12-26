@@ -26,9 +26,7 @@ enum OpenPage: Hashable {
   case folder(Folder.ID)
   /// An Entry, with the words to search its Transcript for from the start, if
   /// any.
-  ///
-  /// With `summaryWords` it opens on its Summary, in which a search found those.
-  case entry(Entry.ID, openingWords: String?, summaryWords: String? = nil)
+  case entry(Entry.ID, openingWords: String?)
   /// What Tamlil is made of, which can be opened from any place.
   case about
   /// How to bring a Recording in from another app, which the empty Library explains.
@@ -289,16 +287,7 @@ struct PlaceScreen<Controls: View>: View {
         if let spoken = found.spoken {
           let page = OpenPage.entry(found.id, openingWords: results.words.typed)
           row(of: .entry(found.id), opening: page) {
-            FoundEntryRow(found: found, line: FoundEntryRow.Line(spoken), now: now)
-          }
-          .onPage()
-          .navigationLinkIndicatorVisibility(.hidden)
-          .listRowBackground(Theme.paper)
-        } else if let written = found.written {
-          let page = OpenPage.entry(
-            found.id, openingWords: nil, summaryWords: results.words.typed)
-          row(of: .entry(found.id), opening: page) {
-            FoundEntryRow(found: found, line: FoundEntryRow.Line(written), now: now)
+            FoundEntryRow(found: found, spoken: spoken, now: now)
           }
           .onPage()
           .navigationLinkIndicatorVisibility(.hidden)
