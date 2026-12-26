@@ -1,6 +1,5 @@
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify what a person is asked before several things are deleted at once.
 @Suite struct DeletionTests {
@@ -62,31 +61,29 @@ import TamlilCore
   }
 
   /// Guard against taking "keep" to mean the Entries that were chosen themselves: they
-  /// are gone either way, and both numbers are said.
+  /// are gone either way, and both numbers are said. In few words, since in the largest text
+  /// a question shows two lines of them at a time.
   @Test func saysWhatIsGoneEitherWay() {
     let several = deletion(entries: 2, folders: 2, innerEntries: 5)
     #expect(several.question == "Delete 2 Recordings and 2 Folders?")
     #expect(
       several.explanation
-        == "The folders hold 5 recordings. If you keep what is in them, that moves up one level, "
-        + "and only the 2 recordings you selected are removed from Tamlil. If you delete "
-        + "everything, 7 recordings are removed. This can't be undone.")
+        == "Keeping what is inside removes 2 recordings for good, and the rest moves up one level. "
+        + "Deleting everything removes 7.")
     #expect(several.keepText == "Keep What Is Inside")
     #expect(several.deleteText == "Delete Everything")
 
     let one = deletion(entries: 1, folders: 1, innerEntries: 1)
     #expect(
       one.explanation
-        == "The folder holds 1 recording. If you keep what is in it, that moves up one level, "
-        + "and only the 1 recording you selected is removed from Tamlil. If you delete "
-        + "everything, 2 recordings are removed. This can't be undone.")
+        == "Keeping what is inside removes 1 recording for good, and the rest moves up one level. "
+        + "Deleting everything removes 2.")
 
     let onlyFolders = deletion(entries: 1, folders: 1, innerFolders: 2)
     #expect(
       onlyFolders.explanation
-        == "The folder holds no recordings, only other folders. If you keep them, they move up "
-        + "one level. Either way the 1 recording you selected is removed from Tamlil. This can't "
-        + "be undone.")
+        == "Inside are only other folders, which move up one level if you keep them. Either way 1 "
+        + "recording is removed for good.")
     #expect(onlyFolders.keepText == "Keep What Is Inside")
   }
 }
