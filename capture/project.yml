@@ -1,0 +1,10 @@
+name: Capture
+options: {bundleIdPrefix: com.example.capture}
+settings: {SWIFT_VERSION: "5.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, IPHONEOS_DEPLOYMENT_TARGET: "27.0"}
+targets:
+  Host: {type: application, platform: iOS, sources: [Host]}
+  UITests: {type: bundle.ui-testing, platform: iOS, sources: [UITests], dependencies: [{target: Host}]}
+schemes:
+  Capture:
+    build: {targets: {Host: all, UITests: [test]}}
+    test: {targets: [UITests]}
