@@ -3,10 +3,12 @@ import TamlilCore
 import TamlilEngine
 import UIKit
 
-/// Show one Entry: its Transcript, or where its Transcription stands, with the
-/// text recognized so far, and what can be done about it.
+/// Show one Entry: the player of its Recording, and below it its Transcript, or where
+/// its Transcription stands, with the text recognized so far, and what can be done about
+/// it.
 struct EntryScreen: View {
   let library: Library<SpeechModel>
+  let player: Player
   let id: Entry.ID
 
   /// The words to search its Transcript for from the start, if the person came
@@ -24,13 +26,16 @@ struct EntryScreen: View {
   @State private var place = ReadingPlace()
 
   var body: some View {
-    if let entry = library.entries.first(where: { $0.id == id }) {
+    if let entry = library.entries.first(where: { $0.id == id }),
+      let audio = library.audio(of: id)
+    {
       let changes = RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
 
       Group {
         if let stage = entry.stage {
           TranscriptionPage(
             name: entry.name, stage: stage,
+            player: PlayerView(player: player, recording: .entry(id), file: audio),
             includesTimestamps: entry.options.includesTimestamps, place: $place,
             cancel: { library.cancel(id) }, tryAgain: { library.tryAgain(id) }
           ) {
@@ -38,8 +43,8 @@ struct EntryScreen: View {
           }
         } else {
           SavedTranscript(
-            library: library, entry: entry, openingWords: openingWords, openingPlace: place,
-            changes: changes)
+            library: library, player: player, entry: entry, audio: audio,
+            openingWords: openingWords, openingPlace: place, changes: changes)
         }
       }
       .toolbar {
@@ -105,7 +110,12 @@ private struct EntryHeading: View {
 /// what is known of the Recording.
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
+  let player: Player
   let entry: Entry
+
+  /// Where the audio of the Entry is.
+  let audio: URL
+
   let openingWords: String?
   let openingPlace: ReadingPlace
   let changes: RecordingHeading.Changes
@@ -120,7 +130,8 @@ private struct SavedTranscript: View {
     Group {
       if let transcript {
         TranscriptView(
-          name: entry.name, transcript: transcript,
+          name: entry.name, transcript: transcript, player: player, recording: .entry(entry.id),
+          file: audio,
           includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
           openingPlace: openingPlace,
           includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
@@ -128,7 +139,11 @@ private struct SavedTranscript: View {
           heading
         }
       } else {
-        ReadingPage(name: entry.name, position: $position) {
+        ReadingPage(
+          name: entry.name,
+          player: PlayerView(player: player, recording: .entry(entry.id), file: audio),
+          leaveText: {}, position: $position
+        ) {
           heading
         } underHeading: {
           EmptyView()

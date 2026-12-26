@@ -28,8 +28,8 @@ enum Theme {
   /// The cells of a grouped list that stands on `raised`. See `sheetCells()`.
   static let cell = Color(Palette.cell)
 
-  /// What is filled without being a colour: a Tag that is not picked, a text field,
-  /// the track of a progress bar.
+  /// What is filled without being a colour: a Tag that is not picked, the bar of what is
+  /// playing, the track of a progress bar.
   static let fill = Color(Palette.fill)
 
   // MARK: Lines and marks
@@ -72,7 +72,8 @@ enum Theme {
   static let blue = Color(Palette.blue)
 
   /// What is filled with blue: the main button of a screen, for which there is
-  /// `ProminentButtonStyle`, and a picked Tag. With `onBlue` on it.
+  /// `ProminentButtonStyle`, the play button of the player, and a picked Tag. With
+  /// `onBlue` on it.
   static let blueFill = Color(Palette.blueFill)
 
   /// Text and symbols on `blueFill`. Dark in the dark, where the system would write
@@ -116,6 +117,18 @@ enum Theme {
   /// Behind the Delete that a swipe uncovers, on which the system writes in white.
   static let dangerFill = Color(Palette.dangerFill)
 
+  // MARK: The colours of text that UIKit draws
+
+  /// The same colours for a Transcript, whose text UIKit draws.
+  enum Drawn {
+    static let ink = UIColor(Palette.ink)
+    static let ink3 = UIColor(Palette.ink3)
+    static let blueWash = UIColor(Palette.blueWash)
+    static let match = UIColor(Palette.match)
+    static let currentMatch = UIColor(Palette.violetFill)
+    static let onCurrentMatch = UIColor(Palette.onViolet)
+  }
+
   // MARK: Text styles
 
   /// The text styles, all growing with the phone's text size. Text without one of them
@@ -152,9 +165,16 @@ enum Theme {
     static let body = Font.body
 
     /// A Transcript, also while it is being recognized, in the size the person chose
-    /// for all of them.
-    static func transcript(_ size: TextSize) -> Font {
-      .custom(transcriptFace, size: 20 * size.scale, relativeTo: .body)
+    /// for all of them, on top of `typeSize`, which is the phone's.
+    ///
+    /// It is a font of UIKit, which draws the Transcript.
+    @MainActor static func transcript(_ size: TextSize, at typeSize: DynamicTypeSize) -> UIFont {
+      let points = CGFloat(20 * size.scale)
+      let face = UIFont(name: transcriptFace, size: points) ?? UIFont.systemFont(ofSize: points)
+      let traits = UITraitCollection {
+        $0.preferredContentSizeCategory = UIContentSizeCategory(typeSize)
+      }
+      return UIFontMetrics(forTextStyle: .body).scaledFont(for: face, compatibleWith: traits)
     }
 
     /// The line of a Transcript in which a search found the words.
@@ -180,6 +200,18 @@ enum Theme {
     /// The time of a Segment, with digits that keep their place.
     static let time = Font.footnote.monospacedDigit()
 
+    /// The same for the Segment being played, which so differs by more than its colour.
+    static let heardTime = Font.footnote.weight(.semibold).monospacedDigit()
+
+    /// The name in the bar of what is playing.
+    static let playingName = Font.subheadline.weight(.semibold)
+
+    /// How fast a Recording is played.
+    static let speed = Font.subheadline.weight(.semibold).monospacedDigit()
+
+    /// The symbols of the player.
+    static let playerSymbol = Font.title3
+
     /// Where a search stands among the Matches, with digits that keep their place.
     static let count = Font.callout.monospacedDigit()
   }
@@ -197,6 +229,9 @@ enum Theme {
 
     /// What is behind a Match, or behind the words being played.
     static let mark: CGFloat = 4
+
+    /// The bar that shows what is playing on another screen.
+    static let playing: CGFloat = 18
   }
 
   // MARK: Distances
@@ -289,6 +324,13 @@ enum Theme {
 
     /// Between the time of a Segment and its text.
     static let besideTime: CGFloat = 18
+
+    /// How far the wash of the Segment being played goes beyond its words.
+    static let washMargin: CGFloat = 4
+
+    /// How wide the bar beside that Segment is, for a person who asked the phone not to
+    /// tell things by colour alone.
+    static let heardBar: CGFloat = 3
   }
 
   // MARK: The system's bars

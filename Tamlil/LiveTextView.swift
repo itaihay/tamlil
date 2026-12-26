@@ -13,17 +13,17 @@ struct LiveParagraphs: View {
     // Segments are only ever added at the end, so an index stands for
     // the same Segment throughout.
     ForEach(text.segments.indices, id: \.self) { index in
-      paragraph(text.segments[index], ink: Theme.ink)
+      paragraph(text.segments[index])
     }
     if let unfinished = text.unfinished {
-      paragraph(unfinished, ink: Theme.ink3)
+      paragraph(unfinished, isUnfinished: true)
     }
   }
 
-  private func paragraph(_ segment: Segment, ink: Color) -> some View {
+  private func paragraph(_ segment: Segment, isUnfinished: Bool = false) -> some View {
     SegmentParagraph(
-      text: AttributedString(segment.text), time: includesTimestamps ? segment.startText : nil,
-      latestTime: (text.unfinished ?? text.segments.last)?.startText, ink: ink)
+      text: segment.text, time: includesTimestamps ? segment.startText : nil,
+      latestTime: (text.unfinished ?? text.segments.last)?.startText, isUnfinished: isUnfinished)
   }
 }
 

@@ -145,6 +145,7 @@ struct LibraryScreen: View {
   }
 
   let library: Library<SpeechModel>
+  let player: Player
 
   /// The speech model, without which nothing starts.
   let loader: ModelLoader<Transcriber<SpeechModel>>
@@ -162,6 +163,10 @@ struct LibraryScreen: View {
   /// Transcript of a shared Recording. Setting it is what shows the Entry in
   /// the list, and it is set back to `nil` a moment later.
   @Binding var highlighted: Entry.ID?
+
+  /// Set to an Entry to open its screen above whatever is open here, for the
+  /// person who asks for what is playing. It is set back to `nil` at once.
+  @Binding var entryToOpen: Entry.ID?
 
   /// Called when the person goes on to add a file.
   let onAddFile: () -> Void
@@ -260,7 +265,7 @@ struct LibraryScreen: View {
           case .folder(let id): placeScreen(for: id)
           case .entry(let id, let openingWords):
             EntryScreen(
-              library: library, id: id, openingWords: openingWords,
+              library: library, player: player, id: id, openingWords: openingWords,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) })
           case .about: AboutScreen(loader: loader)
           case .guide(let guide): GuideScreen(guide: guide)
@@ -396,6 +401,15 @@ struct LibraryScreen: View {
       }
     }
     .onChange(of: path) { isSelecting = false }
+    .onChange(of: entryToOpen) {
+      guard let entry = entryToOpen else { return }
+      entryToOpen = nil
+      // These would stay above it. As when a Recording is shared, nothing changes.
+      offered = nil
+      moving = nil
+      tagging = nil
+      open(entry)
+    }
     .onChange(of: highlighted) {
       // The Entry is shown in the list of the place it is in, which may not be
       // open, or be covered by another Entry, or be left out by a search or for
@@ -503,6 +517,19 @@ struct LibraryScreen: View {
   }
 
   private func entry(_ id: Entry.ID) -> Entry? { library.entries.first { $0.id == id } }
+
+  /// Open the screen of the Entry `id`, or go back to it if it is open below
+  /// another, so that going back from it leads to where the person was.
+  private func open(_ id: Entry.ID) {
+    let index = path.lastIndex { page in
+      if case .entry(id, _) = page { true } else { false }
+    }
+    if let index {
+      path.removeSubrange((index + 1)...)
+    } else {
+      path.append(.entry(id, openingWords: nil))
+    }
+  }
 
   /// Go on to what the person asked for in the list of `place`.
   private func handle(_ request: LibraryRequest, in place: Folder.ID?) {

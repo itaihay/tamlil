@@ -45,6 +45,10 @@ struct TranscriptionPage<Heading: View>: View {
 
   let stage: TranscriptionStage
 
+  /// The player of the Recording, which can be heard whatever becomes of the
+  /// Transcription.
+  let player: PlayerView
+
   /// Whether each Segment has its time beside it, as it will in the Transcript.
   let includesTimestamps: Bool
 
@@ -63,7 +67,10 @@ struct TranscriptionPage<Heading: View>: View {
   @State private var position = ScrollPosition(edge: .top)
 
   var body: some View {
-    ReadingPage(name: name, pageTitle: pageTitle, subtitle: subtitle, position: $position) {
+    ReadingPage(
+      name: name, pageTitle: pageTitle, subtitle: subtitle, player: player,
+      leaveText: { place.isFollowing = false }, position: $position
+    ) {
       heading
     } underHeading: {
       if stage.isUnderway {

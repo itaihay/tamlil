@@ -206,6 +206,7 @@ struct PlaceScreen<Controls: View>: View {
       .safeAreaInset(edge: .top, spacing: 0) { tagBar }
       .noticesAtTop(notices)
       .safeAreaInset(edge: .bottom) { controls }
+      .playingAtBottom()
       .onChange(of: highlighted) { showHighlighted(in: list) }
       // Until a search has ended and no Tag is picked, the Entry may not be in
       // the list.

@@ -1,0 +1,334 @@
+import Foundation
+import Observation
+
+/// Name a Recording that can be played, by where Tamlil holds it.
+public enum PlayableRecording: Hashable, Sendable {
+  /// The Recording of this Entry of the Library.
+  case entry(Entry.ID)
+
+  /// One shared from another app, by the held copy its screen shows.
+  case shared(URL)
+}
+
+/// How fast a Recording is played.
+///
+/// The raw values are what is saved, so a case may be added but never changed.
+public enum PlaybackSpeed: Double, CaseIterable, Sendable {
+  case threeQuarters = 0.75
+  case normal = 1
+  case oneAndAQuarter = 1.25
+  case oneAndAHalf = 1.5
+  case double = 2
+
+  /// The speed as the person sees it, such as "1.25×".
+  public var label: String { number + "×" }
+
+  /// The speed as VoiceOver reads it out, such as "1.25 times".
+  public var spokenLabel: String { self == .normal ? "Normal" : number + " times" }
+
+  private var number: String {
+    switch self {
+    case .threeQuarters: "0.75"
+    case .normal: "1"
+    case .oneAndAQuarter: "1.25"
+    case .oneAndAHalf: "1.5"
+    case .double: "2"
+    }
+  }
+}
+
+/// What the audio tells of the file that is open. Times are seconds from the
+/// start of the Recording.
+public enum AudioReport: Equatable, Sendable {
+  /// The Recording is this long, which is known once enough of it has been read.
+  case length(TimeInterval)
+
+  /// Playing has got this far.
+  case time(TimeInterval)
+
+  /// Playing reached the end and stopped there.
+  case ended
+
+  /// Something outside Tamlil stopped the audio or ought to, such as a phone
+  /// call or headphones being unplugged.
+  case interrupted
+
+  /// The file cannot be played, or not now.
+  case failed
+}
+
+/// Make the sound of one file at a time.
+///
+/// This is the seam between the rules in `Player` and the system's audio, and
+/// what lets those rules be tested without any.
+@MainActor
+public protocol AudioOutput: AnyObject {
+  /// Open `file` at `time`, silent until it is told to play, in place of any
+  /// that is open.
+  ///
+  /// It returns at once, and `report` is called with what there is to tell for
+  /// as long as this file is the one that is open.
+  func open(
+    _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void)
+
+  /// Play the open file at this many times its normal speed, or change the speed
+  /// if it is playing.
+  func play(at speed: Double)
+
+  func pause()
+
+  /// Move to `time` in the open file, whether or not it is playing. No time from
+  /// before the move is reported after it.
+  func move(to time: TimeInterval)
+
+  /// Let go of the open file, if there is one, and of the system's audio.
+  func close()
+
+  /// Find out how long the Recording in `file` is without opening it, or return
+  /// `nil` if that cannot be told.
+  func length(of file: URL) async -> TimeInterval?
+}
+
+/// Play the Recordings that Tamlil holds, one at a time.
+///
+/// There is one for the whole app, so that a Recording goes on playing whichever
+/// screen the person goes to. It decides what is heard: which Recording, whether
+/// it is paused, from which place and how fast. A screen shows what this says of
+/// its own Recording, which need not be the one that is heard.
+///
+/// The places are kept until the app is closed. The speed is a setting, and stays.
+///
+/// Playing never begins without the person asking for it: whatever paused a
+/// Recording, it stays paused.
+@MainActor
+@Observable
+public final class Player {
+  /// The Recording that is playing or paused, or `nil` when there is none, as
+  /// before the first is played and after the last was stopped.
+  public private(set) var current: PlayableRecording?
+
+  /// Whether `current` is playing rather than paused.
+  public private(set) var isPlaying = false
+
+  /// How fast every Recording is played, from the moment this is set.
+  public var speed: PlaybackSpeed {
+    didSet {
+      settings.set(speed.rawValue, forKey: Self.speedKey)
+      if isPlaying { audio.play(at: speed.rawValue) }
+    }
+  }
+
+  /// How far each Recording has been played, for those that were or whose place
+  /// the person has chosen.
+  private var places: [PlayableRecording: TimeInterval] = [:]
+
+  private var lengths: [PlayableRecording: TimeInterval] = [:]
+
+  /// The Recordings that could not be played when last tried.
+  private var failures: Set<PlayableRecording> = []
+
+  /// Where the audio of `current` is.
+  @ObservationIgnored private var file: URL?
+
+  /// Which opening of a file the audio reports about, or `nil` while none is
+  /// open. What it still has to say of an earlier one is not listened to.
+  @ObservationIgnored private var opening: Int?
+  @ObservationIgnored private var openings = 0
+
+  @ObservationIgnored private let audio: any AudioOutput
+  @ObservationIgnored private let settings: UserDefaults
+
+  private static let speedKey = "playbackSpeed"
+
+  /// Make a player that is heard through `audio`, and keeps the speed in
+  /// `settings`.
+  public init(audio: any AudioOutput, settings: UserDefaults = .standard) {
+    self.audio = audio
+    self.settings = settings
+    let saved = settings.object(forKey: Self.speedKey) as? Double
+    speed = saved.flatMap(PlaybackSpeed.init) ?? .normal
+  }
+
+  // MARK: - What a screen shows of its Recording
+
+  public func isPlaying(_ recording: PlayableRecording) -> Bool {
+    isPlaying && current == recording
+  }
+
+  /// Return where in `recording` playing goes on, in seconds from its start.
+  public func place(in recording: PlayableRecording) -> TimeInterval { places[recording] ?? 0 }
+
+  /// Return which of `segments`, the lines a screen shows of `recording`, is heard,
+  /// or `nil` before the first of them and while `recording` is neither playing nor
+  /// paused. A paused one keeps its line, since that is where it goes on.
+  public func index(heardIn segments: [Segment], of recording: PlayableRecording) -> Int? {
+    recording == current ? segments.index(heardAt: place(in: recording)) : nil
+  }
+
+  /// Return how long `recording` is, or `nil` until that is known.
+  public func length(of recording: PlayableRecording) -> TimeInterval? { lengths[recording] }
+
+  /// Whether `recording` could not be played when the person last tried.
+  public func hasFailed(_ recording: PlayableRecording) -> Bool { failures.contains(recording) }
+
+  /// Find out how long `recording` is from its `file`, to be shown before it is
+  /// played. What is heard does not change.
+  public func learnLength(of recording: PlayableRecording, in file: URL) async {
+    guard lengths[recording] == nil, let length = await audio.length(of: file) else { return }
+    // It may have been played meanwhile, which tells the length too.
+    if lengths[recording] == nil { note(length, asLengthOf: recording) }
+  }
+
+  // MARK: - What the person asks for
+
+  /// Play `recording`, whose audio is in `file`, from its place, or from the
+  /// beginning if that is its end. Any other that is playing keeps its place.
+  public func play(_ recording: PlayableRecording, in file: URL) {
+    if recording != current {
+      closeAudio()
+      current = recording
+    }
+    self.file = file
+    failures.remove(recording)
+    if isAtEnd(recording) { move(to: 0, in: recording) }
+    // First, because the audio may fail while it is being started.
+    isPlaying = true
+    if opening == nil { open(file, at: place(in: recording)) }
+    if isPlaying { audio.play(at: speed.rawValue) }
+  }
+
+  /// Play `recording`, whose audio is in `file`, from `time`, whatever its place was.
+  public func play(_ recording: PlayableRecording, in file: URL, from time: TimeInterval) {
+    move(to: time, in: recording)
+    play(recording, in: file)
+  }
+
+  /// Play the Recording that is paused, wherever the person is in the app.
+  public func resume() {
+    guard let current, let file else { return }
+    play(current, in: file)
+  }
+
+  /// Pause what is playing, for the person or because they leave the app.
+  public func pause() {
+    guard isPlaying else { return }
+    isPlaying = false
+    audio.pause()
+  }
+
+  /// Stop what is playing or paused, so that nothing is. It keeps its place.
+  public func stop() {
+    guard current != nil else { return }
+    closeAudio()
+    current = nil
+    file = nil
+  }
+
+  /// Go to `time` in `recording`, or as near as it gets. If it is playing it goes
+  /// on from there, and stops if that is its end. Of one that is not heard, only
+  /// the place changes.
+  public func move(to time: TimeInterval, in recording: PlayableRecording) {
+    let place = clamped(time, in: recording)
+    places[recording] = place
+    guard recording == current, opening != nil else { return }
+    audio.move(to: place)
+    if isAtEnd(recording) { pause() }
+  }
+
+  /// Go on by `seconds` in `recording`, or back if that is negative.
+  public func skip(by seconds: TimeInterval, in recording: PlayableRecording) {
+    move(to: place(in: recording) + seconds, in: recording)
+  }
+
+  // MARK: - What becomes of a Recording
+
+  /// Let go of the file of `recording`, which is about to be deleted. If it is
+  /// playing it is paused, and can be played again if it is still there.
+  func letGo(of recording: PlayableRecording) {
+    if recording == current { closeAudio() }
+  }
+
+  /// Stop `recording` if it is playing or paused, and forget all about it, since
+  /// it is gone.
+  func forget(_ recording: PlayableRecording) {
+    if recording == current { stop() }
+    places[recording] = nil
+    lengths[recording] = nil
+    failures.remove(recording)
+  }
+
+  /// Go on with `recording` as `other`, whose audio is the same and is in `file`,
+  /// at the same place, and playing if it was.
+  func handOver(_ recording: PlayableRecording, to other: PlayableRecording, in file: URL) {
+    if let place = places[recording] { places[other] = place }
+    if let length = lengths[recording] { lengths[other] = length }
+    let isHeard = recording == current
+    let wasPlaying = isPlaying
+    forget(recording)
+    guard isHeard else { return }
+    if wasPlaying {
+      play(other, in: file)
+    } else {
+      current = other
+      self.file = file
+    }
+  }
+
+  // MARK: - The audio
+
+  private func open(_ file: URL, at place: TimeInterval) {
+    openings += 1
+    let opening = openings
+    self.opening = opening
+    audio.open(file, at: place) { [weak self] report in
+      guard let self, self.opening == opening else { return }
+      take(report)
+    }
+  }
+
+  /// Close the file that is open, if any, which stops what is playing.
+  private func closeAudio() {
+    isPlaying = false
+    guard opening != nil else { return }
+    opening = nil
+    audio.close()
+  }
+
+  /// Follow what the audio tells of the file that is open.
+  private func take(_ report: AudioReport) {
+    guard let current else { return }
+    switch report {
+    case .length(let length):
+      note(length, asLengthOf: current)
+    case .time(let time):
+      // One on its way when the Recording was paused or ended would take it back
+      // a little, and then it would not begin again after its end.
+      if isPlaying { places[current] = clamped(time, in: current) }
+    case .ended:
+      // At its end exactly, so that playing it again starts from the beginning.
+      let end = length(of: current) ?? place(in: current)
+      lengths[current] = end
+      places[current] = end
+      isPlaying = false
+    case .interrupted:
+      pause()
+    case .failed:
+      failures.insert(current)
+      closeAudio()
+    }
+  }
+
+  private func note(_ length: TimeInterval, asLengthOf recording: PlayableRecording) {
+    lengths[recording] = length
+    if let place = places[recording] { places[recording] = clamped(place, in: recording) }
+  }
+
+  private func clamped(_ time: TimeInterval, in recording: PlayableRecording) -> TimeInterval {
+    max(0, min(time, length(of: recording) ?? .infinity))
+  }
+
+  private func isAtEnd(_ recording: PlayableRecording) -> Bool {
+    guard let length = length(of: recording) else { return false }
+    return place(in: recording) >= length
+  }
+}

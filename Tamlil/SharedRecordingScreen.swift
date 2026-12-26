@@ -2,14 +2,26 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
+/// The text of a shared Recording that is not in the Library, and is lost when its
+/// screen closes.
+enum UnsavedText {
+  case beingRecognized
+  case finished
+}
+
 /// Follow the Transcription of one Recording shared from another app on the page an Entry
 /// has, and show its Transcript there with the options chosen last and a button that saves
-/// both to the Library. Unless it is used nothing is saved (ADR 0003).
+/// both to the Library. Unless it is used nothing is saved (ADR 0003). Meanwhile and
+/// after, the Recording can be played.
 struct SharedRecordingScreen: View {
   let recording: URL
   let transcription: Transcription
   let library: Library<SpeechModel>
+  let player: Player
   let sharedRecordings: SharedRecordings
+
+  /// Kept up to the text that closing the screen would lose, if any.
+  @Binding var unsavedText: UnsavedText?
 
   /// What the person has to be told when the Recording could not be saved, for
   /// the main screen to show, since this one may be closed by then.
@@ -44,6 +56,11 @@ struct SharedRecordingScreen: View {
 
   private let pageTitle = "Shared Recording"
 
+  private var textAtRisk: UnsavedText? {
+    if transcript == nil { return stage.isUnderway ? .beingRecognized : nil }
+    return place == .unknown || place == .notSaved ? .finished : nil
+  }
+
   var body: some View {
     NavigationStack {
       content
@@ -58,6 +75,7 @@ struct SharedRecordingScreen: View {
           }
         }
     }
+    .onChange(of: textAtRisk, initial: true) { unsavedText = textAtRisk }
     .task { await follow() }
     // Begun beside the Transcription, to be over before it, and repeated
     // whenever an Entry is added or deleted.
@@ -68,6 +86,7 @@ struct SharedRecordingScreen: View {
     if let transcript {
       TranscriptView(
         name: name, pageTitle: pageTitle, subtitle: place.warning ?? "", transcript: transcript,
+        player: player, recording: .shared(recording), file: recording,
         includesTimestamps: options.current.includesTimestamps, openingPlace: readingPlace,
         includeTimestamps: {
           options.current.includesTimestamps = $0
@@ -82,6 +101,7 @@ struct SharedRecordingScreen: View {
     } else {
       TranscriptionPage(
         name: name, pageTitle: pageTitle, stage: stage,
+        player: PlayerView(player: player, recording: .shared(recording), file: recording),
         includesTimestamps: options.current.includesTimestamps, place: $readingPlace,
         cancel: close, tryAgain: nil
       ) {
@@ -161,9 +181,8 @@ struct SharedRecordingScreen: View {
     guard place == .notSaved else { return }
     place = .saving
     saveFailure = nil
-    let saving = sharedRecordings.hold(recording) { [library, recording, options] in
-      await library.save(recording, with: transcript, options: options.current)
-    }
+    let saving = sharedRecordings.save(
+      recording, with: transcript, options: options.current, to: library)
     Task { [library, options] in
       switch await saving.value {
       case .added(let entry):

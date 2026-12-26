@@ -74,6 +74,7 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let folder: LibraryFolder
   @ObservationIgnored private let model: ModelID
   @ObservationIgnored private let line: Line<R>
+  @ObservationIgnored private let player: Player?
 
   /// The Transcription of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
@@ -105,11 +106,13 @@ public final class Library<R: Recognizer & Sendable> {
   ///
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
   /// model cannot be loaded. `model` identifies the model behind it, for the
-  /// Transcripts it makes.
-  public init(directory: URL, model: ModelID, line: Line<R>) {
+  /// Transcripts it makes. `player` is what the Entries are played by, and is
+  /// stopped before the audio of the one it plays is deleted.
+  public init(directory: URL, model: ModelID, line: Line<R>, player: Player? = nil) {
     self.folder = LibraryFolder(directory: directory)
     self.model = model
     self.line = line
+    self.player = player
 
     let savedTree = try? folder.readFolders()
     canChangeFolders = savedTree != nil
@@ -226,18 +229,21 @@ public final class Library<R: Recognizer & Sendable> {
   }
 
   /// Remove the Entry `id` for good, with its audio and its Transcripts,
-  /// stopping its Transcription or skipping its turn if it is underway.
+  /// stopping its Transcription or skipping its turn if it is underway, and
+  /// stopping it if it is playing.
   ///
   /// The same audio can then be added again as a new Entry.
   ///
   /// - Throws: When the files cannot be removed. The Entry is then left as it
-  ///   was, and so is its Transcription.
+  ///   was, and so is its Transcription. If it was playing it is paused.
   public func delete(_ id: Entry.ID) throws {
     guard record(id) != nil else { return }
-    // The only step that can fail goes first. A running Transcription has no
-    // chance to miss its audio, because it is stopped before anything else
-    // happens on this actor.
+    player?.letGo(of: .entry(id))
+    // Of the rest, the only step that can fail goes first. A running
+    // Transcription has no chance to miss its audio, because it is stopped
+    // before anything else happens on this actor.
     try folder.remove(id)
+    player?.forget(.entry(id))
     records.removeAll { $0.id == id }
     transcriptions[id]?.cancel()
   }
@@ -257,6 +263,12 @@ public final class Library<R: Recognizer & Sendable> {
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? {
     folder.transcript(of: id, preferring: model)
+  }
+
+  /// Return where the audio of the Entry `id` is, for it to be played, whatever
+  /// the state of its Transcription, or `nil` if there is no such Entry.
+  public func audio(of id: Entry.ID) -> URL? {
+    record(id).map { folder.audio(of: id, details: $0.details) }
   }
 
   // MARK: - Folders

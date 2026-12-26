@@ -11,7 +11,7 @@ struct TamlilApp: App {
   /// Static because making it deletes what an earlier run left behind. It has
   /// to happen once, before anything arrives, and the default of a `@State` may
   /// be made more often than that.
-  private static let sharedRecordings = SharedRecordings()
+  private static let sharedRecordings = SharedRecordings(player: SharedPlayer.player)
 
   /// How large every Transcript is set, wherever it is shown.
   @State private var textSize = TextSizeSetting()
@@ -24,14 +24,20 @@ struct TamlilApp: App {
     WindowGroup {
       MainScreen(
         library: SharedLibrary.library, line: SharedLine.line, loader: SharedLine.loader,
-        sharedRecordings: Self.sharedRecordings
+        player: SharedPlayer.player, sharedRecordings: Self.sharedRecordings
       )
       .tint(Theme.blue)
       .environment(textSize)
       .task { await SharedLine.loader.load() }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {
-        if scenePhase == .active { SharedLine.line.returnedToForeground() }
+        switch scenePhase {
+        case .active: SharedLine.line.returnedToForeground()
+        // Not when it is only inactive, as it is while Control Center is open or
+        // a notification is pulled down.
+        case .background: SharedPlayer.player.pause()
+        default: break
+        }
       }
     }
   }

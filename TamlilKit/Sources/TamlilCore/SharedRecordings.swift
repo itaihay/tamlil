@@ -12,7 +12,8 @@ import Observation
 /// Every arrival is brought into a directory of Tamlil's own, so that its
 /// Transcription does not depend on the sending app keeping the file. It stays
 /// there while its Transcript is on screen, since the person may yet save both
-/// to the Library.
+/// to the Library. It is played from there too, and one that was saved goes on
+/// from the audio of its Entry once its screen is closed.
 ///
 /// Make only one of these at a time for a directory: a second would take the
 /// Recordings of the first for ones left behind by an earlier run.
@@ -22,14 +23,25 @@ public final class SharedRecordings {
   /// The Recordings that nobody has taken yet, in the order they arrived.
   public private(set) var arrivals: [URL] = []
 
+  /// What came of saving a Recording to the Library.
+  private enum Save {
+    case underway
+    /// It has this Entry now, whose audio is in this file.
+    case made(Entry.ID, audio: URL)
+  }
+
   private let container: URL
   private let holding: URL
+  @ObservationIgnored private let player: Player?
 
   /// How many pieces of work are reading each Recording, for those that any is.
   @ObservationIgnored private var uses: [URL: Int] = [:]
 
   /// The Recordings to delete as soon as nothing reads them any more.
   @ObservationIgnored private var unwanted: Set<URL> = []
+
+  /// The Recordings being saved to the Library, and those that were.
+  @ObservationIgnored private var saves: [URL: Save] = [:]
 
   /// Create a holder that keeps Recordings under `holding`, where it deletes
   /// whatever an earlier run of the app left behind.
@@ -38,12 +50,16 @@ public final class SharedRecordings {
   /// system usually delivers a shared file as a copy somewhere inside the
   /// app's container, and such a copy is Tamlil's to move and delete. A file
   /// from anywhere else is somebody's original, and is only ever read.
+  ///
+  /// `player` is what the Recordings are played by.
   public init(
     container: URL = URL(filePath: NSHomeDirectory()),
-    holding: URL = FileManager.default.temporaryDirectory.appending(path: "SharedRecordings")
+    holding: URL = FileManager.default.temporaryDirectory.appending(path: "SharedRecordings"),
+    player: Player? = nil
   ) {
     self.container = container
     self.holding = holding
+    self.player = player
     try? FileManager.default.removeItem(at: holding)
   }
 
@@ -77,6 +93,42 @@ public final class SharedRecordings {
     }
   }
 
+  /// Save `recording` with its `transcript` to `library`, as its own `save` does,
+  /// which goes on even if the Recording is discarded meanwhile.
+  public func save<R>(
+    _ recording: URL, with transcript: Transcript, options: TranscriptionOptions,
+    to library: Library<R>
+  ) -> Task<Addition, Never> {
+    saves[recording] = .underway
+    return hold(recording) {
+      let addition = await library.save(recording, with: transcript, options: options)
+      // An Entry that was there before is no reason to play on: the person did not
+      // keep this Recording, and that Entry has a place of its own.
+      if case .added(let entry) = addition, let audio = library.audio(of: entry.id) {
+        self.saves[recording] = .made(entry.id, audio: audio)
+      } else {
+        self.saves[recording] = nil
+      }
+      if self.unwanted.contains(recording) { self.leaveToEntry(recording) }
+      return addition
+    }
+  }
+
+  /// Have the player go on from the audio of the Entry made of `recording`, or
+  /// stop if there is none.
+  ///
+  /// While it is still being saved nothing changes, since the held copy stays
+  /// until that is over.
+  private func leaveToEntry(_ recording: URL) {
+    switch saves[recording] {
+    case .underway: return
+    case .made(let entry, let audio):
+      player?.handOver(.shared(recording), to: .entry(entry), in: audio)
+    case nil: player?.forget(.shared(recording))
+    }
+    saves[recording] = nil
+  }
+
   /// Note that one piece of work has read all it needed of `recording`.
   private func endUse(of recording: URL) {
     uses[recording, default: 1] -= 1
@@ -88,14 +140,18 @@ public final class SharedRecordings {
   /// Delete the held copy of `recording`, now that the screen is done with it,
   /// or as soon as any work started with `hold(_:during:)` is too.
   ///
+  /// If it is playing it stops first or, if it was saved, goes on from its
+  /// Entry's audio at the same place.
+  ///
   /// Any file that is not such a copy is left alone, so this is safe to call
   /// for a Recording that came from the files picker.
   public func discard(_ recording: URL) {
-    guard Self.contains(holding, recording) else { return }
+    leaveToEntry(recording)
     guard uses[recording] == nil else {
       unwanted.insert(recording)
       return
     }
+    guard Self.contains(holding, recording) else { return }
     try? FileManager.default.removeItem(at: recording.deletingLastPathComponent())
   }
 

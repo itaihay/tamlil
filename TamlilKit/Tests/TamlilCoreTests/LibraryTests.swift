@@ -34,11 +34,12 @@ extension Library {
 
   /// Open the Library with a speech model that has loaded.
   func openLibrary(
-    hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1"
+    hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1",
+    player: Player? = nil
   ) -> Library<FakeRecognizer> {
     Library(
       directory: root.appending(path: "Library"), model: modelID(commit),
-      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) })
+      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }, player: player)
   }
 
   /// Open the Library with a speech model that cannot be loaded, which leaves

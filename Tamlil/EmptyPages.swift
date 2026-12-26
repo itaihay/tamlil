@@ -70,6 +70,7 @@ struct WelcomePage<Controls: View>: View {
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
     .background(Theme.paper)
+    .playingAtBottom()
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: 0) {
         controls
@@ -213,6 +214,7 @@ struct GuideScreen: View {
     }
     .background(Theme.paper)
     .noticesAtTop()
+    .playingAtBottom()
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if guide == .shortcuts {
         WideButton(title: "Open Shortcuts", symbol: "arrow.up.right.square") {

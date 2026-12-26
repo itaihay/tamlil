@@ -60,8 +60,11 @@ public struct Segment: Equatable, Sendable {
 
   /// When the Segment starts, as minutes and seconds, led by hours once there are
   /// any. It is what stands beside the text on screen, without the brackets.
-  public var startText: String {
-    let seconds = Int(start)
+  public var startText: String { Self.timestamp(start) }
+
+  /// Write `time` as minutes and seconds, led by hours once there are any.
+  public static func timestamp(_ time: TimeInterval) -> String {
+    let seconds = Int(time)
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
     return hours > 0
       ? String(format: "%d:%02d:%02d", hours, minutes, seconds % 60)

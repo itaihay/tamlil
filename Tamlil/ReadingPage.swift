@@ -1,12 +1,15 @@
 import SwiftUI
 import TamlilCore
 
-/// Lay out the page of one open Recording, which scrolls as a whole: its heading, what
-/// belongs right under that, a line, and then its text or what stands in its place.
+/// Lay out the page of one open Recording, which scrolls as a whole: its heading, its
+/// player, what else belongs right under that, a line, and then its text or what stands in
+/// its place.
 ///
 /// The name is in the page and not in the bar, which shows it once the heading has been
 /// scrolled away. What can be done with the Recording is the caller's to put in the
-/// system's bar at the bottom, clear of which the page then scrolls.
+/// system's bar at the bottom, clear of which the page then scrolls. Above that is the
+/// small bar of what is playing: another Recording, or this one once its player has been
+/// scrolled away.
 struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// The name in the heading, for the bar.
   let name: String
@@ -18,12 +21,21 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// What goes below the name in the bar, if anything has to stay in sight.
   var subtitle = ""
 
+  let player: PlayerView
+
+  /// What Follow Along does, while that is offered.
+  var followAlong: (() -> Void)?
+
+  /// Called when the person goes back up to the player from the small bar, for whatever
+  /// moves the page by itself to stop.
+  let leaveText: () -> Void
+
   /// What the caller scrolls the page with. The Segments are scrolled to by their index.
   @Binding var position: ScrollPosition
 
   @ViewBuilder let heading: Heading
 
-  /// What concerns the whole Recording and is used while reading it, or nothing.
+  /// What else concerns the whole Recording, below the player, or nothing.
   @ViewBuilder let underHeading: UnderHeading
 
   /// The text, with a view of its own for each Segment, so that only those in view are
@@ -35,8 +47,14 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
 
   @State private var isHeadingGone = false
 
+  @State private var playerHeight: CGFloat = 0
+
+  @State private var isPlayerGone = false
+
   var body: some View {
     let headingEnd = headingHeight
+    // With more than half of it, the button to pause is gone.
+    let playerMiddle = headingHeight + Theme.Distance.segments + playerHeight / 2
 
     ScrollView {
       // Lazy, because a Transcript may run to hours. All of it in one, so that a Segment
@@ -47,6 +65,12 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
             geometry.size.height
           } action: { height in
             headingHeight = height
+          }
+        player
+          .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.height
+          } action: { height in
+            playerHeight = height
           }
         underHeading
         Divider()
@@ -63,6 +87,33 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
     } action: { _, isGone in
       isHeadingGone = isGone
     }
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      geometry.contentOffset.y + geometry.contentInsets.top > playerMiddle
+    } action: { _, isGone in
+      isPlayerGone = isGone
+    }
+    // Over the text, so that it does not move when the button comes and goes, but
+    // with room below the last line, so that every line can be scrolled clear of it.
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if let followAlong {
+        Button(action: followAlong) {
+          Label("Follow Along", systemImage: "waveform")
+            .font(Theme.Style.entryName)
+        }
+        .buttonStyle(ProminentButtonStyle())
+        .buttonBorderShape(.capsule)
+        .accessibilityHint("Goes to the line being heard and keeps it in view")
+        // Large enough, and beyond it there would be little left of the text.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.vertical, Theme.Distance.close)
+      }
+    }
+    .playingAtBottom(
+      besides: OwnPlayer(recording: player.recording, isInView: !isPlayerGone) {
+        leaveText()
+        position.scrollTo(edge: .top)
+      }
+    )
     .navigationTitle(isHeadingGone ? name : pageTitle)
     .navigationSubtitle(isHeadingGone ? subtitle : "")
   }
@@ -162,60 +213,5 @@ struct TagsButton: View {
     }
     .font(Theme.Style.detail)
     .buttonStyle(.borderless)
-  }
-}
-
-/// Set one Segment as a paragraph of a Transcript, with its time beside it and out of
-/// the sentence.
-struct SegmentParagraph: View {
-  /// What was said, with whatever is highlighted in it.
-  let text: AttributedString
-
-  /// When it was said, or `nil` for the text to take the whole width.
-  let time: String?
-
-  /// The time of the last Segment there is. No other is longer, so every paragraph leaves
-  /// room for it, and all texts start at one line.
-  let latestTime: String?
-
-  var ink = Theme.ink
-
-  @Environment(TextSizeSetting.self) private var textSize: TextSizeSetting?
-  @Environment(\.dynamicTypeSize) private var typeSize
-
-  /// The space between lines at the phone's text size.
-  @ScaledMetric(relativeTo: .body) private var lineSpacing = Theme.Distance.transcriptLines
-
-  var body: some View {
-    let size = textSize?.size ?? .standard
-
-    // In the largest text the time goes above, where it does not take half of the width.
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideTime))
-    layout {
-      if let time {
-        ZStack(alignment: .leading) {
-          Text(latestTime ?? time)
-            .hidden()
-          Text(time)
-            .foregroundStyle(Theme.ink3)
-        }
-        .font(Theme.Style.time)
-        .fixedSize()
-        .textSelection(.disabled)
-      }
-      Text(text)
-        .font(Theme.Style.transcript(size))
-        .lineSpacing(lineSpacing * size.scale)
-        .foregroundStyle(ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    // One stop for VoiceOver, which reads the time and then what was said.
-    .accessibilityElement(children: .combine)
-    // The text is Hebrew, so it starts at the right edge whatever the language of the
-    // interface around it.
-    .environment(\.layoutDirection, .rightToLeft)
   }
 }

@@ -66,7 +66,8 @@ Tap an Entry to open it:
   detects a pause, and after 20 seconds of speech without one. In the bar at the
   bottom, **Text Options** (the letters) shows or hides the timestamps, for this
   Entry alone, and sets the **Text Size** of every Transcript, on top of the
-  phone's own. **Copy** puts the text on the clipboard, and **Share** hands it to
+  phone's own. Touch and hold a Segment to select part of it and copy that as plain
+  text. Playing can start [from any of them](#playing-from-a-line). **Copy** puts the text on the clipboard, and **Share** hands it to
   the system share sheet, with one Segment per line. With timestamps shown, each
   line starts with its time in brackets, such as `[0:03]`. A Recording with no
   speech in it shows "No speech found".
@@ -101,7 +102,8 @@ bar with **Copy** and **Share**, and stays above the keyboard while you type. Ev
 Match is marked in light violet and the current one in solid violet, with a count
 such as "2 of 7" and arrows to the previous and the next, which go around at either
 end. The cross closes the search and brings the bar back, with **Save to Library** if the
-Recording is a shared one. There is no search in text that is still being recognized.
+Recording is a shared one. While the Recording plays, the line being heard is marked in
+blue, and the text stays with the search. There is no search in text that is still being recognized.
 
 Both searches follow the same rules:
 
@@ -191,6 +193,69 @@ loaded, a notice in the Library says so.
 speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
 says whether it is loaded. It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
+
+### Playing
+
+Every Recording that Tamlil holds can be played, whether its Transcription is
+waiting, running, finished or ended without a Transcript, and a shared one for as
+long as it is on the screen. The player is below the name and above the text: a button
+to play and pause, a slider that moves to any point between the time played and the
+total length, buttons to skip 15 seconds back or forward, and one that shows the speed and offers 0.75×, 1×, 1.25×, 1.5× and 2×.
+The speed applies to every Recording and is remembered. Playing is heard with the
+phone on silent too, and does not disturb a Transcription. If a Recording can't be
+played, the player says so, and the text can still be read. The player is part of the
+page, and scrolls away with it.
+
+One Recording plays at a time, and goes on when you leave its screen. On every
+other screen a small bar at the bottom, above what else is there, shows its name, which
+opens it, a button to pause it or play on, and one that stops it and closes the bar. On
+its own screen that bar is there once the player is scrolled away, and its name leads
+back up to the player. Opening another
+Recording changes nothing you hear until you press play there. If a shared
+Recording is on the screen and its text is not saved, tapping the name asks before
+closing it.
+
+Each Recording goes on from where you left it until Tamlil is closed, and then
+starts from the beginning. So does one that you play again after its end.
+
+Playing pauses when you lock the phone or switch to another app, when a call comes
+in, and when headphones are unplugged. It never starts again by itself. Deleting an
+Entry stops it. Closing a shared Recording stops it too, unless you saved it: then
+it plays on from its new Entry.
+
+#### Playing from a line
+
+In a finished Transcript, of an Entry or of a shared Recording, tap a line's
+timestamp to play from there. With timestamps shown or hidden, touch and hold a line
+and choose **Play from Here**, beside **Copy** in the menu of the selection. It plays
+from the start of the line, and not from the word. If another Recording is playing,
+this one takes over. With VoiceOver, **Play from Here** is among the actions of each
+line.
+
+The line being heard has a light blue wash behind its words and its time in bold blue,
+for as long as this Recording is playing or paused. If **Differentiate Without Color**
+is on in the phone's settings, there is a bar at its right edge too. In a pause between
+two lines it is the one before, before anybody has spoken it is none, and after the last
+words it stays the last. Where two overlap it is the one that started later. A Match of
+a search keeps its own colours inside it.
+
+While the Recording plays, the text follows: it scrolls to keep that line in view. It
+does so from the start if you press play without having moved the text, when you play
+from a line, and when you open the screen of a Recording that is playing. Scrolling
+by hand, searching and selecting text stop this at once, and so does going back up to
+the player from the small bar. From then on the text stays where you put it, also when
+you pause and play again or move with the slider, and **Follow Along**, a button at the
+bottom of the text, goes to the line being heard and follows again. It is there only
+while the Recording is playing and the text isn't following. If you were reading the
+text while it was being recognized, the finished Transcript opens where you were, and
+follows only when you ask.
+
+With VoiceOver or Switch Control the text doesn't follow by itself, so that you don't
+lose your place: it does once you choose **Follow Along**, until VoiceOver is at a line
+when the next one is due.
+
+During a Transcription nothing is marked. Its text follows the newest words as
+always, and playing from a line waits for the Transcript.
 
 ### Folders
 
