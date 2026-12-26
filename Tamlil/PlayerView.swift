@@ -251,6 +251,8 @@ struct PlayingBar: View {
         }
         .buttonStyle(.plain)
         .disabled(open == nil)
+        // The buttons beside it say only what they do.
+        .accessibilityValue(player.isPlaying ? "Playing" : "Paused")
         .accessibilityHint(hint)
         PlayPauseButton(isPlaying: player.isPlaying, isFilled: false) {
           player.resume()

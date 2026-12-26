@@ -981,6 +981,18 @@ extension Library {
 
     #expect(found.map(\.spoken?.countText) == ["1 match", nil, "2 matches"])
     #expect(library.searchResults?.matchCountText == "3 matches")
+    #expect(library.searchResults?.spokenText == "3 recordings, 3 matches")
+  }
+
+  /// Guard that a person who does not see the list is told that there is none.
+  @Test func saysAloudThatNothingWasFound() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שום דבר", in: library)
+
+    _ = try await search(library, for: "אבטיח")
+
+    #expect(library.searchResults?.spokenText == "Nothing found for \(quoted("אבטיח"))")
   }
 
   /// Guard Entries that are found by their names alone, over which "0 matches" would
