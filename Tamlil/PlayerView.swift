@@ -35,7 +35,7 @@ struct PlayerView: View {
               playButton
               skipForward
             }
-            SpeedMenu(player: player)
+            SpeedMenu(player: player, alignment: .center)
           }
         }
         .frame(maxWidth: .infinity)
@@ -184,6 +184,9 @@ private struct PlaceSlider: View {
 private struct SpeedMenu: View {
   @Bindable var player: Player
 
+  /// Where the speed stands in the room that is left for the widest.
+  var alignment = Alignment.trailing
+
   var body: some View {
     Menu {
       Picker("Speed", selection: $player.speed) {
@@ -194,7 +197,7 @@ private struct SpeedMenu: View {
       }
     } label: {
       // As wide as the widest, or the slider would become longer with another speed.
-      ZStack(alignment: .trailing) {
+      ZStack(alignment: alignment) {
         ForEach(PlaybackSpeed.allCases, id: \.self) { speed in
           Text(speed.label)
             .hidden()

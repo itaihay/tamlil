@@ -49,6 +49,8 @@ struct NewRecordingSheet: View {
           .sheetCells()
         }
       }
+      // Less than the system's, for half a screen to show all there is to say.
+      .contentMargins(.top, Theme.Distance.close, for: .scrollContent)
       .sheetBackground()
       .noticesAtTop(isOnRaised: true)
       .safeAreaInset(edge: .bottom) {
