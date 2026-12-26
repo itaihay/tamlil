@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify making and keeping the Summary of an Entry.
 ///

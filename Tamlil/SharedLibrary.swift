@@ -13,5 +13,6 @@ enum SharedLibrary {
   /// through the player every screen shows.
   static let library = Library(
     directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled,
-    line: SharedLine.line, player: SharedPlayer.player)
+    line: SharedLine.line, player: SharedPlayer.player,
+    writer: StandInWriter())
 }

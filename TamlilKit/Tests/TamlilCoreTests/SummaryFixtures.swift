@@ -1,7 +1,6 @@
 import Foundation
-import os
-
 import TamlilCore
+import os
 
 /// Stand in for the language model: note every request, and answer each with the
 /// same scripted text.

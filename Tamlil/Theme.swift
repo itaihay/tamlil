@@ -87,10 +87,11 @@ enum Theme {
 
   // MARK: Violet, what was said
 
-  /// Text about a running Transcription, such as how far it is, and "Not saved".
+  /// Text about a running Transcription or Summary, such as how far it is, and "Not
+  /// saved".
   static let violet = Color(Palette.violet)
 
-  /// The bar or line that shows how far a Transcription is.
+  /// The bar or line that shows how far a Transcription or a Summary is.
   static let violetFill = Color(Palette.violetFill)
 
   /// The band behind the Entry whose Transcription is running.

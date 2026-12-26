@@ -22,6 +22,12 @@ public struct Standing: Equatable, Sendable {
     title: "Transcribing…",
     explanation: "You can leave Tamlil. It carries on in the background.")
 
+  /// A Summary that is being made.
+  public static let summarizing = Standing(
+    title: "Summarizing…",
+    explanation: "You can close this and use Tamlil meanwhile. The summary is saved with the "
+      + "recording.")
+
   /// All of it as VoiceOver reads it out when the page opens, with how far a running
   /// Transcription is.
   public func spokenText(progress: Double? = nil) -> String {

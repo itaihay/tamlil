@@ -149,10 +149,13 @@ struct TranscriptionPage<Heading: View>: View {
   }
 }
 
-/// Show where a Transcription that is underway stands: how far it is, in violet, if it is
-/// running, and that nobody has to stay for it.
-private struct TranscriptionStanding: View {
+/// Show where a Transcription or a Summary that is underway stands: how far it is, in
+/// violet, if it is running, and that nobody has to stay for it.
+struct TranscriptionStanding: View {
   let standing: Standing
+
+  /// What stands before its title while it is running.
+  var symbol = "waveform"
 
   /// The fraction of the Recording processed so far, or `nil` before its turn.
   let progress: Double?
@@ -194,7 +197,7 @@ private struct TranscriptionStanding: View {
       : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.close))
     return layout {
       titleLayout {
-        Image(systemName: progress == nil ? "clock" : "waveform")
+        Image(systemName: progress == nil ? "clock" : symbol)
           .foregroundStyle(progress == nil ? Theme.ink2 : Theme.violet)
         Text(standing.title)
           .foregroundStyle(Theme.ink)
