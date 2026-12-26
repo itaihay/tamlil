@@ -87,3 +87,6 @@ change("Tamlil/LibraryScreen.swift", ("    isChoosing = true\n", '''    let wait
 # For the app's Documents to be in Files. The sharing of files is not what is looked at here.
 change("Tamlil/Info.plist", ("<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<false/>",
   "<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>\n\t<key>UIFileSharingEnabled</key>\n\t<true/>"))
+
+# Slow enough to take pictures of.
+change("Tamlil/StandInWriter.swift", (".milliseconds(200)", ".milliseconds(600)"), (".milliseconds(120)", ".milliseconds(300)"))

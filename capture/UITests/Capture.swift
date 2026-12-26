@@ -252,13 +252,29 @@ class Walk: Base {
     tapButton("Cancel Summary")
     check(text("The summary was cancelled").waitForExistence(timeout: 5), "it says that it was cancelled"); shoot(5, "cancelled")
     check((field.value as? String ?? "").contains("כנס"), "the description is still there")
-    tapButton("Summarize"); sleep(1); tapButton("Close"); shoot(6, "closed-meanwhile")
-    check(app.buttons["Copy"].firstMatch.waitForExistence(timeout: 5), "the page is back")
-    sleep(7); tapButton("Summary")
-    check(text("תקציר").waitForExistence(timeout: 8), "the finished Summary is shown at once"); shootTall(7, "summary")
+    tapButton("Summarize")
+    check(text("זהו").waitForExistence(timeout: 25), "words appear as they are written"); sleep(3); shoot(6, "being-written")
+    tapButton("Close"); home()
+    for other in ["Interview", "Client call"] {
+      if other == "Client call" { open("Work") }
+      guard open(other) else { return }
+      tapButton("Summary"); tapButton("Summarize"); sleep(1)
+      if other == "Client call" { shoot(9, "waiting") }
+      tapButton("Close"); home()
+    }
+    toTop(); shoot(10, "list"); scroll(); shoot(11, "list-scrolled")
+    check(text("Summarizing").exists || text("Waiting to be summarized").exists, "the list says so"); toTop()
+    guard open(name) else { return }
+    tapButton("Summary")
+    check(text("תקציר").waitForExistence(timeout: 30), "the finished Summary is shown at once"); shootTall(7, "summary")
     check(app.buttons["Copy"].firstMatch.exists && app.buttons["Share"].firstMatch.exists, "it can be copied and shared")
-    tapButton("Copy")
-    check(UIPasteboard.general.hasStrings, "something was copied")
+    tapButton("Copy"); check(UIPasteboard.general.hasStrings, "something was copied")
+    tapButton("Summarize Again")
+    check(bar("Summarize Again?").waitForExistence(timeout: 5), "it asks before it is made again"); shoot(12, "again")
+    app.buttons.matching(identifier: "Summarize Again").allElementsBoundByIndex.last?.tap(); sleep(2); shoot(13, "again-underway")
+    check(text("תקציר").exists, "the old one can still be read")
+    tapButton("Cancel Summary"); sleep(1); shoot(14, "again-cancelled")
+    check(text("תקציר").exists, "and is there after cancelling")
     tapButton("Done"); home()
     guard open("Test recording") else { return }
     sleep(1)
