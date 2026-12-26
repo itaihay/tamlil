@@ -31,7 +31,6 @@ let package = Package(
         .linkedFramework("CoreML", .when(platforms: [.iOS])),
       ]
     ),
-    .testTarget(name: "TamlilEngineTests", dependencies: ["TamlilEngine"]),
 
     // sherpa-onnx 2.0.4 and the onnxruntime 1.28.2 it is built against, taken
     // as the release archives and checksums that the sherpa-onnx Swift package

@@ -15,8 +15,43 @@ env:
   DESTINATION: platform=iOS Simulator,name=iPhone 17
 
 jobs:
+  # The Mac jobs are skipped one by one, not with a path filter on the workflow,
+  # because main requires both checks: a skipped job passes, but a workflow
+  # that never starts leaves them pending.
+  changes:
+    name: Check for app changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      app: ${{ steps.files.outputs.app }}
+    steps:
+      # The pattern names what runs the Mac jobs: the app and everything its
+      # tests use. Add any new top-level folder that the app uses, or changes
+      # to it merge untested.
+      - name: Look for files that touch the app
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES_PATH: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          # A renamed file counts under its old path too.
+          files=$(gh api --paginate "$FILES_PATH?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          echo "$files"
+          if grep -qE '^((Tamlil|TamlilKit|TamlilTests|Tamlil\.xcodeproj|fixtures)/|scripts/fetch-model\.sh$|\.github/workflows/tests\.yml$)' <<< "$files"; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+
   core:
     name: Core (Mac)
+    needs: changes
+    # A failed file check leaves the output empty, and the tests then run.
+    # !cancelled() is what lets this job start after a failed one.
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -30,6 +65,8 @@ jobs:
 
   simulator:
     name: Engine and app (simulator)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -46,9 +83,5 @@ jobs:
       - name: Fetch the speech model
         run: ./scripts/fetch-model.sh
 
-      - name: Test the engine target
-        working-directory: TamlilKit
-        run: xcodebuild test -scheme TamlilKit-Package -destination "$DESTINATION"
-
-      - name: Test the app
+      - name: Test the engine and the app
         run: xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil -destination "$DESTINATION"
