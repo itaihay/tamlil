@@ -38,6 +38,14 @@ public func lengthText(_ length: TimeInterval) -> String {
   return parts.compactMap(\.self).joined(separator: " ")
 }
 
+/// Write out how far a Transcription is, from the `fraction` of the Recording that has been
+/// processed: "42%".
+///
+/// It never says 100%, since what was heard last has still to be made into Segments by then.
+public func percentageText(_ fraction: Double) -> String {
+  "\(min(Int((fraction * 100).rounded()), 99))%"
+}
+
 /// Write out how large a file is: "847 KB", "19.6 MB" or "1.4 GB".
 ///
 /// A unit is a thousand of the one before, as in Files, where the person picked it. The

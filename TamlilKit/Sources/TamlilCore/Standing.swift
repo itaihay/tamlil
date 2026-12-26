@@ -1,0 +1,64 @@
+/// Say where a Transcription stands, on the page of its Recording, in place of a
+/// Transcript that is not there yet or that never came about.
+public struct Standing: Equatable, Sendable {
+  /// What there is to know first, such as "Transcription was interrupted".
+  public let title: String
+
+  /// What that means for the person: what became of the Recording, and what they can do.
+  public let explanation: String
+
+  /// Say `title`, and below it `explanation`.
+  public init(title: String, explanation: String) {
+    self.title = title
+    self.explanation = explanation
+  }
+
+  /// A Transcription that has yet to be given its turn.
+  public static let waiting = Standing(
+    title: "Waiting its turn", explanation: "It starts by itself. You can leave Tamlil meanwhile.")
+
+  /// A Transcription that is running.
+  public static let running = Standing(
+    title: "Transcribing…",
+    explanation: "You can leave Tamlil. It carries on in the background.")
+
+  /// All of it as VoiceOver reads it out when the page opens, with how far a running
+  /// Transcription is.
+  public func spokenText(progress: Double? = nil) -> String {
+    let title = progress.map { "\(title) \(percentageText($0))" } ?? title
+    return "\(title). \(explanation)"
+  }
+}
+
+extension Entry.State {
+  /// What the page of an Entry in this state says, or `nil` for a finished one, which has
+  /// its Transcript to show.
+  ///
+  /// Why a Transcription failed is not kept with the Entry, so it is not told.
+  public var standing: Standing? {
+    switch self {
+    case .waiting: .waiting
+    case .transcribing: .running
+    case .finished: nil
+    case .failed:
+      .unfinished("Transcription failed", because: "Something went wrong before it finished.")
+    case .cancelled:
+      .unfinished("Transcription was cancelled", because: "You stopped it before it finished.")
+    case .interrupted:
+      // Nobody tells Tamlil which of the two it was.
+      .unfinished(
+        "Transcription was interrupted",
+        because: "The system stopped it, or Tamlil was closed, before it finished.")
+    }
+  }
+}
+
+extension Standing {
+  /// Say what happened to the Transcription of an Entry, whose Recording is kept.
+  fileprivate static func unfinished(_ title: String, because reason: String) -> Standing {
+    Standing(
+      title: title,
+      explanation: "\(reason) The recording is safe, and trying again puts it ahead of the ones "
+        + "that are waiting.")
+  }
+}

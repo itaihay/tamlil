@@ -66,11 +66,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     }
   }
 
-  /// Its `progress` as a percentage. It never says 100%, since what was heard last
-  /// has still to be made into Segments by then.
-  public var progressText: String {
-    "\(min(Int((progress * 100).rounded()), 99))%"
-  }
+  /// Its `progress` as a percentage.
+  public var progressText: String { percentageText(progress) }
 
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
