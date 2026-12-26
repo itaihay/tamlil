@@ -296,6 +296,8 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     actions
     Button {
       UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+      // Nothing else tells VoiceOver that it was done.
+      AccessibilityNotification.Announcement("Copied").post()
     } label: {
       barLabel("Copy", symbol: "document.on.document")
     }
