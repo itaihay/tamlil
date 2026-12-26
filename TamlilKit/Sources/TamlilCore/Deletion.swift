@@ -1,4 +1,4 @@
-/// What deleting several things of the Library at once would take away, and how the
+/// What deleting one or more things of the Library would take away, and how the
 /// person is asked about it. `Library.deletion(entries:folders:)` works it out.
 public struct Deletion: Equatable, Sendable {
   /// How many Entries were chosen themselves.
@@ -23,9 +23,10 @@ public struct Deletion: Equatable, Sendable {
   /// Whether there is anything in the Folders, which the person may want to keep.
   public var offersToKeep: Bool { innerEntryCount > 0 || innerFolderCount > 0 }
 
-  /// The question itself.
-  public var question: String {
-    "Delete \(contentText(entries: entryCount, folders: folderCount))?"
+  /// The question itself, which for one thing alone has its `name`.
+  public func question(naming name: String? = nil) -> String {
+    let deleted = name.map(quoted) ?? contentText(entries: entryCount, folders: folderCount)
+    return "Delete \(deleted)?"
   }
 
   /// What follows from each answer. The more there is to choose from the fewer words it
