@@ -194,6 +194,15 @@ struct PlaceScreen<Controls: View>: View {
       .scrollContentBackground(.hidden)
       .background(Theme.paper)
       .scrollDismissesKeyboard(.immediately)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if results != nil {
+          // Nothing but its background, which goes up to the edge of the screen. The system
+          // takes the bar away during a search, and rows would run under the clock.
+          Color.clear
+            .frame(height: 0)
+            .background(Theme.paper)
+        }
+      }
       .safeAreaInset(edge: .bottom) { controls }
       .playingAtBottom()
       .onChange(of: shownNotices.map(\.id)) { old, new in
@@ -203,6 +212,13 @@ struct PlaceScreen<Controls: View>: View {
           let added = new.first(where: { !old.contains($0) })
         else { return }
         withSystemAnimation { list.scrollTo(added, anchor: .top) }
+      }
+      .onChange(of: results?.spokenText) { _, spoken in
+        guard let spoken else { return }
+        var announcement = AttributedString(spoken)
+        // Behind the letters that VoiceOver reads out while the person types.
+        announcement.accessibilitySpeechAnnouncementPriority = .low
+        AccessibilityNotification.Announcement(announcement).post()
       }
       .onChange(of: highlighted) { showHighlighted(in: list) }
       // Until a search has ended and no Tag is picked, the Entry may not be in
@@ -258,7 +274,7 @@ struct PlaceScreen<Controls: View>: View {
   private var emptyPage: EmptyPage {
     if let results {
       return EmptyPage(
-        title: "Nothing found for \(quoted(results.words.typed))", symbol: "magnifyingglass",
+        title: results.nothingFoundText, symbol: "magnifyingglass",
         advice: searchScope.nothingFoundAdvice)
     } else if !picked.isEmpty {
       return EmptyPage(
