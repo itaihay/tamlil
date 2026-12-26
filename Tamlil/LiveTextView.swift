@@ -92,6 +92,6 @@ private struct Following: ViewModifier {
 extension ScrollGeometry {
   /// Whether the end of the content is in view, give or take a line.
   fileprivate var isAtEnd: Bool {
-    visibleRect.maxY >= contentSize.height - 20
+    visibleRect.maxY >= contentSize.height - Theme.Distance.nearEnd
   }
 }

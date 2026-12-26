@@ -18,7 +18,8 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// its own besides that of the Recording.
   var pageTitle = ""
 
-  /// What goes below the name in the bar, if anything has to stay in sight.
+  /// What goes below the name in the bar, if anything has to stay in sight: how far a
+  /// Transcription is, or that the Recording is not saved, and so in violet.
   var subtitle = ""
 
   let player: PlayerView
@@ -51,13 +52,11 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
 
   @State private var isPlayerGone = false
 
-  @Environment(\.dynamicTypeSize) private var typeSize
-
   var body: some View {
     // The first line of the name is behind the bar by then. Until the bar has a title the
     // system leaves the page bright behind it, and the rest of the heading would lie under
     // the buttons.
-    let nameEnd = min(headingHeight, Theme.Distance.touchTarget)
+    let nameEnd = min(headingHeight, Theme.Distance.nameLine)
     // With more than half of it, the button to pause is gone.
     let playerMiddle = headingHeight + Theme.Distance.segments + playerHeight / 2
 
@@ -125,9 +124,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
       }
     )
     .navigationTitle(isNameGone ? name : pageTitle)
-    .navigationSubtitle(isNameGone && !drawsBar ? subtitle : "")
     .toolbar {
-      if isNameGone, drawsBar {
+      // Not the system's own second line, which is in a grey that is hard to read and in the
+      // largest text becomes larger than the name and lies on the page.
+      if isNameGone, !subtitle.isEmpty {
         ToolbarItem(placement: .principal) {
           VStack(spacing: 0) {
             Text(name)
@@ -135,7 +135,7 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
               .foregroundStyle(Theme.ink)
             Text(subtitle)
               .font(Theme.Style.barDetail)
-              .foregroundStyle(Theme.ink2)
+              .foregroundStyle(Theme.violet)
               .layoutPriority(1)
           }
           .lineLimit(1)
@@ -145,10 +145,6 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
       }
     }
   }
-
-  /// Whether the name and what is below it are drawn here in the bar, whose own second line
-  /// grows with the text until it is larger than the name and lies on the page.
-  private var drawsBar: Bool { !subtitle.isEmpty && typeSize.isAccessibilitySize }
 }
 
 /// Show the name of an open Recording as the heading of its page, with what else is

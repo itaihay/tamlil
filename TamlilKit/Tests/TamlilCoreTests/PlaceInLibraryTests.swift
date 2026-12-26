@@ -20,6 +20,31 @@ import TamlilCore
     #expect(PlaceInLibrary.unknown.warning == nil)
   }
 
+  /// Guard the question before the page closes, which is asked only when something is lost.
+  @Test func losesTheTextUntilASaveHasBegun() {
+    #expect(PlaceInLibrary.unknown.wouldLoseText)
+    #expect(PlaceInLibrary.notSaved.wouldLoseText)
+    #expect(!PlaceInLibrary.saving.wouldLoseText)
+    #expect(!PlaceInLibrary.saved(entry).wouldLoseText)
+    #expect(!PlaceInLibrary.alreadySaved(entry).wouldLoseText)
+  }
+
+  /// Guard against a button that does nothing, or that saves what the Library may hold.
+  @Test func offersItsButtonOnlyWhenThereIsSomethingToDo() {
+    #expect(PlaceInLibrary.notSaved.canBeUsed)
+    #expect(PlaceInLibrary.alreadySaved(entry).canBeUsed)
+    #expect(!PlaceInLibrary.unknown.canBeUsed)
+    #expect(!PlaceInLibrary.saving.canBeUsed)
+    #expect(!PlaceInLibrary.saved(entry).canBeUsed)
+  }
+
+  /// Guard "Saved to Library", which is read and not tapped.
+  @Test func isDoneOnlyOnceItWasSavedFromItsPage() {
+    #expect(PlaceInLibrary.saved(entry).isDone)
+    #expect(!PlaceInLibrary.alreadySaved(entry).isDone)
+    #expect(!PlaceInLibrary.saving.isDone)
+  }
+
   /// Guard the names of the one button there is for it.
   @Test func namesWhatCanBeDone() {
     #expect(PlaceInLibrary.unknown.buttonTitle == "Save to Library")

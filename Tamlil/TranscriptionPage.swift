@@ -202,7 +202,7 @@ private struct TranscriptionStanding: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       if let progress {
         Text(percentageText(progress))
-          .monospacedDigit()
+          .font(Theme.Style.progress)
           .foregroundStyle(Theme.violet)
       }
     }
