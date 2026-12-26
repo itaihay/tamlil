@@ -44,8 +44,9 @@ without saving anything. Tamlil keeps its own copy, so the original can be
 moved or deleted.
 
 Each Recording has one Entry in the list, named after its file until you rename
-it, and shows when it was added and its Tags. One whose Transcription is finished
-has no other mark. Any other says at its end that it is waiting, running, failed,
+it, and shows when it was added, how long the Recording is, and its Tags. Once its
+Transcription is finished it also shows the first words of the Transcript, if there
+was any speech, and has no other mark. Any other says at its end that it is waiting, running, failed,
 cancelled or interrupted, and the running one stands out in a violet band, with a
 percentage and a line along its foot that grows. Entries are
 transcribed one at a time in the order they were added, whatever Folder they are
@@ -128,6 +129,10 @@ that was being transcribed is marked as interrupted and left until you try it
 again, so that a file which crashes the app cannot do so at every launch.
 [ADR 0004](docs/adr/0004-keep-each-entry-in-a-folder.md) describes how it is
 stored.
+
+After an update from a version that did not show them, the lengths and first words of
+the Recordings you already have appear by themselves shortly after Tamlil is opened.
+Nothing is transcribed again.
 
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
