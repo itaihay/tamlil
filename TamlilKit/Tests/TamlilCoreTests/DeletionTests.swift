@@ -61,14 +61,14 @@ import Testing
   }
 
   /// Guard against taking "keep" to mean the Entries that were chosen themselves: they
-  /// are gone either way, and both numbers are said. In few words, since in the largest text
-  /// a question shows two lines of them at a time.
+  /// are gone either way, which comes first, since in the largest text a question shows two
+  /// lines at a time. Both numbers are said.
   @Test func saysWhatIsGoneEitherWay() {
     let several = deletion(entries: 2, folders: 2, innerEntries: 5)
     #expect(several.question == "Delete 2 Recordings and 2 Folders?")
     #expect(
       several.explanation
-        == "Keeping what is inside removes 2 recordings for good, and the rest moves up one level. "
+        == "2 recordings go for good either way. The rest moves up one level if you keep it. "
         + "Deleting everything removes 7.")
     #expect(several.keepText == "Keep What Is Inside")
     #expect(several.deleteText == "Delete Everything")
@@ -76,14 +76,14 @@ import Testing
     let one = deletion(entries: 1, folders: 1, innerEntries: 1)
     #expect(
       one.explanation
-        == "Keeping what is inside removes 1 recording for good, and the rest moves up one level. "
+        == "1 recording goes for good either way. The rest moves up one level if you keep it. "
         + "Deleting everything removes 2.")
 
     let onlyFolders = deletion(entries: 1, folders: 1, innerFolders: 2)
     #expect(
       onlyFolders.explanation
-        == "Inside are only other folders, which move up one level if you keep them. Either way 1 "
-        + "recording is removed for good.")
+        == "1 recording goes for good either way. Inside are only other folders, which move up one "
+        + "level if you keep them.")
     #expect(onlyFolders.keepText == "Keep What Is Inside")
   }
 }

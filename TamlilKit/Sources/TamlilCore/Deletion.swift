@@ -60,12 +60,13 @@ public struct Deletion: Equatable, Sendable {
         + " The audio and transcripts of the \(selected) will be removed from Tamlil. This "
         + "can't be undone."
     }
+    // First, because it is what is lost even by the milder answer.
+    let lost = "\(selected) \(entryCount == 1 ? "goes" : "go") for good either way."
     if innerEntryCount == 0 {
-      return "Inside are only other folders, which move up one level if you keep them. Either way "
-        + "\(selected) \(entryCount == 1 ? "is" : "are") removed for good."
+      return "\(lost) Inside are only other folders, which move up one level if you keep them."
     }
-    return "Keeping what is inside removes \(selected) for good, and the rest moves up one level. "
-      + "Deleting everything removes \(entryCount + innerEntryCount)."
+    return "\(lost) The rest moves up one level if you keep it. Deleting everything removes "
+      + "\(entryCount + innerEntryCount)."
   }
 
   /// The button that keeps what is in the Folders. Beside Entries that were chosen
