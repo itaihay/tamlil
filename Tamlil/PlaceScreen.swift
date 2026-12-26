@@ -464,10 +464,11 @@ private struct EntryBackground: View {
   }
 }
 
-/// Show one Entry in the list: its name, and on the line below when it was added and
-/// its Tags. At its end is where its Transcription stands, unless it is finished. In a
-/// list from several places the name of its Folder is below. One whose Transcript has
-/// the words of a search is a `FoundEntryRow` instead.
+/// Show one Entry in the list: its name, the opening line of its Transcript if there is
+/// one, and on the line below when it was added, how long it is and its Tags. At its
+/// end is where its Transcription stands, unless it is finished. In a list from several
+/// places the name of its Folder is below. One whose Transcript has the words of a
+/// search is a `FoundEntryRow` instead.
 private struct EntryRow: View {
   let entry: Entry
 
@@ -494,6 +495,16 @@ private struct EntryRow: View {
         Text(AttributedString(entry.name, highlighting: nameRanges))
           .font(Theme.Style.entryName)
           .foregroundStyle(Theme.ink)
+        if let line = entry.openingLine {
+          Text(line)
+            .font(Theme.Style.detail)
+            .foregroundStyle(quiet)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The text is Hebrew, so it starts at the right edge whatever the language
+            // of the interface around it.
+            .environment(\.layoutDirection, .rightToLeft)
+        }
         details
         if let folderName {
           Label(folderName, systemImage: "folder")
@@ -515,7 +526,7 @@ private struct EntryRow: View {
   /// what is cut off when it does not fit.
   private var details: some View {
     sideBySide(spacing: Theme.Distance.besideIcon) {
-      Text(dateText(entry.dateAdded, now: now))
+      Text(entry.addedText(now: now))
         .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
         .lineLimit(isStacked ? nil : 1)
         .layoutPriority(1)
@@ -559,6 +570,15 @@ private struct EntryRow: View {
 
   /// The colour of what is said about the Entry below its name.
   private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
+}
+
+extension Entry {
+  /// When it was added and, if that is known, how long it is. One text rather than two
+  /// side by side, so that it wraps when it is large.
+  func addedText(now: Date) -> String {
+    let date = dateText(dateAdded, now: now)
+    return length.map { "\(date) · \(lengthText($0))" } ?? date
+  }
 }
 
 extension Entry.State {

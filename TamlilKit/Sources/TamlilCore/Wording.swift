@@ -24,3 +24,16 @@ public func dateText(
 public func recordingCountText(_ count: Int) -> String {
   count == 1 ? "1 recording" : "\(count) recordings"
 }
+
+/// Write out how long a Recording is: "3 min", "42 min" or "1 hr 28 min", and "45 sec"
+/// for one shorter than a minute.
+///
+/// It is to the nearest minute, or second, since it is there to tell Recordings apart
+/// at a glance. No Recording is said to have no length at all.
+public func lengthText(_ length: TimeInterval) -> String {
+  let seconds = Int(length.rounded())
+  guard seconds >= 60 else { return "\(max(seconds, 1)) sec" }
+  let (hours, minutes) = Int((length / 60).rounded()).quotientAndRemainder(dividingBy: 60)
+  let parts = [hours > 0 ? "\(hours) hr" : nil, minutes > 0 ? "\(minutes) min" : nil]
+  return parts.compactMap(\.self).joined(separator: " ")
+}

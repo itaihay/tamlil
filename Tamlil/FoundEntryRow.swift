@@ -3,7 +3,7 @@ import TamlilCore
 
 /// Show one Entry in whose Transcript a search found the words: its name, the first
 /// line that has them, set as a line of a Transcript is with its time beside it, and
-/// below that when it was added, its Folder if there are several, and how many
+/// below that when it was added, how long it is, its Folder if there are several, and how many
 /// Matches there are.
 struct FoundEntryRow: View {
   let found: FoundEntry
@@ -58,7 +58,7 @@ struct FoundEntryRow: View {
 
   /// One text rather than several side by side, so that it wraps when it is large.
   private var details: Text {
-    var text = Text(dateText(found.entry.dateAdded, now: now))
+    var text = Text(found.entry.addedText(now: now))
     if let folderName = found.folderName {
       // Isolated, or a Hebrew name would be mixed up with what is around it.
       let name = "\u{2068}\(folderName)\u{2069}"
