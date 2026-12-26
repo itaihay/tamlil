@@ -58,9 +58,14 @@ public final class Library<R: Recognizer & Sendable> {
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
 
-  /// How many Entries are waiting or being transcribed, all of them ahead of one that is
-  /// yet to be added.
-  public var underwayCount: Int { records.count { $0.entry.isUnderway } }
+  /// How many Transcriptions are ahead of that of an Entry which is yet to be added: those
+  /// of the Entries, and whatever else is in the Line, such as one a shortcut asked for.
+  public var aheadCount: Int {
+    let outsideLine = records.count {
+      $0.entry.isUnderway && transcriptions[$0.id] == nil
+    }
+    return line.underwayCount + outsideLine
+  }
 
   /// The Entries, kept in the order of `entries`.
   private var records: [Record]
@@ -332,25 +337,6 @@ public final class Library<R: Recognizer & Sendable> {
     defer { searchEntries() }
     if !folders.isEmpty { try save(changed) }
     try moveEntries(entries, to: place)
-  }
-
-  /// Delete the Folder `id` alone, and move what is directly in it to where it
-  /// was.
-  ///
-  /// - Throws: `namesTaken` when an inner Folder has the name of one that is
-  ///   there already, and nothing has changed. After `notWritten` the Folder is
-  ///   still there, with what has yet to be moved.
-  public func deleteFolderKeepingContents(_ id: Folder.ID) throws(FolderFailure) {
-    try delete(entries: [], folders: [id], keepingContents: true)
-  }
-
-  /// Delete the Folder `id` with every Folder and Entry inside it, the Entries as
-  /// `delete(_:)` does.
-  ///
-  /// - Throws: `notWritten` when something could not be deleted. The Folder is
-  ///   then still there, with what is left in it.
-  public func deleteFolderWithContents(_ id: Folder.ID) throws(FolderFailure) {
-    try delete(entries: [], folders: [id], keepingContents: false)
   }
 
   /// Delete these Entries as `delete(_:)` does, and these Folders. What is in the

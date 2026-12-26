@@ -43,7 +43,7 @@ struct NewRecordingSheet: View {
             timestampsRow
             placeRow
           } footer: {
-            Text(keepingText(ahead: library.underwayCount))
+            Text(keepingText(ahead: library.aheadCount))
               .foregroundStyle(Theme.ink2)
           }
           .sheetCells()
