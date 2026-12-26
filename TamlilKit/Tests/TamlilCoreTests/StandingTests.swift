@@ -42,6 +42,35 @@ import TamlilCore
           explanation: "The system stopped it, or Tamlil was closed, before it finished. \(safe)"))
   }
 
+  /// Guard that a shared Recording, which nothing keeps, is not said to be safe, and that
+  /// the sentences are the ones a person meets elsewhere.
+  @Test func saysWhyASharedRecordingHasNoTranscript() {
+    #expect(
+      TranscriptionFailure.unreadableRecording.standing
+        == Standing(
+          title: "Transcription failed",
+          explanation: "This recording's format isn't supported."))
+    #expect(
+      TranscriptionFailure.modelUnavailable.standing
+        == Standing(
+          title: "Transcription failed",
+          explanation: "The speech model couldn't be loaded."))
+    #expect(
+      TranscriptionFailure.interrupted.standing
+        == Standing(
+          title: "Transcription was interrupted",
+          explanation: "Open Tamlil to transcribe this recording."))
+  }
+
+  /// Guard the one sentence that a page tells in two parts against being told in other
+  /// words in Shortcuts.
+  @Test func tellsAnInterruptionInTheSentenceUsedElsewhere() {
+    let sentence = "Transcription was interrupted. Open Tamlil to transcribe this recording."
+
+    #expect(TranscriptionFailure.interrupted.message == sentence)
+    #expect(TranscriptionFailure.interrupted.standing.spokenText() == sentence)
+  }
+
   /// Guard that nothing stands in the way of a Transcript.
   @Test func saysNothingOnceThereIsATranscript() {
     #expect(Entry.State.finished.standing == nil)

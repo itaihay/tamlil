@@ -54,6 +54,24 @@ extension Entry.State {
   }
 }
 
+extension TranscriptionFailure {
+  /// What the page of a Recording that is not in the Library says after this failure, in
+  /// the words of `message`.
+  ///
+  /// It does not call the Recording safe, since nothing keeps it.
+  public var standing: Standing {
+    switch self {
+    case .interrupted:
+      // Its sentence has a heading of its own.
+      Standing(
+        title: "Transcription was interrupted",
+        explanation: "Open Tamlil to transcribe this recording.")
+    case .unreadableRecording, .modelUnavailable, .alreadyTranscribing:
+      Standing(title: "Transcription failed", explanation: message)
+    }
+  }
+}
+
 extension Standing {
   /// Say what happened to the Transcription of an Entry, whose Recording is kept.
   fileprivate static func unfinished(_ title: String, because reason: String) -> Standing {
