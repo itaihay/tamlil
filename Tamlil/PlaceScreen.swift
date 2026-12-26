@@ -9,6 +9,18 @@ enum LibraryContent: Hashable {
   case entry(Entry.ID)
 }
 
+extension Set<LibraryContent> {
+  /// The Entries among what is selected.
+  var entries: Set<Entry.ID> {
+    Set<Entry.ID>(compactMap { if case .entry(let id) = $0 { id } else { nil } })
+  }
+
+  /// The Folders among what is selected.
+  var folders: Set<Folder.ID> {
+    Set<Folder.ID>(compactMap { if case .folder(let id) = $0 { id } else { nil } })
+  }
+}
+
 /// A screen of the Library that lies above the main page.
 enum OpenPage: Hashable {
   case folder(Folder.ID)
@@ -34,6 +46,10 @@ enum LibraryRequest {
   /// Change this Tag on every Entry.
   case renameTag(Tag)
   case removeTag(Tag)
+  /// Do something with everything that is selected.
+  case moveSelection
+  case tagSelection
+  case deleteSelection
 }
 
 /// List what is in one place of the Library, the main page or a Folder: its
@@ -92,6 +108,8 @@ struct PlaceScreen<Controls: View>: View {
     let entries =
       results != nil ? [] : isTagged ? library.entries(with: picked) : library.entries(in: place)
     let isEmpty = folders.isEmpty && entries.isEmpty
+    let listed = Set(
+      folders.map { LibraryContent.folder($0.id) } + entries.map { LibraryContent.entry($0.id) })
 
     ScrollViewReader { list in
       List {
@@ -99,10 +117,10 @@ struct PlaceScreen<Controls: View>: View {
           Section {
             ForEach(folders) { folder in
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
-                FolderRow(folder: folder)
+                FolderRow(folder: folder, isOnWash: isSelected(.folder(folder.id)))
               }
               .onPage()
-              .listRowBackground(Theme.paper)
+              .listRowBackground(isSelected(.folder(folder.id)) ? Theme.blueWash : Theme.paper)
             }
           }
         }
@@ -159,7 +177,7 @@ struct PlaceScreen<Controls: View>: View {
           for: UIApplication.significantTimeChangeNotification)
       ) { _ in now = .now }
     }
-    .navigationTitle(library.title(of: place))
+    .navigationTitle(isSelecting ? selectionText(selection.count) : library.title(of: place))
     .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
     .navigationBarBackButtonHidden(isSelecting)
     // At the bottom, where `bottomBar` puts it.
@@ -167,17 +185,27 @@ struct PlaceScreen<Controls: View>: View {
       text: $typed, isPresented: $isSearchPresented, prompt: "Names and Transcripts"
     )
     .autocorrectionDisabled()
+    // Its place is taken by what can be done with the selection.
+    .toolbar(removing: isSelecting ? .search : nil)
     .toolbar {
       if isHidden {
         // VoiceOver would find the buttons behind the other screen.
       } else if isSelecting {
+        ToolbarItem(placement: .topBarLeading) {
+          let isAllSelected = listed.isSubset(of: selection)
+          Button(isAllSelected ? "Deselect All" : "Select All") {
+            selection = isAllSelected ? [] : listed
+          }
+        }
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { withAnimation { isSelecting = false } }
         }
       } else {
-        if results == nil, !isEmpty {
+        // Not once something is typed, which the search field would lose on leaving.
+        if results == nil, typed.isEmpty, !isEmpty {
           ToolbarItem(placement: .topBarTrailing) {
             Button("Select") {
+              isSearchPresented = false
               selection = []
               withAnimation { isSelecting = true }
             }
@@ -219,19 +247,45 @@ struct PlaceScreen<Controls: View>: View {
     }
   }
 
-  /// Put search and Add in the system's bar at the bottom.
+  /// Put search and Add in the system's bar at the bottom or, while the person is
+  /// selecting, what can be done with the selection.
   @ToolbarContentBuilder
   private func bottomBar(offersFolder: Bool) -> some ToolbarContent {
-    // Always there, since a field that is taken out of the bar would lose what is being
-    // typed. Without this item, the field would go to the top as soon as the bar has a
-    // button.
-    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-    if !isHidden, !isSelecting {
-      ToolbarSpacer(.flexible, placement: .bottomBar)
-      ToolbarItem(placement: .bottomBar) {
-        addMenu(offersFolder: offersFolder)
+    if isSelecting {
+      if !isHidden {
+        // One on each side, for the buttons to stand in the middle.
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItemGroup(placement: .bottomBar) { selectionButtons }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+      }
+    } else {
+      // There even while the list is hidden, since a field that is taken out of the bar
+      // would lose what is being typed. Without this item, the field would go to the top
+      // as soon as the bar has a button.
+      DefaultToolbarItem(kind: .search, placement: .bottomBar)
+      if !isHidden {
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItem(placement: .bottomBar) {
+          addMenu(offersFolder: offersFolder)
+        }
       }
     }
+  }
+
+  /// Offer what can be done with everything that is selected. In words too, which a bar
+  /// leaves out unless it is told.
+  @ViewBuilder private var selectionButtons: some View {
+    Button("Move", systemImage: "folder") { ask(.moveSelection) }
+      .labelStyle(.titleAndIcon)
+      .disabled(selection.isEmpty)
+    // Not for a Folder, which cannot have any.
+    Button("Tags", systemImage: "tag") { ask(.tagSelection) }
+      .labelStyle(.titleAndIcon)
+      .disabled(selection.isEmpty || !selection.folders.isEmpty)
+    Button("Delete", systemImage: "trash", role: .destructive) { ask(.deleteSelection) }
+      .labelStyle(.titleAndIcon)
+      .tint(Theme.danger)
+      .disabled(selection.isEmpty)
   }
 
   /// Offer what can be added to this place.
@@ -262,14 +316,17 @@ struct PlaceScreen<Controls: View>: View {
   /// Whether the title is large, which would disappear behind notices or the row of
   /// Tags.
   private var hasLargeTitle: Bool {
-    place == nil && library.tags.isEmpty && notices.isEmpty && sharedNotices.isEmpty
+    place == nil && !isSelecting && library.tags.isEmpty && notices.isEmpty
+      && sharedNotices.isEmpty
   }
 
   /// The Tags to pick from, or during a search only the picked ones, since any
-  /// other might leave nothing of what was found.
+  /// other might leave nothing of what was found. While selecting too there are only
+  /// those, to say what is listed.
   @ViewBuilder private var tagBar: some View {
     let tags = place == nil ? library.tags(alongside: picked) : []
-    let offered = results == nil ? tags : tags.filter { picked.contains($0.id) }
+    let offered =
+      results == nil && !isSelecting ? tags : tags.filter { picked.contains($0.id) }
     if !offered.isEmpty {
       TagBar(tags: offered, picked: $picked, ask: ask)
         // What is selected has to stay in the list.
@@ -289,13 +346,18 @@ struct PlaceScreen<Controls: View>: View {
     .inks()
   }
 
-  /// Show `entry` as a row, in a band of its own while its Transcription is running.
+  private func isSelected(_ content: LibraryContent) -> Bool {
+    isSelecting && selection.contains(content)
+  }
+
+  /// Show `entry` as a row, in a band of its own while its Transcription is running,
+  /// except while selecting, when only what is selected stands out.
   private func entryRow(
     for entry: Entry, nameRanges: [Range<String.Index>], folderName: String?,
     openingWords: String?
   ) -> some View {
-    let isHighlighted = entry.id == highlighted
-    let isRunning = entry.state == .transcribing
+    let isHighlighted = entry.id == highlighted || isSelected(.entry(entry.id))
+    let isRunning = entry.state == .transcribing && !isSelecting
     return row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: openingWords)) {
       EntryRow(
         entry: entry, nameRanges: nameRanges, folderName: folderName, now: now,
@@ -343,13 +405,14 @@ struct PlaceScreen<Controls: View>: View {
   private func selectableRow(
     of content: LibraryContent, @ViewBuilder label: () -> some View
   ) -> some View {
-    let isSelected = selection.contains(content)
+    let isSelected = isSelected(content)
     let label = label()
     return Button {
       if isSelected { selection.remove(content) } else { selection.insert(content) }
     } label: {
       HStack(spacing: Theme.Distance.besideText) {
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+          .imageScale(.large)
           .foregroundStyle(isSelected ? Theme.blue : Theme.faint)
           .accessibilityHidden(true)
         label
@@ -384,6 +447,9 @@ extension View {
 private struct FolderRow: View {
   let folder: Folder
 
+  /// Whether the row has a wash behind it, on which the usual ink is too faint.
+  let isOnWash: Bool
+
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: Theme.Distance.besideText) {
@@ -412,7 +478,7 @@ private struct FolderRow: View {
         Text(text).foregroundStyle(Theme.violet)
       }
       if let text = folder.waitingText {
-        Text(text).foregroundStyle(Theme.ink2)
+        Text(text).foregroundStyle(quiet)
       }
       if let text = folder.attentionText {
         Text(text).foregroundStyle(Theme.warning)
@@ -423,9 +489,11 @@ private struct FolderRow: View {
 
   private var count: some View {
     Text(folder.entryCount, format: .number)
-      .foregroundStyle(Theme.ink2)
+      .foregroundStyle(quiet)
       .accessibilityLabel(folder.recordingCountText)
   }
+
+  private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
 }
 
 extension Library {
@@ -438,7 +506,7 @@ extension Library {
 
 /// Draw what is behind the row of an Entry: the page or, while its Transcription is
 /// running, a band with a line along its foot that grows as it goes. Both are blue
-/// for the Entry the person has just jumped to.
+/// for the Entry the person has just jumped to, and for one that is selected.
 private struct EntryBackground: View {
   /// How far its Transcription is, or `nil` while it is not running.
   let progress: Double?

@@ -24,7 +24,9 @@ public struct Deletion: Equatable, Sendable {
   public var offersToKeep: Bool { innerEntryCount > 0 || innerFolderCount > 0 }
 
   /// The question itself.
-  public var question: String { "Delete \(contentText(entries: entryCount, folders: folderCount))?" }
+  public var question: String {
+    "Delete \(contentText(entries: entryCount, folders: folderCount))?"
+  }
 
   /// What follows from each answer.
   public var explanation: String {

@@ -108,6 +108,11 @@ To delete an Entry, swipe its row to the left, or touch and hold it, and choose
 it was waiting or being transcribed, its Transcription is cancelled and the next
 one starts. The original file is not touched, and can be added again as new.
 
+To do something with several at once, tap **Select**, then the Entries and Folders
+you want or **Select All**, and choose **Move**, **Tags** or **Delete** at the bottom.
+**Delete** asks once for everything, and says how many Recordings will be gone for
+good. If a Folder among them holds anything, you choose whether to keep that.
+
 Transcriptions carry on when you switch to another app or lock the phone, until
 every Entry has had its turn. The system shows their progress meanwhile, with a
 way to cancel. It may also end them early, for instance when resources run
@@ -176,8 +181,9 @@ many of them are running or waiting. **Needs attention** means that a Transcript
 failed or was interrupted, until you try it again or delete it.
 
 - To move an Entry or a Folder, touch and hold it and choose **Move**, open the
-  place it should go to, and tap **Move Here**. **New Folder** is there too. To
-  move several at once, tap **Select** first. A Transcription that is waiting or
+  place it should go to, and tap the button at the bottom, which names it, such as
+  **Move to Work**. **New Folder** is there too. To move several at once, tap
+  **Select** first. A Transcription that is waiting or
   running is not disturbed.
 - To rename a Folder, touch and hold it and choose **Rename**.
 - To delete a Folder, swipe its row to the left, or touch and hold it, and
