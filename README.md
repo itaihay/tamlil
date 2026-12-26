@@ -55,10 +55,11 @@ Tap an Entry to open it:
   timestamps were chosen, with the time at which it starts, such as `[0:03]`,
   or `[1:02:45]` past an hour. **Hide Timestamps** and **Show Timestamps**
   change that at any time, for this Entry alone. A Segment ends wherever the
-  engine detects a pause, and after 20 seconds of speech without one. **Copy**
-  puts the text on the clipboard exactly as it is shown, and **Share** hands
-  that same text to the system share sheet. A Recording with no speech in it
-  shows "No speech found."
+  engine detects a pause, and after 20 seconds of speech without one. Touch and
+  hold a line to select part of it and copy that as plain text. Playing can start
+  [from any line](#playing-from-a-line). **Copy** puts the text on the clipboard
+  exactly as it is shown, and **Share** hands that same text to the system share
+  sheet. A Recording with no speech in it shows "No speech found."
 - A running one shows its text as it is recognized. Finished Segments stay as
   they are, and the line still being spoken, shown dimmed, grows and may change
   until its Segment ends. The view follows new text until you scroll back, and
@@ -83,8 +84,10 @@ names of Tags are not.
 To search one Transcript, also one of a shared Recording that is not saved, tap
 the magnifying glass above it. Every Match is highlighted, the current one more
 strongly, with a count such as "2 of 7" and arrows to the previous and the next,
-which go around at either end. **Copy** and **Share** still give the whole text.
-There is no search in text that is still being recognized.
+which go around at either end. While the Recording plays, the line being heard
+is marked in another way, and the text stays with the search. **Copy** and
+**Share** still give the whole text. There is no search in text that is still being
+recognized.
 
 Both searches follow the same rules:
 
@@ -182,6 +185,34 @@ Playing pauses when you lock the phone or switch to another app, when a call com
 in, and when headphones are unplugged. It never starts again by itself. Deleting an
 Entry stops it. Closing a shared Recording stops it too, unless you saved it: then
 it plays on from its new Entry.
+
+#### Playing from a line
+
+In a finished Transcript, of an Entry or of a shared Recording, tap a line's
+timestamp to play from there. With timestamps shown or hidden, touch and hold a line
+and choose **Play from Here**, beside **Copy** in the menu of the selection. It plays
+from the start of the line, and not from the word. If another Recording is playing,
+this one takes over. With VoiceOver, **Play from Here** is among the actions of each
+line.
+
+The line being heard has a tint behind all of it and a bar at its right edge, for as
+long as this Recording is playing or paused. In a pause between two lines it is the
+one before, before anybody has spoken it is none, and after the last words it stays
+the last. Where two overlap it is the one that started later. A Match of a search
+keeps its own colours inside it.
+
+While the Recording plays, the text follows: it scrolls to keep that line in view. It
+does so from the start if you press play without having moved the text, when you play
+from a line, and when you open the screen of a Recording that is playing. Scrolling
+by hand, searching and selecting text stop this at once, and so does VoiceOver being
+at a line when the next one is due, so that it doesn't lose its place. From then on
+the text stays where you put it, also when you pause and play again or move with the
+slider, and **Follow Along**, a button at the bottom of the text, goes to the line
+being heard and follows again. It is there only while the Recording is playing and
+the text isn't following.
+
+During a Transcription nothing is marked. Its text follows the newest words as
+always, and playing from a line waits for the Transcript.
 
 ### Folders
 

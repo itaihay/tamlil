@@ -112,7 +112,8 @@ struct SharedRecordingScreen: View {
       }
     case .finished(let transcript):
       TranscriptView(
-        transcript: transcript, includesTimestamps: options.current.includesTimestamps
+        transcript: transcript, player: player, recording: .shared(recording), file: recording,
+        includesTimestamps: options.current.includesTimestamps
       ) {
         options.current.includesTimestamps = $0
         // During a save there is no Entry yet, and the save sees to it.

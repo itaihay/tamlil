@@ -21,13 +21,13 @@ struct EntryScreen: View {
   let onTag: () -> Void
 
   var body: some View {
-    if let entry = library.entries.first(where: { $0.id == id }) {
+    if let entry = library.entries.first(where: { $0.id == id }),
+      let audio = library.audio(of: id)
+    {
       VStack(spacing: 16) {
         tagsButton(for: entry)
-        if let audio = library.audio(of: id) {
-          PlayerView(player: player, recording: .entry(id), file: audio)
-        }
-        content(of: entry)
+        PlayerView(player: player, recording: .entry(id), file: audio)
+        content(of: entry, audio: audio)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .padding()
@@ -41,7 +41,7 @@ struct EntryScreen: View {
     }
   }
 
-  @ViewBuilder private func content(of entry: Entry) -> some View {
+  @ViewBuilder private func content(of entry: Entry, audio: URL) -> some View {
     switch entry.state {
     case .waiting:
       VStack(spacing: 16) {
@@ -56,7 +56,8 @@ struct EntryScreen: View {
         cancelButton
       }
     case .finished:
-      SavedTranscript(library: library, entry: entry, openingWords: openingWords)
+      SavedTranscript(
+        library: library, player: player, entry: entry, audio: audio, openingWords: openingWords)
     case .failed:
       unfinished("The transcription failed.")
     case .cancelled:
@@ -98,7 +99,12 @@ struct EntryScreen: View {
 /// Show the Transcript of a finished Entry, reading it from disk once.
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
+  let player: Player
   let entry: Entry
+
+  /// Where the audio of the Entry is.
+  let audio: URL
+
   let openingWords: String?
 
   @State private var transcript: Transcript?
@@ -108,8 +114,8 @@ private struct SavedTranscript: View {
     Group {
       if let transcript {
         TranscriptView(
-          transcript: transcript, includesTimestamps: entry.options.includesTimestamps,
-          openingWords: openingWords
+          transcript: transcript, player: player, recording: .entry(entry.id), file: audio,
+          includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords
         ) {
           library.includeTimestamps($0, in: entry.id)
         }
