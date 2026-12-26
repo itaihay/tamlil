@@ -88,6 +88,9 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Summary of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var summaries: [UUID: SummaryWork] = [:]
 
+  /// How often the Summary of each Entry has changed since the Library was opened.
+  @ObservationIgnored private var summaryRevisions: [UUID: Int] = [:]
+
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
 
@@ -199,14 +202,21 @@ public final class Library<R: Recognizer & Sendable> {
   /// Library already holds the same audio. That Entry is then left as it is,
   /// whether or not it has a Transcript. The new one is on the main page.
   ///
+  /// The `summary` of the Transcript goes with it, if there is one. One that is still being
+  /// made is finished in the new Entry.
+  ///
   /// Nothing is transcribed, so this neither joins the queue nor asks to run in
   /// the background. The Transcript has to come from the model this Library was
   /// opened with. Once begun, the saving goes on to its end even if the task
   /// that asked for it is cancelled.
   public func save(
-    _ recording: URL, with transcript: Transcript, options: TranscriptionOptions
+    _ recording: URL, with transcript: Transcript, summary: UnsavedSummary? = nil,
+    options: TranscriptionOptions
   ) async -> Addition {
-    await addInTurn(recording, to: nil, transcript: transcript, options: options)
+    let addition = await addInTurn(recording, to: nil, transcript: transcript, options: options)
+    guard let summary, case .added(let added) = addition else { return addition }
+    takeOver(summary, for: added.id)
+    return record(added.id).map { .added($0.entry) } ?? addition
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -304,28 +314,18 @@ public final class Library<R: Recognizer & Sendable> {
     guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
       let transcript = transcript(of: id)
     else { return }
-    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let request = SummaryRequest(
-      text: transcript.text(includingTimestamps: false), template: .current,
-      description: description.isEmpty ? nil : description)
-
+    let request = SummaryRequest(summarizing: transcript, description: description)
     let work = line.summarize(request, with: writer, .atEnd, for: .screen)
-    summaries[id] = work
     update(id) { $0.summaryStage = .waiting }
-    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
-    work.onEnd = { ending in
-      self.summaries[id] = nil
-      switch ending {
-      case .finished(let text): self.keep(text, writtenBy: writer.model, for: request, of: id)
-      case .cancelled: self.update(id) { $0.summaryStage = .ended(.cancelled) }
-      case .failed(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
-      }
-    }
-    Task {
-      // The last update may be read after the Entry has moved on.
-      for await latest in work.updates where summaries[id] === work {
-        update(id) { $0.summaryStage = .making(latest) }
-      }
+    follow(work, for: request, by: writer.model, of: id)
+  }
+
+  /// Return what makes and holds a Summary of `transcript`, whose Recording is not in the
+  /// Library, or `nil` if there is no speech in it to summarize.
+  public func unsavedSummary(of transcript: Transcript) -> UnsavedSummary? {
+    guard let writer, !transcript.openingLine.isEmpty else { return nil }
+    return UnsavedSummary(of: transcript, by: writer.model) { [line] request in
+      line.summarize(request, with: writer, .atEnd, for: .screen)
     }
   }
 
@@ -333,28 +333,45 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Entry is then as it was before.
   public func cancelSummary(_ id: Entry.ID) { summaries[id]?.cancel() }
 
-  /// Save what `model` wrote for `request` as the Summary of the Entry `id`, unless it
-  /// wrote nothing.
-  private func keep(
-    _ text: String, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
+  /// Keep the Entry `id` up to date with the `work` on its Summary, and save what comes of
+  /// it.
+  private func follow(
+    _ work: SummaryWork, for request: SummaryRequest, by model: ModelID, of id: UUID
   ) {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty else {
-      update(id) { $0.summaryStage = .ended(.notWritten) }
-      return
+    summaries[id] = work
+    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
+    work.onUpdate = { latest in self.update(id) { $0.summaryStage = .making(latest) } }
+    work.onEnd = { ending in
+      self.summaries[id] = nil
+      switch Summary.made(by: model, for: request, ending: ending) {
+      case .success(let summary): self.keep(summary, of: id)
+      case .failure(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
+      }
     }
-    let summary = Summary(
-      text: text, model: model, template: request.template.id,
-      description: request.description, dateMade: Date())
+  }
+
+  /// Save `summary` as that of the Entry `id`, in place of any it had.
+  private func keep(_ summary: Summary, of id: UUID) {
     do {
       try folder.write(summary, of: id)
+      summaryRevisions[id, default: 0] += 1
       update(id) {
         $0.hasSummary = true
         $0.summaryStage = .idle
       }
+      searchEntries()
     } catch {
       update(id) { $0.summaryStage = .ended(.notSaved) }
     }
+  }
+
+  /// Make what `unsaved` holds, and what it is having made, the new Entry `id`'s.
+  private func takeOver(_ unsaved: UnsavedSummary, for id: UUID) {
+    if let summary = unsaved.summary { keep(summary, of: id) }
+    guard let making = unsaved.making, let writer else { return }
+    update(id) { $0.summaryStage = unsaved.stage }
+    follow(making.work, for: making.request, by: writer.model, of: id)
+    unsaved.handOver()
   }
 
   // MARK: - Folders
@@ -698,10 +715,10 @@ public final class Library<R: Recognizer & Sendable> {
       let nameRanges =
         finding?.name == name
         ? finding?.nameRanges ?? [] : completed.words.ranges(in: name)
-      let spoken = finding?.spoken
-      guard !nameRanges.isEmpty || spoken != nil else { return nil }
+      let (spoken, written) = (finding?.spoken, finding?.written)
+      guard !nameRanges.isEmpty || spoken != nil || written != nil else { return nil }
       return FoundEntry(
-        entry: record.entry, nameRanges: nameRanges, spoken: spoken,
+        entry: record.entry, nameRanges: nameRanges, spoken: spoken, written: written,
         folder: tree.existing(record.details.folder))
     }
     if Set(found.map(\.folder)).count > 1 {
@@ -712,12 +729,12 @@ public final class Library<R: Recognizer & Sendable> {
     return SearchResults(words: completed.words, entries: found)
   }
 
-  /// Search the names and the Transcripts of all Entries inside `place`, at any
+  /// Search the names, the Transcripts and the Summaries of all Entries inside `place`, at any
   /// depth, that have all of `tags`, for what was `typed`, in place of anything
   /// searched for before, or end the search if that holds nothing to search for.
   ///
   /// It returns at once, and `searchResults` changes when the search is done.
-  /// The Transcripts stay in memory until the search ends.
+  /// What was read stays in memory until the search ends.
   public func search(
     for typed: String, in place: Folder.ID? = nil, with tags: Set<Tag.ID> = []
   ) {
@@ -750,9 +767,10 @@ public final class Library<R: Recognizer & Sendable> {
     let searcher = searcher ?? EntrySearcher(folder: folder, model: model)
     self.searcher = searcher
     let entries = records(inside: searchedPlace).map(\.entry)
+    let revisions = summaryRevisions
     lookup?.cancel()
     lookup = Task {
-      let findings = await searcher.find(words, in: entries)
+      let findings = await searcher.find(words, in: entries, revisions: revisions)
       // Cancelled when another search took its place, whose answer counts.
       guard !Task.isCancelled, let findings else { return }
       completed = (words, findings)

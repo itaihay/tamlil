@@ -57,8 +57,13 @@ public final class LineWork<
   /// Called when its turn has come, before anything is done. It may still be cancelled
   /// then, and nothing is.
   ///
-  /// Set it as soon as the Line has returned the work. The same goes for `onEnd`.
+  /// Set it as soon as the Line has returned the work. The same goes for `onUpdate` and
+  /// `onEnd`.
   public var onStart: (@MainActor () -> Void)?
+
+  /// Called with each update while it runs, for whoever may hand it on to somebody else, as
+  /// `updates` cannot be.
+  public var onUpdate: (@MainActor (Update) -> Void)?
 
   /// Called once with its ending, before the background task is let go. What has
   /// to be on disk should be written here, because the system may suspend the app
@@ -149,6 +154,7 @@ public final class LineWork<
   private func deliver(_ update: Update) {
     guard !hasEnded else { return }
     reports.yield(update)
+    onUpdate?(update)
     member?.report(update.fraction)
   }
 
@@ -168,6 +174,7 @@ public final class LineWork<
     let tell = onEnd
     // They usually hold on to whoever holds on to this.
     onStart = nil
+    onUpdate = nil
     onEnd = nil
     tell?(ending)
     member?.end(finished: ending.isFinished)

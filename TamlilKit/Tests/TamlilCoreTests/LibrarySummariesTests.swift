@@ -418,4 +418,136 @@ extension LibraryTests {
     // The details, the audio, the Transcript and one Summary.
     #expect(try filesKept().count == 4)
   }
+
+  // MARK: Searching
+
+  /// Return what a search for `words` finds, once it is done.
+  func found(_ words: String, in library: Library<FakeRecognizer>) async throws -> [FoundEntry] {
+    library.search(for: words)
+    try await wait { library.searchResults?.words.typed == words }
+    return library.searchResults?.entries ?? []
+  }
+
+  /// Guard words that were never spoken: the Entry is found by the line of its Summary that
+  /// has them, by the same rules as in a Transcript, and with no mark of a heading or a list.
+  @Test func findsAnEntryByItsSummary() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(
+      writingWith: FakeWriter(writing: "## תקציר\nברכה.\n- דנה תזמין אוּלם, אולם גדול."))
+    let id = try await addFinished(to: library).id
+    library.summarize(id, description: nil)
+    try await wait { library.entries[0].hasSummary }
+
+    let found = try await found("אולמ", in: library)
+
+    #expect(found.map(\.id) == [id])
+    #expect(found.first?.spoken == nil)
+    let written = try #require(found.first?.written)
+    #expect(written.countText == "2 matches")
+    #expect(written.line == "דנה תזמין אוּלם, אולם גדול.")
+    #expect(written.line[written.range] == "אוּלם")
+    #expect(library.searchResults?.matchCountText == "2 matches")
+  }
+
+  /// Guard an Entry in whose Transcript the words are: it is found by that, as without a
+  /// Summary.
+  @Test func findsAnEntryByItsTranscriptFirst() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "בוקר טוב, בוקר"))
+    let id = try await addFinished(to: library).id
+    let before = try await found("בוקר", in: library)
+    library.search(for: "")
+    library.summarize(id, description: nil)
+    try await wait { library.entries[0].hasSummary }
+
+    let after = try await found("בוקר", in: library)
+
+    #expect(after.map(\.spoken) == before.map(\.spoken))
+    #expect(after.first?.spoken?.count == 1)
+    #expect(after.first?.written == nil)
+  }
+
+  /// Guard a search that is on while Summaries come, change and go.
+  @Test func followsSummariesDuringASearch() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "ישן"))
+    let id = try await addFinished(to: library).id
+    #expect(try await found("ישן", in: library).isEmpty)
+
+    library.summarize(id, description: nil)
+    try await wait { library.searchResults?.entries.first?.written?.line == "ישן" }
+
+    try library.delete(id)
+    #expect(library.searchResults?.entries.isEmpty == true)
+  }
+
+  // MARK: Recordings that are not saved
+
+  /// Guard a shared Recording: its Summary is made with nothing saved, and goes into the
+  /// Entry with its description.
+  @Test func savesTheSummaryOfASharedRecording() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "סיכום"))
+    let transcript = Transcript(segments: segments)
+    let unsaved = try #require(library.unsavedSummary(of: transcript))
+    unsaved.summarize(description: " שיחה ")
+    #expect(unsaved.stage == .waiting)
+    try await wait { unsaved.summary != nil }
+    #expect(unsaved.stage == .idle)
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "Library").path))
+
+    let addition = await library.save(
+      try recording("shared"), with: transcript, summary: unsaved, options: TranscriptionOptions())
+
+    guard case .added(let entry) = addition else { throw CancellationError() }
+    #expect(entry.hasSummary)
+    let summary = try #require(openLibraryWithoutAModel().summary(of: entry.id))
+    #expect(summary.text == "סיכום")
+    #expect(summary.description == "שיחה")
+  }
+
+  /// Guard a Recording saved while its Summary is being made, which is then the Entry's to
+  /// finish or to cancel.
+  @Test(arguments: [false, true])
+  func finishesTheSummaryOfASharedRecordingInItsEntry(cancelling: Bool) async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(
+      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 1, text: "סי")], holding: true)
+    let library = openLibrary(writingWith: writer)
+    let transcript = Transcript(segments: segments)
+    let unsaved = try #require(library.unsavedSummary(of: transcript))
+    unsaved.summarize(description: nil)
+    for await _ in writer.held { break }
+
+    _ = await library.save(
+      try recording("shared"), with: transcript, summary: unsaved, options: TranscriptionOptions())
+    // As its screen does when it closes.
+    unsaved.cancel()
+    #expect(library.entries[0].summaryStage.isUnderway)
+    if cancelling {
+      library.cancelSummary(library.entries[0].id)
+      #expect(library.entries[0].summaryStage == .ended(.cancelled))
+    } else {
+      writer.letThrough()
+      try await wait { library.entries[0].hasSummary }
+      #expect(library.entries[0].summaryStage == .idle)
+    }
+  }
+
+  /// Guard a shared Recording that is let go of, and one without speech.
+  @Test func keepsNothingOfAnUnsavedSummary() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let library = openLibrary(writingWith: writer)
+    #expect(library.unsavedSummary(of: Transcript(segments: [])) == nil)
+    let unsaved = try #require(library.unsavedSummary(of: Transcript(segments: segments)))
+    unsaved.summarize(description: nil)
+    for await _ in writer.held { break }
+
+    unsaved.cancel()
+
+    #expect(unsaved.stage == .ended(.cancelled))
+    try await wait { writer.cancellations == 1 }
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "Library").path))
+  }
 }

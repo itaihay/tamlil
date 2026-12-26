@@ -263,9 +263,10 @@ struct LibraryScreen: View {
         .navigationDestination(for: OpenPage.self) { page in
           switch page {
           case .folder(let id): placeScreen(for: id)
-          case .entry(let id, let openingWords):
+          case .entry(let id, let openingWords, let summaryWords):
             EntryScreen(
               library: library, player: player, id: id, openingWords: openingWords,
+              summaryWords: summaryWords,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) })
           case .about: AboutScreen(loader: loader)
           case .guide(let guide): GuideScreen(guide: guide)

@@ -40,6 +40,11 @@ struct SharedRecordingScreen: View {
 
   @State private var transcript: Transcript?
 
+  /// What makes and holds the Summary of the Transcript until that is saved, or `nil`
+  /// without any speech to summarize.
+  @State private var unsavedSummary: UnsavedSummary?
+  @State private var isShowingSummary = false
+
   /// Where the person was in the live text, for the Transcript to open there.
   @State private var readingPlace = ReadingPlace()
 
@@ -97,6 +102,20 @@ struct SharedRecordingScreen: View {
         heading
       } actions: {
         libraryButton(for: transcript)
+        if summarySource != nil {
+          // A symbol alone, as Copy and Share are here for want of room.
+          Button("Summary", systemImage: "list.bullet.clipboard") { isShowingSummary = true }
+            .labelStyle(.iconOnly)
+        }
+      }
+      .sheet(isPresented: $isShowingSummary) {
+        if let summarySource {
+          SummarySheet(source: summarySource) { isShowingSummary = false }
+        }
+      }
+      .onDisappear {
+        // One that is saved, or is just being saved, has gone into the Entry or will.
+        if place != .saving { unsavedSummary?.cancel() }
       }
     } else {
       TranscriptionPage(
@@ -108,6 +127,15 @@ struct SharedRecordingScreen: View {
         heading
       }
     }
+  }
+
+  /// The Summary to show: that of the Entry once the Recording has been saved here.
+  private var summarySource: SummarySource? {
+    guard let unsavedSummary else { return nil }
+    if case .saved(let id) = place, let entry = library.entries.first(where: { $0.id == id }) {
+      return .entry(entry, in: library)
+    }
+    return .unsaved(unsavedSummary)
   }
 
   private var heading: some View {
@@ -189,7 +217,8 @@ struct SharedRecordingScreen: View {
     place = .saving
     saveFailure = nil
     let saving = sharedRecordings.save(
-      recording, with: transcript, options: options.current, to: library)
+      recording, with: transcript, summary: unsavedSummary, options: options.current,
+      to: library)
     Task { [library, options] in
       switch await saving.value {
       case .added(let entry):
@@ -211,7 +240,9 @@ struct SharedRecordingScreen: View {
   private func follow() async {
     for await update in transcription.updates { stage = .running(update) }
     switch await transcription.ending {
-    case .finished(let transcript): self.transcript = transcript
+    case .finished(let transcript):
+      unsavedSummary = library.unsavedSummary(of: transcript)
+      self.transcript = transcript
     case .failed(let failure):
       stage = .unfinished(failure.standing, symbol: failure.symbol)
     // Only closing this screen cancels.
