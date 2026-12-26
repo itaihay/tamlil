@@ -212,6 +212,13 @@ cut off by closing Tamlil is not taken up again. From then on **Summary** shows 
 saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
 and replaces the Summary when the new one is ready.
 
+The search looks through Summaries too. An Entry whose Transcript does not have the
+words but whose Summary does shows that line as **From the summary**, and opens on it.
+
+A shared Recording can be summarized before it is saved. **Save to Library** keeps the
+Summary with it, also one that is still being made, and closing it without saving loses
+both.
+
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is
