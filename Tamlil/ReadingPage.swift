@@ -235,6 +235,7 @@ struct TagsButton: View {
       Group {
         if tags.isEmpty {
           Label("Add Tags", systemImage: "tag")
+            .labelStyle(CloseLabelStyle())
         } else {
           TagLine(tags: tags, wraps: true)
         }

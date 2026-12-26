@@ -63,6 +63,8 @@ struct TagsSheet: View {
           .sheetCells()
         }
       }
+      // Less than the system's, for half a screen to show the first of the Tags.
+      .contentMargins(.top, Theme.Distance.close, for: .scrollContent)
       .sheetBackground()
       .noticesAtTop(isOnRaised: true)
       .navigationTitle(tagsText(entries.count))

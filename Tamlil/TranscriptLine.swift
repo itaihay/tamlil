@@ -51,7 +51,7 @@ struct TranscriptLine: View {
           .fill(Theme.blue)
           .frame(width: Theme.Distance.heardBar)
           .frame(width: Theme.Distance.pageMargin)
-          .alignmentGuide(.leading) { $0[.trailing] }
+          .padding(.leading, -Theme.Distance.pageMargin)
           .accessibilityHidden(true)
       }
     }
