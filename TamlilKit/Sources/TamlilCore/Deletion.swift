@@ -28,41 +28,44 @@ public struct Deletion: Equatable, Sendable {
     "Delete \(contentText(entries: entryCount, folders: folderCount))?"
   }
 
-  /// What follows from each answer.
+  /// What follows from each answer. The more there is to choose from the fewer words it
+  /// takes, since in the largest text only two lines of it are in view at a time.
   public var explanation: String {
-    let isOneFolder = folderCount == 1
-    let them = isOneFolder ? "it" : "them"
-    let holders =
-      (entryCount > 0 ? (isOneFolder ? "The folder" : "The folders") : isOneFolder ? "It" : "They")
-      + (isOneFolder ? " holds" : " hold")
-    let selected =
-      "the \(recordingCountText(entryCount)) you selected \(entryCount == 1 ? "is" : "are") "
-      + "removed from Tamlil."
-
     if folderCount == 0 {
       return (entryCount == 1 ? "Its audio and transcript" : "Their audio and transcripts")
         + " will be removed from Tamlil. This can't be undone."
     }
-    if !offersToKeep {
-      let empty = isOneFolder ? "The folder is empty." : "The folders are empty."
-      guard entryCount > 0 else { return empty }
-      return empty + " The audio and transcripts of the \(recordingCountText(entryCount)) will be "
-        + "removed from Tamlil. This can't be undone."
+    return entryCount > 0 ? explanationWithEntries : explanationOfFolders
+  }
+
+  /// The same for Folders alone, in the words used for a single one.
+  private var explanationOfFolders: String {
+    let isOne = folderCount == 1
+    guard offersToKeep else { return isOne ? "The folder is empty." : "The folders are empty." }
+    let holders = isOne ? "It holds" : "They hold"
+    if innerEntryCount == 0 {
+      return
+        "\(holders) no recordings, only other folders. If you keep them, they move up one level."
+    }
+    return "\(holders) \(recordingCountText(innerEntryCount)). If you keep what is in "
+      + "\(isOne ? "it" : "them"), that moves up one level. If you delete it, the audio and "
+      + "transcripts are removed from Tamlil, which can't be undone."
+  }
+
+  /// The same for Folders beside Entries, which are gone whatever becomes of the Folders.
+  private var explanationWithEntries: String {
+    let selected = recordingCountText(entryCount)
+    guard offersToKeep else {
+      return (folderCount == 1 ? "The folder is empty." : "The folders are empty.")
+        + " The audio and transcripts of the \(selected) will be removed from Tamlil. This "
+        + "can't be undone."
     }
     if innerEntryCount == 0 {
-      let choice =
-        "\(holders) no recordings, only other folders. If you keep them, they move up one level."
-      return entryCount == 0 ? choice : "\(choice) Either way \(selected) This can't be undone."
+      return "Inside are only other folders, which move up one level if you keep them. Either way "
+        + "\(selected) \(entryCount == 1 ? "is" : "are") removed for good."
     }
-    let keeping =
-      "\(holders) \(recordingCountText(innerEntryCount)). If you keep what is in \(them), that "
-      + "moves up one level"
-    if entryCount == 0 {
-      return keeping + ". If you delete it, the audio and transcripts are removed from Tamlil, "
-        + "which can't be undone."
-    }
-    return keeping + ", and only \(selected) If you delete everything, "
-      + "\(recordingCountText(entryCount + innerEntryCount)) are removed. This can't be undone."
+    return "Keeping what is inside removes \(selected) for good, and the rest moves up one level. "
+      + "Deleting everything removes \(entryCount + innerEntryCount)."
   }
 
   /// The button that keeps what is in the Folders. Beside Entries that were chosen

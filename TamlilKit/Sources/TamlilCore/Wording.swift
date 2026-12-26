@@ -71,5 +71,17 @@ public func keepingText(ahead: Int) -> String {
 /// Say that the file called `name` is in the Library already, and `entryName`, under
 /// which it is there, if that is another.
 public func alreadySavedText(_ name: String, as entryName: String) -> String {
-  "“\(name)” is already in the Library" + (entryName == name ? "." : ", as “\(entryName)”.")
+  "\(quoted(name)) is already in the Library"
+    + (entryName == name ? "." : ", as \(quoted(entryName)).")
 }
+
+/// Write a name that a person gave into an English sentence, in quotation marks.
+///
+/// It is isolated from what is around it, as `isolated(_:)` does.
+public func quoted(_ name: String) -> String { "“\(isolated(name))”" }
+
+/// Keep a name that a person gave apart from the text it is written into, whichever way
+/// either is read. Without that a sentence that begins with a Hebrew name would be laid out
+/// from right to left, and a name with Hebrew and English in it would be mixed up with its
+/// neighbours. The two marks take no room and are not read out.
+public func isolated(_ name: String) -> String { "\u{2068}\(name)\u{2069}" }

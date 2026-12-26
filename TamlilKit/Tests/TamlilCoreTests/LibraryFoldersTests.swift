@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify how the Library is sorted into Folders.
 ///
@@ -319,6 +318,7 @@ extension LibraryTests {
     try await wait { !library.isUnderway }
     #expect(library.folder(outer)?.hasProblem == false)
     #expect(library.folder(outer)?.entryCount == 2)
+    #expect(library.folder(outer)?.countText == "2")
     #expect(library.folder(inner)?.entryCount == 1)
   }
 
@@ -436,6 +436,7 @@ extension LibraryTests {
     let one = try library.makeFolder(named: "One", in: nil)
     let two = try library.makeFolder(named: "Two", in: nil)
     #expect(library.folders(in: nil).map(\.isEmpty) == [true, true])
+    #expect(library.folders(in: nil).map(\.countText) == ["Empty", "Empty"])
 
     try library.deleteFolderKeepingContents(one)
     try library.deleteFolderWithContents(two)
