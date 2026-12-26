@@ -43,6 +43,20 @@ public func lengthText(_ length: TimeInterval) -> String {
 /// Where they take two lines it stays at the end of the first.
 public let detailSeparator = "\u{A0}· "
 
+/// Write out what is known of a Recording below its name: when it was added, how long it is
+/// and the name of its Folder, as far as each is known and asked for. One text rather than
+/// several side by side, so that it wraps when it is large.
+public func addedText(
+  _ date: Date, length: TimeInterval?, folderName: String? = nil, now: Date = .now,
+  calendar: Calendar = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent
+) -> String {
+  let parts = [
+    dateText(date, now: now, calendar: calendar, locale: locale), length.map(lengthText),
+    folderName.map(isolated),
+  ]
+  return parts.compactMap(\.self).joined(separator: detailSeparator)
+}
+
 /// Write out how far a Transcription is, from the `fraction` of the Recording that has been
 /// processed: "42%".
 ///
