@@ -64,13 +64,13 @@ struct TagLine: View {
   let tags: [Tag]
 
   var body: some View {
-    Label {
+    // Not a `Label`, whose symbol a list sets apart from the text.
+    HStack(spacing: Theme.Distance.besideIcon) {
+      Image(systemName: "tag")
       // Each is isolated from the next, or Hebrew and English ones side by side
       // would be mixed up.
       Text(tags.map { "\u{2068}\($0.name)\u{2069}" }.joined(separator: ", "))
         .lineLimit(1)
-    } icon: {
-      Image(systemName: "tag")
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Tags: " + tags.map(\.name).joined(separator: ", "))

@@ -44,8 +44,10 @@ without saving anything. Tamlil keeps its own copy, so the original can be
 moved or deleted.
 
 Each Recording has one Entry in the list, named after its file until you rename
-it. It shows whether its Transcription is waiting, running, finished, failed,
-cancelled or interrupted, with a progress bar while it runs. Entries are
+it, and shows when it was added and its Tags. One whose Transcription is finished
+has no other mark. Any other says at its end that it is waiting, running, failed,
+cancelled or interrupted, and the running one stands out in a violet band, with a
+percentage and a line along its foot that grows. Entries are
 transcribed one at a time in the order they were added, whatever Folder they are
 in, and more can be added meanwhile.
 
@@ -164,10 +166,9 @@ can hold Folders, to any depth, and each opens a page like the main one. **Add
 File** saves to the Folder that is open. Two Folders in the same place cannot
 have the same name, whatever the case of its letters.
 
-A Folder's row shows how many Recordings are in it, inner Folders included. An
-hourglass means that one of them is waiting or being transcribed, and a warning
-sign that a Transcription failed or was interrupted, until you try it again or
-delete it.
+A Folder's row shows how many Recordings are in it, inner Folders included, and how
+many of them are running or waiting. **Needs attention** means that a Transcription
+failed or was interrupted, until you try it again or delete it.
 
 - To move an Entry or a Folder, touch and hold it and choose **Move**, open the
   place it should go to, and tap **Move Here**. **New Folder** is there too. To
