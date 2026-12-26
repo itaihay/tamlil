@@ -156,14 +156,8 @@ public final class Line<R: Recognizer & Sendable> {
       case .transcription(let work, let recording):
         if let transcriber { await run(work, of: recording, with: transcriber) }
       case .summary(let work, let request, let writer):
-        let audience = work.audience
         await work.run(failure: { $0 as? SummaryFailure ?? .notWritten }) { report in
-          try await writer.summary(for: request) { update in
-            switch audience {
-            case .screen: report(update)
-            case .shortcut: report(SummaryUpdate(fraction: update.fraction))
-            }
-          }
+          try await writer.summary(for: request, following: report)
         }
       }
       running = nil
