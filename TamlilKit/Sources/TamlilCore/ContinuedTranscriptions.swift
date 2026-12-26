@@ -43,10 +43,10 @@ public protocol BackgroundTaskScheduler {
 /// Nothing here runs a Transcription or holds one up. When the system refuses
 /// the task, Transcriptions simply run while the app is open.
 @MainActor
-public final class ContinuedTranscriptions {
+final class ContinuedTranscriptions {
   /// One Transcription's part in the shared background task.
   @MainActor
-  public final class Member {
+  final class Member {
     fileprivate let onInterruption: (@MainActor (Member) -> Void)?
     fileprivate var fraction = 0.0
     fileprivate var hasEnded = false
@@ -67,7 +67,7 @@ public final class ContinuedTranscriptions {
     /// Record that `fraction` of the Recording, from 0 to 1, is processed.
     ///
     /// Reports may arrive out of order; the furthest one counts.
-    public func report(_ fraction: Double) {
+    func report(_ fraction: Double) {
       guard !hasEnded else { return }
       self.fraction = max(self.fraction, min(fraction, 1))
       owner.showProgress()
@@ -75,7 +75,7 @@ public final class ContinuedTranscriptions {
 
     /// Declare the Transcription over, `finished` if it produced a
     /// Transcript. Only the first call counts.
-    public func end(finished: Bool) {
+    func end(finished: Bool) {
       guard !hasEnded else { return }
       hasEnded = true
       hasFinished = finished
@@ -101,7 +101,7 @@ public final class ContinuedTranscriptions {
   private var members: [Member] = []
 
   /// Create a holder that obtains its background task from `scheduler`.
-  public init(scheduler: any BackgroundTaskScheduler) {
+  init(scheduler: any BackgroundTaskScheduler) {
     self.scheduler = scheduler
   }
 
@@ -114,7 +114,7 @@ public final class ContinuedTranscriptions {
   /// A Transcription that is running must then be cancelled and its member
   /// ended. One that has yet to start may stay, and is carried again once a
   /// new task is asked for.
-  public func add(onInterruption: @escaping @MainActor (Member) -> Void) -> Member {
+  func add(onInterruption: @escaping @MainActor (Member) -> Void) -> Member {
     let member = Member(of: self, onInterruption: onInterruption)
     members.append(member)
     requestTaskIfNone()
@@ -127,7 +127,7 @@ public final class ContinuedTranscriptions {
   ///
   /// It never asks for the background task, but its progress is what keeps
   /// that task alive while a Transcription waits for it to end.
-  public func follow() -> Member {
+  func follow() -> Member {
     let member = Member(of: self, onInterruption: nil)
     members.append(member)
     return member
@@ -137,7 +137,7 @@ public final class ContinuedTranscriptions {
   /// because the system refused it or ended it.
   ///
   /// Call it whenever the app comes to the foreground.
-  public func returnedToForeground() {
+  func returnedToForeground() {
     requestTaskIfNone()
   }
 

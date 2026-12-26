@@ -121,58 +121,6 @@ import TamlilCore
     #expect(recognizer.requests.isEmpty)
   }
 
-  /// Guard one-at-a-time: a Transcription requested while another runs
-  /// starts only once that one has finished.
-  @Test func runsASecondTranscriptionOnlyAfterTheFirstHasFinished() async throws {
-    let recording = try writeRecording(
-      channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
-    defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let transcriber = Transcriber(recognizer: recognizer)
-
-    let first = Task { try await transcriber.transcribe(recording) }
-    for await _ in recognizer.firstBlockHeld { break }
-    let second = Task { try await transcriber.transcribe(recording) }
-    // Long enough for the second Transcription to start, were it free to.
-    try await Task.sleep(for: .milliseconds(100))
-    recognizer.letFirstBlockThrough()
-    _ = try await (first.value, second.value)
-
-    let boundaries = recognizer.requests.filter { $0 == .start || $0 == .finish }
-    #expect(boundaries == [.start, .finish, .start, .finish])
-  }
-
-  /// Guard what a shared Recording is refused on: the transcriber says it is
-  /// busy while a Transcription runs, without the question having to wait
-  /// for that Transcription, and says it is free again afterwards.
-  @Test func saysWhetherATranscriptionIsRunning() async throws {
-    let recording = try writeRecording(
-      channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
-    defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let transcriber = Transcriber(recognizer: recognizer)
-    #expect(!transcriber.isTranscribing)
-
-    let transcription = Task { try await transcriber.transcribe(recording) }
-    for await _ in recognizer.firstBlockHeld { break }
-    #expect(transcriber.isTranscribing)
-
-    recognizer.letFirstBlockThrough()
-    _ = try await transcription.value
-    #expect(!transcriber.isTranscribing)
-  }
-
-  /// Guard against a Recording that fails leaving every later one refused.
-  @Test func isFreeAgainAfterATranscriptionFails() async throws {
-    let missing = FileManager.default.temporaryDirectory
-      .appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
-    let transcriber = Transcriber(recognizer: FakeRecognizer())
-
-    await #expect(throws: (any Error).self) { try await transcriber.transcribe(missing) }
-
-    #expect(!transcriber.isTranscribing)
-  }
-
   /// Guard Cancel once the Recording itself is used up: the Transcription
   /// still stops, short of asking the recognizer for its Segments.
   @Test func stopsWithoutAnyTextWhenCancelledDuringTheTrailingSilence() async throws {
@@ -189,26 +137,6 @@ import TamlilCore
     await #expect(throws: CancellationError.self) { try await transcription.value }
     #expect(recognizer.acceptedBlocks.count == 2)
     #expect(!recognizer.requests.contains(.finish))
-  }
-
-  /// Guard Cancel for a Transcription still waiting its turn: it ends
-  /// without the recognizer ever starting on its Recording.
-  @Test func neverStartsATranscriptionCancelledWhileItWaitsItsTurn() async throws {
-    let recording = try writeRecording(
-      channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
-    defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let transcriber = Transcriber(recognizer: recognizer)
-
-    let first = Task { try await transcriber.transcribe(recording) }
-    for await _ in recognizer.firstBlockHeld { break }
-    let second = Task { try await transcriber.transcribe(recording) }
-    second.cancel()
-    recognizer.letFirstBlockThrough()
-
-    _ = try await first.value
-    await #expect(throws: CancellationError.self) { try await second.value }
-    #expect(recognizer.requests.count { $0 == .start } == 1)
   }
 
   /// Guard what the model needs to transcribe a Recording to its last word:

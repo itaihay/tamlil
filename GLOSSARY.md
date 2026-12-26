@@ -16,6 +16,10 @@ _Avoid_: Result, output, transcription
 One run of turning a **Recording** into a **Transcript**, which progresses over time and can fail or be cancelled.
 _Avoid_: Job, task, run
 
+**Line**:
+The order in which Tamlil does its heavy work, one piece at a time, whoever asked for it. Today that work is **Transcriptions**.
+_Avoid_: Queue, job list
+
 **Block**:
 A fixed-length slice of decoded audio taken from a recording in order, existing only to bound how much audio is held at once.
 _Avoid_: Chunk, piece, buffer

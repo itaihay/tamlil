@@ -18,13 +18,13 @@ struct TamlilApp: App {
   var body: some Scene {
     WindowGroup {
       MainScreen(
-        library: SharedLibrary.library, loader: SharedTranscriber.loader,
+        library: SharedLibrary.library, line: SharedLine.line, loader: SharedLine.loader,
         sharedRecordings: Self.sharedRecordings
       )
-      .task { await SharedTranscriber.loader.load() }
+      .task { await SharedLine.loader.load() }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {
-        if scenePhase == .active { SharedTranscriber.continued.returnedToForeground() }
+        if scenePhase == .active { SharedLine.line.returnedToForeground() }
       }
     }
   }

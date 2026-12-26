@@ -234,9 +234,9 @@ recording's format isn't supported."; and a run the system ends early fails
 with "Transcription was interrupted. Open Tamlil to transcribe this
 recording."
 
-The Action saves nothing to the Library. The two transcribe through the one
-transcriber, so their Transcriptions never run at the same time: a shortcut
-run while the app is already transcribing waits its turn, and an Entry waits
+The Action saves nothing to the Library. Both are transcribed through the one
+Line, so their Transcriptions never run at the same time: a shortcut run while
+the app is already transcribing is next once that is done, and an Entry waits
 for a shortcut's in the same way.
 
 ## Build and run

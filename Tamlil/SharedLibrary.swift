@@ -9,12 +9,8 @@ import TamlilEngine
 /// shortcut can launch the app in the background only to run the Action.
 @MainActor
 enum SharedLibrary {
-  /// The Library in Application Support, which the phone's backup includes,
-  /// transcribing through the transcriber the Action uses too.
+  /// The Library in Application Support, which the phone's backup includes.
   static let library = Library(
     directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled,
-    continued: SharedTranscriber.continued
-  ) {
-    try await SharedTranscriber.transcriber()
-  }
+    line: SharedLine.line)
 }

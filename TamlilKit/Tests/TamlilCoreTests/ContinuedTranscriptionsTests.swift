@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import TamlilCore
+@testable import TamlilCore
 
 /// Specify how Transcriptions are kept going once the person leaves the app.
 @MainActor
