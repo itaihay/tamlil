@@ -220,6 +220,10 @@ enum Theme {
     /// Between controls that belong together at the bottom of a screen.
     static let controls: CGFloat = 10
 
+    /// How high what floats at the bottom of a page is, such as the field of a search.
+    /// That of the system's bar, whose place it takes.
+    static let bottomControl: CGFloat = 48
+
     /// Between a text and the controls or marks beside it, and between lines of
     /// notices.
     static let besideText: CGFloat = 12
@@ -363,16 +367,6 @@ extension View {
   /// buttons, which would lose their blue.
   func inks() -> some View {
     foregroundStyle(Theme.ink, Theme.ink2, Theme.ink3)
-  }
-
-  /// Draw a text field on its own, outside a list, as a capsule.
-  func fieldShape() -> some View {
-    textFieldStyle(.plain)
-      .foregroundStyle(Theme.ink)
-      .padding(.horizontal, Theme.Distance.chipInset)
-      .padding(.vertical, Theme.Distance.chipPadding)
-      .frame(minHeight: Theme.Distance.chipHeight)
-      .background(Theme.fill, in: .capsule)
   }
 
   /// Give a grouped list the background of a sheet. Its sections take

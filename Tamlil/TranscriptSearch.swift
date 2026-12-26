@@ -37,8 +37,11 @@ struct TranscriptSearch {
 
   var hasMatches: Bool { !matches.isEmpty }
 
-  /// The Segment in which the current Match begins.
-  var currentSegment: Int? { hasMatches ? matches[current].parts.first?.segment : nil }
+  /// Where the current Match begins: in which Segment, and at which letter of it.
+  var currentStart: (segment: Int, index: String.Index)? {
+    guard hasMatches, let part = matches[current].parts.first else { return nil }
+    return (part.segment, part.range.lowerBound)
+  }
 
   /// Say which Match is the current one and how many there are, or that there
   /// are none, unless nothing has been typed.
@@ -73,7 +76,10 @@ struct TranscriptSearch {
 }
 
 /// Offer the field to type in, the count of Matches, and the ways to step
-/// through them and to close the search.
+/// through them and to close the search, on glass at the bottom of the page.
+///
+/// It is not the system's search field, which has no room for a count and arrows, nor
+/// is it in the system's bottom bar, which stays behind the keyboard.
 struct TranscriptSearchBar: View {
   @Binding var search: TranscriptSearch
 
@@ -86,12 +92,57 @@ struct TranscriptSearchBar: View {
 
   let close: () -> Void
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  /// Whether the field has a line to itself. In larger text the count and the buttons
+  /// would leave no room to type beside them.
+  private var isStacked: Bool { typeSize >= .xLarge }
+
   var body: some View {
-    HStack(spacing: Theme.Distance.besideText) {
+    // One layout or the other around the same field, which so keeps its focus.
+    let layout =
+      isStacked
+      ? AnyLayout(VStackLayout(spacing: Theme.Distance.controls))
+      : AnyLayout(HStackLayout(spacing: Theme.Distance.controls))
+    layout {
+      field
+      HStack(spacing: Theme.Distance.controls) {
+        if isStacked {
+          if let summary = search.summary {
+            count(summary)
+              .minimumScaleFactor(0.5)
+              .padding(.horizontal, Theme.Distance.chipInset)
+              .frame(minHeight: Theme.Distance.bottomControl)
+              .glassEffect(.regular, in: .capsule)
+          }
+          Spacer(minLength: 0)
+        }
+        HStack(spacing: 0) {
+          button("Previous Match", symbol: "chevron.up") { move(-1) }
+            .disabled(!search.hasMatches)
+          button("Next Match", symbol: "chevron.down") { move(1) }
+            .disabled(!search.hasMatches)
+        }
+        .glassEffect(.regular.interactive(), in: .capsule)
+        button("Close Search", symbol: "xmark", action: close)
+          .glassEffect(.regular.interactive(), in: .capsule)
+      }
+    }
+  }
+
+  /// What is typed, with the count at its end if there is room for both.
+  private var field: some View {
+    HStack(spacing: Theme.Distance.close) {
+      Image(systemName: "magnifyingglass")
+        .foregroundStyle(Theme.ink2)
+        .accessibilityHidden(true)
+      // The prompt is short enough for the field, and VoiceOver reads the title.
       TextField(
         "Search in Transcript", text: $search.typed,
-        prompt: Text("Search in Transcript").foregroundStyle(Theme.ink2)
+        prompt: Text("Search").foregroundStyle(Theme.ink2)
       )
+      .textFieldStyle(.plain)
+      .foregroundStyle(Theme.ink)
       .autocorrectionDisabled()
       .submitLabel(.search)
       .focused(isTyping)
@@ -99,23 +150,41 @@ struct TranscriptSearchBar: View {
         // One that comes with its words is there to be read, not typed in.
         if search.typed.isEmpty { isTyping.wrappedValue = true }
       }
-      .fieldShape()
-      if let summary = search.summary {
-        Text(summary)
-          .font(Theme.Style.count)
-          .foregroundStyle(Theme.ink2)
+      if !isStacked, let summary = search.summary {
+        count(summary)
           .fixedSize()
       }
-      Group {
-        Button("Previous Match", systemImage: "chevron.up") { move(-1) }
-          .disabled(!search.hasMatches)
-        Button("Next Match", systemImage: "chevron.down") { move(1) }
-          .disabled(!search.hasMatches)
-        Button("Close Search", systemImage: "xmark", action: close)
-      }
-      .labelStyle(.iconOnly)
-      .imageScale(.large)
+    }
+    .padding(.horizontal, Theme.Distance.chipInset)
+    .padding(.vertical, Theme.Distance.chipPadding)
+    .frame(minHeight: Theme.Distance.bottomControl)
+    // All of it leads to the text, which is lower than the glass around it.
+    .contentShape(.capsule)
+    .onTapGesture { isTyping.wrappedValue = true }
+    .glassEffect(.regular, in: .capsule)
+  }
+
+  private func count(_ summary: String) -> some View {
+    Text(summary)
+      .font(Theme.Style.count)
+      .foregroundStyle(Theme.ink2)
+      .lineLimit(1)
+  }
+
+  /// Make a button that is a symbol alone. Like those of the system's bars, it stops
+  /// growing with the text and shows itself large when held instead.
+  private func button(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(title, systemImage: symbol)
+        .labelStyle(.iconOnly)
+        .imageScale(.large)
+        .frame(
+          minWidth: Theme.Distance.bottomControl, minHeight: Theme.Distance.bottomControl
+        )
+        .contentShape(.rect)
     }
     .buttonStyle(.borderless)
+    .accessibilityShowsLargeContentViewer()
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
