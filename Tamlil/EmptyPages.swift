@@ -5,6 +5,9 @@ import SwiftUI
 ///
 /// It is a list, so that all but that button scrolls when the text is large.
 struct WelcomePage<Controls: View>: View {
+  /// What the person has to be told here, besides what every screen tells them.
+  let notices: [NoticeContent]
+
   /// Whether a file can be added now, which it cannot while the last one is looked up.
   let canAddFile: Bool
 
@@ -15,6 +18,7 @@ struct WelcomePage<Controls: View>: View {
 
   var body: some View {
     List {
+      NoticeRows(own: notices)
       VStack(alignment: .leading, spacing: Theme.Distance.close) {
         Text("No recordings yet")
           .font(Theme.Style.emptyTitle)
@@ -105,6 +109,7 @@ private struct WayInLabel: View {
         Image(systemName: symbol)
           .foregroundStyle(Theme.blue)
       }
+      .labelStyle(RowLabelStyle())
       .frame(maxWidth: .infinity, alignment: .leading)
       // Drawn here and not by the list, which gives none to a button.
       Image(systemName: "chevron.forward")
@@ -232,7 +237,8 @@ struct GuideScreen: View {
 /// Say that there is nothing to list, and what to do next.
 ///
 /// In place of the system's page for this, which does not scroll and so is cut off when
-/// the text is large or the keyboard is up.
+/// the text is large or the keyboard is up. This one is part of what scrolls: a page, or a
+/// list with `asRow()`.
 struct EmptyPage: View {
   let title: String
   let symbol: String
@@ -242,14 +248,6 @@ struct EmptyPage: View {
   var symbolColor = Theme.ink2
 
   var body: some View {
-    ViewThatFits(in: .vertical) {
-      content
-      ScrollView { content }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  private var content: some View {
     VStack(spacing: Theme.Distance.besideText) {
       Image(systemName: symbol)
         .font(Theme.Style.emptySymbol)
@@ -266,5 +264,12 @@ struct EmptyPage: View {
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
     .padding(Theme.Distance.pageMargin)
+  }
+  /// Show it as the one row of a list, below what else is at the top of that.
+  func asRow() -> some View {
+    padding(.top, Theme.Distance.aboveEmptyPage)
+      .listRowInsets(EdgeInsets())
+      .listRowSeparator(.hidden)
+      .listRowBackground(Color.clear)
   }
 }
