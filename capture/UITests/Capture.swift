@@ -39,10 +39,11 @@ class Base: XCTestCase {
 
   override func setUp() { continueAfterFailure = true }
 
-  func launch(_ seed: String, holdingModel: Bool = false) {
+  func launch(_ seed: String, holdingModel: Bool = false, download: String? = nil) {
     self.seed = seed
     for name in ["go.txt", "pick.txt", "share.txt"] { try? FileManager.default.removeItem(at: file(name)) }
     app.launchEnvironment = ["SEED": seed == "empty" ? seed : "/tmp/seed/\(seed)"]
+    if let download { app.launchEnvironment["DOWNLOAD"] = download }
     if holdingModel { app.launchEnvironment["HOLD_MODEL"] = "1" }
     if isLargest {
       app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -281,6 +282,51 @@ class Walk: Base {
     check(!app.buttons["Summary"].firstMatch.exists, "no Summary without speech"); shoot(8, "no-speech"); home()
     guard open("Phone call") else { return }
     check(!app.buttons["Summary"].firstMatch.exists, "no Summary of a cancelled one"); home()
+  }
+
+  /// Search, and Recordings that were shared.
+  func test2SearchAndShared() {
+    launch("calm")
+    let name = "פגישה בשבת"
+    guard open(name) else { return }
+    tapButton("Summary"); tapButton("Summarize")
+    check(text("פאנל").waitForExistence(timeout: 60), "the Summary is written to the end"); sleep(2)
+    tapButton("Done"); home()
+    tap(searchField, "the search field"); searchField.typeText("קייטרינג"); sleep(2); shoot(20, "found")
+    check(text("From the summary").exists, "it says that it is from the Summary")
+    guard open(name) else { return }
+    check(text("משימות").waitForExistence(timeout: 8), "the Summary opens"); shoot(21, "found-opened")
+    tapButton("Done"); home()
+    put("ref.wav", in: "share")
+    check(app.navigationBars.buttons["Summary"].firstMatch.waitForExistence(timeout: 90), "a shared one offers a Summary")
+    sleep(1); shoot(22, "shared")
+    tapBar("Summary"); shoot(23, "shared-question"); tapButton("Summarize")
+    check(text("פאנל").waitForExistence(timeout: 60), "it is summarized without being saved"); sleep(2); shoot(24, "shared-summary")
+    tapButton("Done")
+  }
+
+  /// The download of the model, as it goes and as it does not.
+  func test3Download() {
+    let name = "פגישה בשבת"
+    func openSheet() { if open(name) { tapButton("Summary"); sleep(1) } }
+    launch("calm", download: "cellular")
+    check(app.alerts.firstMatch.waitForExistence(timeout: 8), "it asks before it uses cellular"); shoot(30, "cellular")
+    tap(app.alerts.buttons["Wait for Wi-Fi"].firstMatch, "Wait for Wi-Fi"); sleep(1)
+    check(!app.alerts.firstMatch.exists, "the question is gone")
+    openSheet(); shoot(31, "waiting-for-wifi")
+    tapButton("Download Over Cellular"); sleep(3)
+    check(text("Downloading").exists, "it downloads after a yes"); shoot(32, "downloading")
+    check(bar("Summarize Recording?").waitForExistence(timeout: 90), "the question comes when it is there")
+    launch("calm", download: "cellular")
+    tap(app.alerts.buttons["Download Now"].firstMatch, "Download Now"); sleep(1)
+    check(!app.alerts.firstMatch.exists, "the question is gone after a yes")
+    launch("calm", download: "lost"); sleep(3); openSheet()
+    check(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 5), "it offers to try again"); shoot(33, "lost")
+    launch("calm", download: "full"); openSheet(); shoot(34, "full")
+    check(text("enough free space").exists, "it says that there is no room")
+    launch("calm", download: "offline"); openSheet(); shoot(35, "offline")
+    launch("calm", download: "real"); openSheet()
+    check(bar("Summarize Recording?").waitForExistence(timeout: 60), "it comes from the internet"); shoot(36, "real")
   }
 }
 final class Light: Walk {}
