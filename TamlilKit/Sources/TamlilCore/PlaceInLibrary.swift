@@ -23,6 +23,28 @@ public enum PlaceInLibrary: Equatable, Sendable {
     }
   }
 
+  /// Whether a finished Transcript would be lost if the person left the page now. A save goes
+  /// on without the page.
+  public var wouldLoseText: Bool {
+    switch self {
+    case .unknown, .notSaved: true
+    case .saving, .saved, .alreadySaved: false
+    }
+  }
+
+  /// Whether the button has something left to do. Saving is not offered while it may yet turn
+  /// out to be the wrong button.
+  public var canBeUsed: Bool {
+    switch self {
+    case .notSaved, .alreadySaved: true
+    case .unknown, .saving, .saved: false
+    }
+  }
+
+  /// Whether the button says that it is done, which has to be read although there is nothing
+  /// left to tap.
+  public var isDone: Bool { if case .saved = self { true } else { false } }
+
   /// The name of the button for it.
   public var buttonTitle: String {
     switch self {
