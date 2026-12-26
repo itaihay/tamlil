@@ -29,15 +29,24 @@ import TamlilCore
 
   /// Guard against times beyond the end of the Recording: the recognizer
   /// places a last token in the silence that is fed after the audio.
-  @Test func endsNoSegmentLaterThanTheRecordingDoes() async throws {
+  @Test func placesNothingLaterThanTheEndOfTheRecording() async throws {
     let recording = try writeRecording(
       channels: [tone(frequency: 440, seconds: 2.5, sampleRate: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(hearing: [Segment(start: 1, end: 3.25, text: "בוקר טוב.")])
+    let recognizer = FakeRecognizer(hearing: [
+      Segment(
+        start: 1, end: 3.25, text: "בוקר טוב.",
+        words: [Word(start: 1, text: "בוקר"), Word(start: 2.75, text: " טוב.")])
+    ])
 
     let transcript = try await Transcriber(recognizer: recognizer).transcribe(recording)
 
-    #expect(transcript.segments == [Segment(start: 1, end: 2.5, text: "בוקר טוב.")])
+    #expect(
+      transcript.segments == [
+        Segment(
+          start: 1, end: 2.5, text: "בוקר טוב.",
+          words: [Word(start: 1, text: "בוקר"), Word(start: 2.5, text: " טוב.")])
+      ])
   }
 
   /// Guard what the progress bar shows: after each Block, the fraction of

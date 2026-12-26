@@ -8,24 +8,42 @@ public struct Segment: Equatable, Sendable {
   public let end: TimeInterval
   public let text: String
 
-  /// Describe the speech between `start` and `end` as `text`.
-  public init(start: TimeInterval, end: TimeInterval, text: String) {
+  /// The words of `text` in order, which put together are exactly the text, or
+  /// `nil` when their times are not known, as in a Transcript saved before Tamlil
+  /// kept them.
+  public let words: [Word]?
+
+  /// Describe the speech between `start` and `end` as `text`, made of `words` if
+  /// their times are known.
+  public init(start: TimeInterval, end: TimeInterval, text: String, words: [Word]? = nil) {
     self.start = start
     self.end = end
     self.text = text
+    self.words = words
   }
 
   /// Assemble the Segment for the speech a recognizer heard between two
   /// pauses, so that every recognizer places its Segments the same way.
   ///
-  /// `tokenTimes` holds the time of each recognized token, counted from
+  /// `tokens` holds the parts of words that the text was put together from, with
+  /// the spaces between words, and `tokenTimes` the time of each, counted from
   /// `offset`, which is where in the Recording the recognizer last started
   /// over. The result is `nil` when nothing was said.
-  public init?(text: String, tokenTimes: [TimeInterval], offset: TimeInterval) {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  public init?(
+    text: String, tokens: [String], tokenTimes: [TimeInterval], offset: TimeInterval
+  ) {
+    let text = text.trimmingCharacters(in: Word.spaces)
     guard !text.isEmpty else { return nil }
     self.init(
-      start: offset + (tokenTimes.first ?? 0), end: offset + (tokenTimes.last ?? 0), text: text)
+      start: offset + (tokenTimes.first ?? 0), end: offset + (tokenTimes.last ?? 0), text: text,
+      words: Word.words(of: text, tokens: tokens, tokenTimes: tokenTimes, offset: offset))
+  }
+
+  /// Return the same Segment with no time in it later than `limit`.
+  func ending(by limit: TimeInterval) -> Segment {
+    Segment(
+      start: min(start, limit), end: min(end, limit), text: text,
+      words: words?.map { Word(start: min($0.start, limit), text: $0.text) })
   }
 
   /// Write the Segment out as its line of a Transcript, prefixed with its
@@ -53,6 +71,12 @@ public struct Segment: Equatable, Sendable {
 /// Hold the text of one Recording, as its Segments in the order spoken.
 public struct Transcript: Equatable, Sendable {
   public let segments: [Segment]
+
+  /// Whether the time of every word is known, which Speaker Detection needs.
+  ///
+  /// It is not in a Transcript saved before Tamlil kept those times, unless
+  /// there was no speech in the Recording and so no word to time.
+  public var hasWordTimes: Bool { segments.allSatisfy { $0.words != nil } }
 
   /// Wrap Segments that are already in the order spoken.
   public init(segments: [Segment]) {

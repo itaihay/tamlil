@@ -36,6 +36,27 @@ import TamlilEngine
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
   }
 
+  /// Guard the times of words with the real engine: every Segment has them, they
+  /// give exactly its text, and they never go back or leave the Segment.
+  @Test func timesEveryWordOfTheReferenceRecording() async throws {
+    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+
+    let transcript = try await Transcriber(recognizer: SpeechModel.bundled())
+      .transcribe(recording)
+
+    #expect(transcript.hasWordTimes)
+    for segment in transcript.segments {
+      let words = segment.words ?? []
+      let starts = words.map(\.start)
+      #expect(words.map(\.text).joined() == segment.text)
+      #expect(starts == starts.sorted(), "\(segment)")
+      #expect(starts.allSatisfy { segment.start <= $0 && $0 <= segment.end }, "\(segment)")
+    }
+    // Guards against words that were never told apart, or all given one time.
+    let longest = try #require(transcript.segments.max { $0.text.count < $1.text.count }?.words)
+    #expect(Set(longest.map(\.start)).count > longest.count / 2, "\(longest)")
+  }
+
   /// Guard live text with the real engine: following a Transcription leaves
   /// its Transcript as it was, no Segment reported as ended ever changes,
   /// and words appear before their Segment has ended.

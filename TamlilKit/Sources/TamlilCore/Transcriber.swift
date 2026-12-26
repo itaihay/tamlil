@@ -116,12 +116,7 @@ public actor Transcriber<R: Recognizer & Sendable> {
     // may only emit closing punctuation once it hears the silence fed above,
     // so its times can overshoot the audio that the Recording really holds.
     let duration = TimeInterval(sampleCount) / TimeInterval(Block.sampleRate)
-    return Transcript(
-      segments: stream.finish().map { segment in
-        Segment(
-          start: min(segment.start, duration), end: min(segment.end, duration),
-          text: segment.text)
-      })
+    return Transcript(segments: stream.finish().map { $0.ending(by: duration) })
   }
 
   /// Split `length` samples into full Blocks and a final short one, so that
