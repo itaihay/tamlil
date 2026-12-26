@@ -30,7 +30,8 @@ with "The speech model couldn't be loaded." below it.
 
 The main page is the Library: the Recordings you added or saved, each with its
 Transcript. Your [Folders](#folders) come first, by name, and below them the
-Recordings that are in none, newest first. Tap **Add File** and pick an m4a, mp3
+Recordings that are in none, newest first. Once you use [Tags](#tags), they are in
+a row above both. Tap **Add File** and pick an m4a, mp3
 or wav Recording from Files. Tamlil shows its name and the options for its
 Transcription:
 
@@ -76,7 +77,8 @@ Folder if they are in several. An Entry whose Transcript has the words shows the
 first line where they were said, with its time, and the number of Matches. Tap
 it to open the Transcript at that line with the search already on. An Entry
 found only by its name opens at the top as usual, and going back returns to the
-results.
+results. With [Tags](#tags) picked, only the Entries that have them are searched. The
+names of Tags are not.
 
 To search one Transcript, also one of a shared Recording that is not saved, tap
 the magnifying glass above it. Every Match is highlighted, the current one more
@@ -130,8 +132,9 @@ Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
 the Transcription at once, with the options you chose last for a file, on a
 screen of its own above the Library, where its text appears in the same way as
 it is recognized. Its timestamps can be shown or hidden there too. If you were
-choosing the options for a file, or naming, moving or deleting an Entry or a
-Folder, that is closed and nothing changes.
+choosing the options for a file, naming, moving or deleting an Entry or a Folder,
+or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
+is closed too, and what you had already tapped there stays.
 
 A shared Recording is not saved by itself (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
@@ -180,6 +183,35 @@ page. A damaged list, or one from a later version of Tamlil, is left as it is,
 and Folders cannot be made or changed while it is there.
 [ADR 0006](docs/adr/0006-record-folders-in-the-entry.md) describes how Folders
 are stored.
+
+### Tags
+
+A Recording is in one Folder at most, but can have any number of Tags. To put
+some on, touch and hold its Entry in the list and choose **Tags**, or tap **Add
+Tags** at the top of its own screen. Type a name to make a Tag, or tap one you
+already use to put it on or take it off. Each tap takes effect at once and does not
+disturb a Transcription. To tag several Entries, tap **Select** first: a check mark
+means that all of them have the Tag, and a dash that only some do. Folders cannot
+be tagged.
+
+A Tag comes into being when you first put it on an Entry, and is gone when no Entry
+has it. Upper and lower case make no difference to which Tag a name means. A new
+Recording starts without Tags.
+
+Tap a Tag in the row on the main page to list the Entries that have it, from every
+Folder, newest first, each with the name of its Folder. The row then offers only the
+Tags that some of these have as well, and picking another leaves the Entries that
+have both. Tap a picked Tag to drop it. Adding a file, or **Jump to Entry**, drops
+all of them, and so does closing the app.
+
+To change a Tag on every Entry that has it, touch and hold it in the row:
+
+- **Rename** gives it another name. If you already have a Tag of that name, you are
+  asked whether the two should become one, which cannot be undone.
+- **Remove** takes it off every Entry, and deletes none of them.
+
+If the phone runs out of space partway, some Entries are changed and others are not,
+and you are told. Doing the same again finishes it.
 
 ## Use from Shortcuts
 

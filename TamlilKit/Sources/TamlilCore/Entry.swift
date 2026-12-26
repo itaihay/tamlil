@@ -41,6 +41,9 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// What the person chose for its Transcription and its Transcript.
   public let options: TranscriptionOptions
 
+  /// The Tags the person put on it, in order.
+  public let tags: [Tag]
+
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
   public static func firstName(for recording: URL) -> String {
