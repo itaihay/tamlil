@@ -294,26 +294,11 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// What the bar offers, in words too where there is room.
   @ViewBuilder private var barButtons: some View {
     actions
-    Button {
-      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
-      // Nothing else tells VoiceOver that it was done.
-      AccessibilityNotification.Announcement("Copied").post()
-    } label: {
-      barLabel("Copy", symbol: "document.on.document")
-    }
-    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
-      barLabel("Share", symbol: "square.and.arrow.up")
-    }
+    CopyButton(
+      transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
+    ShareButton(
+      transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
     textOptions
-  }
-
-  @ViewBuilder private func barLabel(_ title: String, symbol: String) -> some View {
-    if hasActions {
-      Label(title, systemImage: symbol)
-        .labelStyle(.iconOnly)
-    } else {
-      BarButtonLabel(title: title, symbol: symbol)
-    }
   }
 
   /// Offer how the text is shown: the timestamps of this Transcript, and the size of
@@ -400,6 +385,60 @@ extension TranscriptView where Actions == EmptyView {
       includeTimestamps: includeTimestamps, heading: heading
     ) {
       EmptyView()
+    }
+  }
+}
+
+/// Copy the text of a Transcript as it is on screen.
+///
+/// This and `ShareButton` are views of their own, given no more than they need, because the
+/// page is looked at again with every line that is heard and every Match. In there, the text
+/// of a Recording of hours would be written out anew each time.
+private struct CopyButton: View {
+  let transcript: Transcript
+  let includesTimestamps: Bool
+
+  /// Whether there is room for its name beside its symbol.
+  let hasWords: Bool
+
+  var body: some View {
+    Button {
+      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+      // Nothing else tells VoiceOver that it was done.
+      AccessibilityNotification.Announcement("Copied").post()
+    } label: {
+      TakeOutLabel(title: "Copy", symbol: "document.on.document", hasWords: hasWords)
+    }
+  }
+}
+
+/// Share the text of a Transcript as it is on screen.
+private struct ShareButton: View {
+  let transcript: Transcript
+  let includesTimestamps: Bool
+
+  /// Whether there is room for its name beside its symbol.
+  let hasWords: Bool
+
+  var body: some View {
+    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+      TakeOutLabel(title: "Share", symbol: "square.and.arrow.up", hasWords: hasWords)
+    }
+  }
+}
+
+/// Name one of the two.
+private struct TakeOutLabel: View {
+  let title: String
+  let symbol: String
+  let hasWords: Bool
+
+  var body: some View {
+    if hasWords {
+      BarButtonLabel(title: title, symbol: symbol)
+    } else {
+      Label(title, systemImage: symbol)
+        .labelStyle(.iconOnly)
     }
   }
 }
