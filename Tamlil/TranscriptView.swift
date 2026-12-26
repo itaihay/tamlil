@@ -35,15 +35,16 @@ struct TranscriptView<Actions: View>: View {
 
   var body: some View {
     if transcript.segments.isEmpty {
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         Text("No speech found.")
+          .foregroundStyle(Theme.ink)
         actions
-          .buttonStyle(.bordered)
+          .quietButtons()
       }
     } else {
       let shown = transcript.text(includingTimestamps: includesTimestamps)
 
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         if let current = search {
           TranscriptSearchBar(
             search: Binding {
@@ -74,18 +75,18 @@ struct TranscriptView<Actions: View>: View {
           ) {
             includeTimestamps(!includesTimestamps)
           }
-          .buttonStyle(.bordered)
+          .quietButtons()
 
-          HStack(spacing: 24) {
+          HStack(spacing: Theme.Distance.buttons) {
             Button("Copy", systemImage: "document.on.document") {
               UIPasteboard.general.string = shown
             }
             ShareLink(item: shown)
           }
-          .buttonStyle(.bordered)
+          .quietButtons()
 
           actions
-            .buttonStyle(.bordered)
+            .quietButtons()
         }
       }
       .toolbar {
@@ -121,6 +122,8 @@ struct TranscriptView<Actions: View>: View {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(transcript.segments.indices, id: \.self) { index in
           Text(line(index))
+            .font(Theme.Style.transcript)
+            .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -139,7 +142,7 @@ struct TranscriptView<Actions: View>: View {
   private func line(_ index: Int) -> AttributedString {
     let segment = transcript.segments[index]
     let highlights = search?.highlights(in: index) ?? TranscriptSearch.Highlights()
-    return AttributedString(segment.prefix(includingTimestamp: includesTimestamps))
+    return AttributedString(time: segment.prefix(includingTimestamp: includesTimestamps))
       + AttributedString(
         segment.text, highlighting: highlights.ranges, current: highlights.current)
   }

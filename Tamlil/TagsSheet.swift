@@ -25,28 +25,36 @@ struct TagsSheet: View {
     NavigationStack {
       List {
         Section {
-          TextField("Tag Name", text: $typed)
-            .focused($isTyping)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .onSubmit(putTyped)
+          TextField(
+            "Tag Name", text: $typed,
+            prompt: Text("Tag Name").foregroundStyle(Theme.ink2)
+          )
+          .foregroundStyle(Theme.ink)
+          .focused($isTyping)
+          .autocorrectionDisabled()
+          .submitLabel(.done)
+          .onSubmit(putTyped)
           if let newTag {
             Button("Create “\(newTag.name)”", systemImage: "plus", action: putTyped)
           }
         } footer: {
           if hasFailed {
             Text("Not every recording was changed. Check that there is enough free space.")
-              .foregroundStyle(.red)
+              .foregroundStyle(Theme.warning)
           } else if tags.isEmpty, newTag == nil {
             Text("Type a name to make your first tag.")
+              .foregroundStyle(Theme.ink2)
           }
         }
+        .sheetCells()
         if !tags.isEmpty {
           Section {
             ForEach(tags) { row(for: $0) }
           }
+          .sheetCells()
         }
       }
+      .sheetBackground()
       .navigationTitle("Tags")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -71,10 +79,11 @@ struct TagsSheet: View {
     } label: {
       HStack {
         Text(tag.name)
+          .foregroundStyle(Theme.ink)
         Spacer()
         if spread != .none {
           Image(systemName: spread == .all ? "checkmark" : "minus")
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Theme.blue)
         }
       }
       .contentShape(.rect)

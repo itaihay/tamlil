@@ -15,12 +15,15 @@ struct TamlilApp: App {
 
   @Environment(\.scenePhase) private var scenePhase
 
+  init() { Theme.inkBarTitles() }
+
   var body: some Scene {
     WindowGroup {
       MainScreen(
         library: SharedLibrary.library, line: SharedLine.line, loader: SharedLine.loader,
         sharedRecordings: Self.sharedRecordings
       )
+      .tint(Theme.blue)
       .task { await SharedLine.loader.load() }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {

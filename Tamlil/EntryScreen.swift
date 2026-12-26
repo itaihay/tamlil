@@ -20,12 +20,13 @@ struct EntryScreen: View {
 
   var body: some View {
     if let entry = library.entries.first(where: { $0.id == id }) {
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         tagsButton(for: entry)
         content(of: entry)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      .padding()
+      .padding(Theme.Distance.inset)
+      .background(Theme.paper)
       .navigationTitle(entry.name)
       .navigationBarTitleDisplayMode(.inline)
       // What tapping the name opens.
@@ -39,13 +40,16 @@ struct EntryScreen: View {
   @ViewBuilder private func content(of entry: Entry) -> some View {
     switch entry.state {
     case .waiting:
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         Text("Waiting to be transcribed.")
+          .foregroundStyle(Theme.ink)
         cancelButton
       }
     case .transcribing:
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         ProgressView("Transcribing…", value: entry.progress)
+          .inks()
+          .tint(Theme.violetFill)
         LiveTextView(
           text: entry.liveText, includesTimestamps: entry.options.includesTimestamps)
         cancelButton
@@ -70,22 +74,23 @@ struct EntryScreen: View {
         TagLine(tags: entry.tags)
       }
     }
-    .font(.footnote)
+    .font(Theme.Style.small)
     .buttonStyle(.borderless)
   }
 
   private var cancelButton: some View {
     Button("Cancel", role: .cancel) { library.cancel(id) }
-      .buttonStyle(.bordered)
+      .quietButtons()
   }
 
   /// Say why there is no Transcript, and offer to try again.
   private func unfinished(_ explanation: String) -> some View {
-    VStack(spacing: 16) {
+    VStack(spacing: Theme.Distance.parts) {
       Text(explanation)
+        .foregroundStyle(Theme.ink)
         .multilineTextAlignment(.center)
       Button("Try Again") { library.tryAgain(id) }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(ProminentButtonStyle())
     }
   }
 }
@@ -110,6 +115,7 @@ private struct SavedTranscript: View {
         }
       } else if isUnreadable {
         Text("The saved transcript couldn't be read.")
+          .foregroundStyle(Theme.ink)
       } else {
         Color.clear
       }

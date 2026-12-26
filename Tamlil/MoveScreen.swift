@@ -36,18 +36,23 @@ struct MoveScreen: View {
     // opened here, is anything inside it.
     let folders = library.folders(in: place).filter { !contents.contains(.folder($0.id)) }
     return List(folders) { folder in
-      NavigationLink(value: folder.id) { Label(folder.name, systemImage: "folder") }
+      NavigationLink(value: folder.id) { FolderLabel(name: folder.name) }
+        .sheetCells()
     }
+    .sheetBackground()
     .overlay {
-      if folders.isEmpty { ContentUnavailableView("No Folders", systemImage: "folder") }
+      if folders.isEmpty {
+        ContentUnavailableView("No Folders", systemImage: "folder")
+          .inks()
+      }
     }
     .safeAreaInset(edge: .bottom) {
       Button("Move Here") { move(place) }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(ProminentButtonStyle())
         .disabled(origins == [place])
         .frame(maxWidth: .infinity)
-        .padding()
-        .background(.bar)
+        .padding(Theme.Distance.inset)
+        .background(Theme.raised)
     }
     .navigationTitle(library.title(of: place))
     .navigationBarTitleDisplayMode(.inline)

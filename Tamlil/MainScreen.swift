@@ -59,13 +59,14 @@ struct MainScreen: View {
           }
           // Another Recording gets a screen of its own.
           .id(shared.recording)
-          .background(.background)
+          .background(Theme.paper)
         }
       }
       .frame(maxHeight: .infinity)
 
       footer
     }
+    .background(Theme.paper)
     // Asked on appearing too, for a Recording whose sharing launched the app.
     .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }
@@ -74,7 +75,7 @@ struct MainScreen: View {
   /// could not be renamed, a shared Recording that could not be saved, a speech
   /// model that is not ready, and the credit its CC-BY-4.0 licence requires.
   private var footer: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: Theme.Distance.close) {
       // A line rather than an alert, because an alert cannot appear while
       // the screen is presenting something else, and a refusal that goes
       // unseen looks like a Recording that was lost.
@@ -89,16 +90,16 @@ struct MainScreen: View {
       }
       if loader.status != .loaded {
         Text(loader.status.message)
-          .font(.callout)
-          .foregroundStyle(loader.status == .failed ? .red : .secondary)
+          .font(Theme.Style.notice)
+          .foregroundStyle(loader.status == .failed ? Theme.warning : Theme.ink2)
       }
       Link(ModelCredit.speechModel.notice, destination: ModelCredit.speechModel.page)
-        .font(.footnote)
+        .font(Theme.Style.small)
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
-    .padding([.horizontal, .bottom])
-    .padding(.top, 8)
+    .padding([.horizontal, .bottom], Theme.Distance.inset)
+    .padding(.top, Theme.Distance.close)
   }
 
   /// Open each Recording that another app has shared and ask for its Transcription,
@@ -140,15 +141,15 @@ struct NoticeLine<Actions: View>: View {
   @ViewBuilder let actions: Actions
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: Theme.Distance.besideText) {
       Text(text)
-        .foregroundStyle(.red)
+        .foregroundStyle(Theme.warning)
         .frame(maxWidth: .infinity, alignment: .leading)
       actions
       Button("Dismiss", systemImage: "xmark", action: dismiss)
         .labelStyle(.iconOnly)
     }
-    .font(.callout)
+    .font(Theme.Style.notice)
     .multilineTextAlignment(.leading)
     .buttonStyle(.borderless)
   }

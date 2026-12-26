@@ -270,7 +270,7 @@ struct LibraryScreen: View {
         } cancel: {
           chosen = nil
         }
-        .background(.background)
+        .background(Theme.raised)
       } else if let moving {
         MoveScreen(
           library: library, contents: moving.contents, origins: moving.origins, path: $movePath,
@@ -278,7 +278,7 @@ struct LibraryScreen: View {
           move: { move(moving, to: $0) },
           cancel: { self.moving = nil }
         )
-        .background(.background)
+        .background(Theme.raised)
       }
     }
     .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
@@ -433,7 +433,7 @@ struct LibraryScreen: View {
   /// Offer **Add File**, or **Move** and **Tags** while the person selects, unless
   /// a search is on, below whatever there is to say about what they did before.
   private func controls(for place: Folder.ID?) -> some View {
-    VStack(spacing: 12) {
+    VStack(spacing: Theme.Distance.besideText) {
       ForEach(notices) { notice in
         NoticeLine(text: text(of: notice)) {
           dismiss(notice)
@@ -448,18 +448,20 @@ struct LibraryScreen: View {
       }
       if checking != nil {
         ProgressView("Checking…")
+          .inks()
       } else if additionsUnderway > 0 {
         ProgressView("Adding…")
+          .inks()
       }
       if isSelecting {
-        HStack(spacing: 24) {
+        HStack(spacing: Theme.Distance.buttons) {
           Button("Move") { startMoving(selection, from: place) }
             .disabled(selection.isEmpty)
           // Not for a Folder, which cannot have any.
           Button("Tags") { startTagging(selectedEntries ?? []) }
             .disabled(selectedEntries == nil)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(ProminentButtonStyle())
       } else if !library.isSearching {
         Button("Add File") {
           notices = []
@@ -467,15 +469,16 @@ struct LibraryScreen: View {
           placeToAdd = place
           isChoosing = true
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(ProminentButtonStyle())
         .disabled(checking != nil)
       } else if library.searchResults == nil {
         ProgressView("Searching…")
+          .inks()
       }
     }
     .frame(maxWidth: .infinity)
-    .padding()
-    .background(.bar)
+    .padding(Theme.Distance.inset)
+    .background(Theme.paper)
   }
 
   private func entry(_ id: Entry.ID) -> Entry? { library.entries.first { $0.id == id } }

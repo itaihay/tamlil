@@ -16,14 +16,21 @@ extension AttributedString {
       append(AttributedString(text[written..<range.lowerBound]))
       var match = AttributedString(text[range])
       if index == current {
-        match.backgroundColor = .orange
-        match.foregroundColor = .black
+        match.backgroundColor = Theme.currentMatch
+        match.foregroundColor = Theme.onCurrentMatch
       } else {
-        match.backgroundColor = .yellow.opacity(0.4)
+        match.backgroundColor = Theme.match
       }
       append(match)
       written = range.upperBound
     }
     append(AttributedString(text[written...]))
+  }
+
+  /// Write out the `time` at the start of a line of a Transcript, quieter than what
+  /// was said.
+  init(time: String) {
+    self.init(time)
+    self.foregroundColor = Theme.ink3
   }
 }

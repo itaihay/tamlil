@@ -18,19 +18,32 @@ struct TranscriptionOptionsScreen: View {
   var body: some View {
     NavigationStack {
       Form {
-        Section("Recording") {
+        Section {
           Text(name)
+            .foregroundStyle(Theme.ink)
+        } header: {
+          Text("Recording")
+            .foregroundStyle(Theme.ink2)
         }
-        Section("Options") {
-          Toggle("Include Timestamps", isOn: $options.includesTimestamps)
+        .sheetCells()
+        Section {
+          Toggle(isOn: $options.includesTimestamps) {
+            Text("Include Timestamps")
+              .foregroundStyle(Theme.ink)
+          }
+        } header: {
+          Text("Options")
+            .foregroundStyle(Theme.ink2)
         }
+        .sheetCells()
       }
+      .sheetBackground()
       .safeAreaInset(edge: .bottom) {
         Button("Transcribe") { start(options) }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(ProminentButtonStyle())
           .frame(maxWidth: .infinity)
-          .padding()
-          .background(.bar)
+          .padding(Theme.Distance.inset)
+          .background(Theme.raised)
       }
       .navigationTitle("Add File")
       .navigationBarTitleDisplayMode(.inline)

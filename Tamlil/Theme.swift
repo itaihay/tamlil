@@ -1,0 +1,381 @@
+import SwiftUI
+import TamlilCore
+import UIKit
+
+/// How Tamlil looks: every colour, text style, corner and distance, named by the
+/// part it plays.
+///
+/// Screens take all of them from here and name none of their own. What a role
+/// lacks is added here, with a word on what it is for.
+///
+/// Two colours carry the look. **Blue is what can be tapped. Violet is what was
+/// said**: a Transcription that is running, a Match, and a Recording that is not
+/// saved yet. Nothing else is violet. Both are flat: Tamlil draws no gradient, glow
+/// or shadow, and leaves glass to the system's bars.
+///
+/// Text and what it stands on go together. Which pairs can be read is checked by
+/// `PaletteTests`, so a screen that needs another pair adds it there first.
+enum Theme {
+  // MARK: Backgrounds
+
+  /// The page: the Library, an open Entry, a shared Recording.
+  static let paper = Color(Palette.paper)
+
+  /// What is set off from the page: the background of a sheet and of the About page,
+  /// and the box of a notice.
+  static let raised = Color(Palette.raised)
+
+  /// The cells of a grouped list that stands on `raised`. See `sheetCells()`.
+  static let cell = Color(Palette.cell)
+
+  /// What is filled without being a colour: a Tag that is not picked, a text field,
+  /// the track of a progress bar.
+  static let fill = Color(Palette.fill)
+
+  // MARK: Lines and marks
+
+  /// Lines between rows and parts of a page.
+  static let line = Color(Palette.line)
+
+  /// Lines between `cell`s, where `line` cannot be seen in the dark.
+  static let cellLine = Color(Palette.cellLine)
+
+  /// Marks that say nothing by themselves, such as chevrons and the circle of a row
+  /// that is not selected, and the text of a button that is disabled. Too faint for
+  /// any other text.
+  static let faint = Color(Palette.faint)
+
+  // MARK: Text
+
+  /// Names, body text and the Transcript. It can stand on every background, on both
+  /// washes and on a Match.
+  static let ink = Color(Palette.ink)
+
+  /// What is said about a name: an opening line, details under a heading, Tags,
+  /// section headers and footers, Waiting, placeholders. Not for a wash.
+  static let ink2 = Color(Palette.ink2)
+
+  /// The quietest text: a date and length in a row, the time of a Segment, the live
+  /// line that is still being spoken. Only for `paper` and `raised`.
+  static let ink3 = Color(Palette.ink3)
+
+  /// What would be `ink2` or `ink3`, on `blueWash` or `violetWash`.
+  static let inkOnWash = Color(Palette.inkOnWash)
+
+  // MARK: Blue, what can be tapped
+
+  /// The app's tint: the text and the symbol of whatever can be tapped, and a
+  /// Folder's symbol.
+  ///
+  /// The system's controls take it by themselves, from `AccentColor` in
+  /// `Assets.xcassets`. Name it only where something is not a control's own.
+  static let blue = Color(Palette.blue)
+
+  /// What is filled with blue: the main button of a screen, for which there is
+  /// `ProminentButtonStyle`, and a picked Tag. With `onBlue` on it.
+  static let blueFill = Color(Palette.blueFill)
+
+  /// Text and symbols on `blueFill`. Dark in the dark, where the system would write
+  /// in white that cannot be read.
+  static let onBlue = Color(Palette.onBlue)
+
+  /// Behind a row that is selected or was just jumped to, and behind the Segment
+  /// being played.
+  static let blueWash = Color(Palette.blueWash)
+
+  // MARK: Violet, what was said
+
+  /// Text about a running Transcription, such as how far it is, and "Not saved".
+  static let violet = Color(Palette.violet)
+
+  /// The bar or line that shows how far a Transcription is.
+  static let violetFill = Color(Palette.violetFill)
+
+  /// The band behind the Entry whose Transcription is running.
+  static let violetWash = Color(Palette.violetWash)
+
+  /// Behind every Match but the current one. Its text stays `ink`.
+  static let match = Color(Palette.match)
+
+  /// Behind the current Match. Its text is `onCurrentMatch`, so that the two kinds
+  /// differ by more than a shade.
+  static let currentMatch = Color(Palette.violetFill)
+
+  /// The text of the current Match.
+  static let onCurrentMatch = Color(Palette.onViolet)
+
+  // MARK: Warning and danger
+
+  /// What went wrong, with a word and never alone: Failed, Cancelled, Interrupted, a
+  /// notice.
+  static let warning = Color(Palette.warning)
+
+  /// The text and the symbol of what deletes or cancels something.
+  static let danger = Color(Palette.danger)
+
+  /// Behind the Delete that a swipe uncovers, on which the system writes in white.
+  static let dangerFill = Color(Palette.dangerFill)
+
+  // MARK: Text styles
+
+  /// The text styles, all of them the system's font, growing with the phone's text
+  /// size. Text without one of them is `body`.
+  enum Style {
+    /// The name of a page, where the system's bar does not show it.
+    static let pageTitle = Font.largeTitle.bold()
+
+    /// The name of an open Recording, and "Tamlil" on the About page.
+    static let openName = Font.title.bold()
+
+    /// The heading of a page that has nothing to list or could not go on.
+    static let emptyTitle = Font.title2.bold()
+
+    /// The name of an Entry in a list, "Transcribing…", and the text of a wide
+    /// button.
+    static let entryName = Font.headline
+
+    /// The name of a Folder in a list.
+    static let folderName = Font.body
+
+    /// Sentences and settings.
+    static let body = Font.body
+
+    /// A Transcript, also while it is being recognized.
+    static let transcript = Font.body
+
+    /// The line of a Transcript in which a search found the words.
+    static let foundLine = Font.callout
+
+    /// What a notice says.
+    static let notice = Font.callout
+
+    /// An opening line, and the details and Tags under the name of an open Recording.
+    static let detail = Font.subheadline
+
+    /// The name of a Tag that can be picked.
+    static let chip = Font.subheadline
+
+    /// The date and what else is known of an Entry in a list, section headers and
+    /// footers.
+    static let small = Font.footnote
+
+    /// How the Transcription of an Entry stands, in a list.
+    static let state = Font.footnote.weight(.semibold)
+
+    /// The time of a Segment, with digits that keep their place.
+    static let time = Font.footnote.monospacedDigit()
+
+    /// Where a search stands among the Matches, with digits that keep their place.
+    static let count = Font.callout.monospacedDigit()
+  }
+
+  // MARK: Corners
+
+  /// How far corners are rounded. Buttons, chips and text fields are capsules, and
+  /// sheets and grouped lists have the system's own corners.
+  enum Corner {
+    /// The band of the running Entry.
+    static let band: CGFloat = 18
+
+    /// The box of a notice.
+    static let notice: CGFloat = 18
+
+    /// What is behind a Match, or behind the words being played.
+    static let mark: CGFloat = 4
+  }
+
+  // MARK: Distances
+
+  /// Distances and sizes, in points. A height is the least there is, since text
+  /// grows: give it to `frame(minHeight:)`.
+  enum Distance {
+    /// From the edge of the phone to what is on a page.
+    static let pageMargin: CGFloat = 20
+
+    /// From the edge to what stands at the bottom or in a sheet, and on every side
+    /// of a screen that is laid out as one block.
+    static let inset: CGFloat = 16
+
+    /// Between the parts of a screen.
+    static let parts: CGFloat = 16
+
+    /// Between two buttons that stand apart, side by side.
+    static let buttons: CGFloat = 24
+
+    /// Between controls that belong together at the bottom of a screen.
+    static let controls: CGFloat = 10
+
+    /// Between a text and the controls or marks beside it, and between lines of
+    /// notices.
+    static let besideText: CGFloat = 12
+
+    /// Between things that belong closely together.
+    static let close: CGFloat = 8
+
+    /// Above and below what is in a row.
+    static let rowPadding: CGFloat = 12
+
+    /// Between the lines of a row.
+    static let rowLines: CGFloat = 4
+
+    /// From the edge of the phone to the band of the running Entry.
+    static let bandInset: CGFloat = 8
+
+    /// How high the line along the foot of that band is.
+    static let bandFoot: CGFloat = 4
+
+    /// How high the bar of a running Transcription is on its page.
+    static let progressBar: CGFloat = 6
+
+    /// Between the edge of a notice and what it says.
+    static let noticeInset: CGFloat = 14
+
+    /// How high the chip of a Tag is.
+    static let chipHeight: CGFloat = 34
+
+    /// From the ends of a chip or a text field to its text.
+    static let chipInset: CGFloat = 14
+
+    /// Between two chips.
+    static let chipGap: CGFloat = 8
+
+    /// Between the name of a Tag and the mark that it is picked.
+    static let chipMark: CGFloat = 4
+
+    /// Above and below the text of a chip or a text field, once that has outgrown its
+    /// height.
+    static let chipPadding: CGFloat = 6
+
+    /// How high a button as wide as the screen is.
+    static let wideButtonHeight: CGFloat = 52
+
+    /// How high the one button of a page is, such as Try Again.
+    static let buttonHeight: CGFloat = 48
+
+    /// The least size of anything that can be tapped.
+    static let touchTarget: CGFloat = 44
+
+    /// Between two Segments of a Transcript.
+    static let segments: CGFloat = 14
+
+    /// Between the time of a Segment and its text.
+    static let besideTime: CGFloat = 18
+  }
+
+  // MARK: The system's bars
+
+  /// Write the titles of the system's bars in ink. The rest of a bar stays as it is.
+  /// SwiftUI has no way to say so, and UIKit takes it only before the first bar is
+  /// made.
+  @MainActor static func inkBarTitles() {
+    let ink: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.ink)]
+    UINavigationBar.appearance().titleTextAttributes = ink
+    UINavigationBar.appearance().largeTitleTextAttributes = ink
+  }
+}
+
+extension UIColor {
+  /// Make the colour that is the light or the dark form of `shade`, as the phone is
+  /// set.
+  ///
+  /// Every colour of the theme but the tint comes through here, so this is the place
+  /// to answer Increase Contrast too, with `traits.accessibilityContrast`. The tint
+  /// has its forms in `Assets.xcassets`.
+  fileprivate convenience init(_ shade: Palette.Shade) {
+    self.init(dynamicProvider: { traits in
+      let hex = traits.userInterfaceStyle == .dark ? shade.dark : shade.light
+      return UIColor(
+        red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+        blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+    })
+  }
+}
+
+extension Color {
+  fileprivate init(_ shade: Palette.Shade) {
+    self.init(uiColor: UIColor(shade))
+  }
+}
+
+/// The main button of a screen: the system's, filled with blue.
+///
+/// The system would fill it with the tint and always write in white, which cannot
+/// be read on the blue of the dark.
+struct ProminentButtonStyle: PrimitiveButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    ProminentButton(configuration: configuration)
+  }
+}
+
+/// A view of its own, because only a view is told whether it is enabled.
+private struct ProminentButton: View {
+  let configuration: PrimitiveButtonStyleConfiguration
+
+  @Environment(\.isEnabled) private var isEnabled
+
+  var body: some View {
+    Button(role: configuration.role) {
+      configuration.trigger()
+    } label: {
+      configuration.label
+        .foregroundStyle(isEnabled ? Theme.onBlue : Theme.faint)
+    }
+    .buttonStyle(.borderedProminent)
+    .tint(Theme.blueFill)
+  }
+}
+
+extension View {
+  /// Make the buttons in this view the system's bordered ones in ink on grey, which
+  /// stand back behind the blue one.
+  func quietButtons() -> some View {
+    buttonStyle(.bordered)
+      .tint(Theme.ink)
+  }
+
+  /// Write what the system writes in this view in the theme's inks, for its own views
+  /// that take no colour, such as `ContentUnavailableView`. Not for a view with
+  /// buttons, which would lose their blue.
+  func inks() -> some View {
+    foregroundStyle(Theme.ink, Theme.ink2, Theme.ink3)
+  }
+
+  /// Draw a text field on its own, outside a list, as a capsule.
+  func fieldShape() -> some View {
+    textFieldStyle(.plain)
+      .foregroundStyle(Theme.ink)
+      .padding(.horizontal, Theme.Distance.chipInset)
+      .padding(.vertical, Theme.Distance.chipPadding)
+      .frame(minHeight: Theme.Distance.chipHeight)
+      .background(Theme.fill, in: .capsule)
+  }
+
+  /// Give a grouped list the background of a sheet. Its sections take
+  /// `sheetCells()`.
+  func sheetBackground() -> some View {
+    scrollContentBackground(.hidden)
+      .background(Theme.raised)
+  }
+
+  /// Give the rows of a section or a list on `sheetBackground()` their colours.
+  func sheetCells() -> some View {
+    listRowBackground(Theme.cell)
+      .listRowSeparatorTint(Theme.cellLine)
+  }
+}
+
+/// Show the name of a Folder beside its symbol, which is blue since a tap opens it.
+struct FolderLabel: View {
+  let name: String
+
+  var body: some View {
+    Label {
+      Text(name)
+        .font(Theme.Style.folderName)
+        .foregroundStyle(Theme.ink)
+    } icon: {
+      Image(systemName: "folder")
+        .foregroundStyle(Theme.blue)
+    }
+  }
+}

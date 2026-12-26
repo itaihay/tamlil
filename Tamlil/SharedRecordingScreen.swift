@@ -62,7 +62,8 @@ struct SharedRecordingScreen: View {
     NavigationStack {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
+        .padding(Theme.Distance.inset)
+        .background(Theme.paper)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -80,11 +81,13 @@ struct SharedRecordingScreen: View {
   @ViewBuilder private var content: some View {
     switch stage {
     case .transcribing(let update):
-      VStack(spacing: 16) {
+      VStack(spacing: Theme.Distance.parts) {
         ProgressView("Transcribing…", value: update.fraction)
+          .inks()
+          .tint(Theme.violetFill)
         LiveTextView(text: update.text, includesTimestamps: options.current.includesTimestamps)
         Button("Cancel", role: .cancel, action: close)
-          .buttonStyle(.bordered)
+          .quietButtons()
       }
     case .finished(let transcript):
       TranscriptView(
@@ -98,6 +101,7 @@ struct SharedRecordingScreen: View {
       }
     case .failed(let failure):
       Text(failure.message)
+        .foregroundStyle(Theme.ink)
         .multilineTextAlignment(.center)
     }
   }

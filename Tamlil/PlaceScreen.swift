@@ -83,6 +83,8 @@ struct PlaceScreen<Controls: View>: View {
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
                 FolderRow(folder: folder)
               }
+              .listRowBackground(Theme.raised)
+              .listRowSeparatorTint(Theme.line)
             }
           }
         }
@@ -92,10 +94,11 @@ struct PlaceScreen<Controls: View>: View {
               row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: nil)) {
                 EntryRow(
                   entry: entry, found: nil,
-                  folderName: isTagged ? library.folderName(of: entry.id) : nil)
+                  folderName: isTagged ? library.folderName(of: entry.id) : nil,
+                  isOnWash: entry.id == highlighted)
               }
-              .listRowBackground(
-                entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
+              .listRowBackground(entry.id == highlighted ? Theme.blueWash : Theme.raised)
+              .listRowSeparatorTint(Theme.line)
             }
           }
         }
@@ -105,20 +108,28 @@ struct PlaceScreen<Controls: View>: View {
             // Transcript.
             let words = found.spoken == nil ? nil : results.words.typed
             row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
-              EntryRow(entry: found.entry, found: found, folderName: found.folderName)
+              EntryRow(
+                entry: found.entry, found: found, folderName: found.folderName, isOnWash: false)
             }
+            .listRowBackground(Theme.raised)
+            .listRowSeparatorTint(Theme.line)
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.paper)
       .overlay {
         if let results {
           if results.entries.isEmpty {
             ContentUnavailableView.search(text: results.words.typed)
+              .inks()
           }
         } else if isEmpty, isTagged {
           ContentUnavailableView(
             "No Recordings", systemImage: "tag",
-            description: Text("None of your recordings has all of these tags."))
+            description: Text("None of your recordings has all of these tags.")
+          )
+          .inks()
         } else if isEmpty {
           emptyPlace
         }
@@ -187,7 +198,9 @@ struct PlaceScreen<Controls: View>: View {
       description: Text(
         place == nil
           ? "Tap Add File to transcribe a recording and keep it here."
-          : "Tap Add File to transcribe a recording and keep it in this folder."))
+          : "Tap Add File to transcribe a recording and keep it in this folder.")
+    )
+    .inks()
   }
 
   /// Show `label` as the row of `content`, which opens `page` and offers what can be
@@ -203,7 +216,7 @@ struct PlaceScreen<Controls: View>: View {
           // Tinted rather than given the destructive role, with which the row
           // would leave the list before the person has confirmed.
           Button("Delete", systemImage: "trash") { ask(.delete(content)) }
-            .tint(.red)
+            .tint(Theme.dangerFill)
         }
         .contextMenu {
           Button("Rename", systemImage: "pencil") { ask(.rename(content)) }
@@ -228,9 +241,9 @@ struct PlaceScreen<Controls: View>: View {
     return Button {
       if isSelected { selection.remove(content) } else { selection.insert(content) }
     } label: {
-      HStack(spacing: 12) {
+      HStack(spacing: Theme.Distance.besideText) {
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-          .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+          .foregroundStyle(isSelected ? Theme.blue : Theme.faint)
           .accessibilityHidden(true)
         label
       }
@@ -254,20 +267,20 @@ private struct FolderRow: View {
 
   var body: some View {
     HStack {
-      Label(folder.name, systemImage: "folder")
+      FolderLabel(name: folder.name)
       Spacer()
       if folder.hasProblem {
         Image(systemName: "exclamationmark.triangle.fill")
-          .foregroundStyle(.orange)
+          .foregroundStyle(Theme.warning)
           .accessibilityLabel("Needs attention")
       }
       if folder.isUnderway {
         Image(systemName: "hourglass")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Theme.violet)
           .accessibilityLabel("Transcribing")
       }
       Text(folder.entryCount, format: .number)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.ink2)
         .accessibilityLabel(folder.recordingCountText)
     }
   }
@@ -302,12 +315,19 @@ private struct EntryRow: View {
   /// The name of the Folder it is in, if that is to be shown.
   let folderName: String?
 
+  /// Whether the row has the blue wash behind it, on which the usual inks are too
+  /// faint.
+  let isOnWash: Bool
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
       Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
+        .font(Theme.Style.entryName)
+        .foregroundStyle(Theme.ink)
       if let spoken = found?.spoken {
         Text(excerpt(of: spoken))
-          .font(.callout)
+          .font(Theme.Style.foundLine)
+          .foregroundStyle(Theme.ink)
           .lineLimit(2)
           .frame(maxWidth: .infinity, alignment: .leading)
           // The text is Hebrew, so it starts at the right edge whatever the
@@ -316,32 +336,38 @@ private struct EntryRow: View {
       }
       HStack {
         Text(entry.dateAdded, format: .dateTime.day().month().year().hour().minute())
+          .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
         Spacer()
         if let count = found?.spoken?.count {
           Text(count == 1 ? "1 match" : "\(count) matches")
         } else {
           Text(entry.state.label)
+            .foregroundStyle(entry.state.color ?? details)
         }
       }
-      .font(.footnote)
-      .foregroundStyle(.secondary)
+      .font(Theme.Style.small)
+      .foregroundStyle(details)
       if !entry.tags.isEmpty {
         TagLine(tags: entry.tags)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(Theme.Style.small)
+          .foregroundStyle(details)
       }
       if let folderName {
         Label(folderName, systemImage: "folder")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+          .font(Theme.Style.small)
+          .foregroundStyle(details)
       }
       if entry.state == .transcribing {
         ProgressView(value: entry.progress)
+          .tint(Theme.violetFill)
       }
     }
     // Otherwise the line below a row with a labelled icon starts further in.
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
   }
+
+  /// The colour of what is said about the Entry below its name.
+  private var details: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
 
   /// Write out the line in which the first Match begins, leaving out words at
   /// its start if they would push the Match out of the two lines there are.
@@ -353,7 +379,7 @@ private struct EntryRow: View {
       let space = text[earliest..<match].firstIndex(of: " ")
       start = space.map { text.index(after: $0) } ?? match
     }
-    return AttributedString(spoken.firstSegment.prefix(includingTimestamp: true))
+    return AttributedString(time: spoken.firstSegment.prefix(includingTimestamp: true))
       + AttributedString(start > text.startIndex ? "…" : "")
       + AttributedString(text, from: start, highlighting: [spoken.range])
   }
@@ -369,6 +395,15 @@ extension Entry.State {
     case .failed: "Failed"
     case .cancelled: "Cancelled"
     case .interrupted: "Interrupted"
+    }
+  }
+
+  /// The colour of that word, or `nil` for a state that is nothing to look at.
+  fileprivate var color: Color? {
+    switch self {
+    case .waiting, .finished: nil
+    case .transcribing: Theme.violet
+    case .failed, .cancelled, .interrupted: Theme.warning
     }
   }
 }

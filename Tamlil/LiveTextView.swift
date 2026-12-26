@@ -24,10 +24,11 @@ struct LiveTextView: View {
         // the same Segment throughout.
         ForEach(text.segments.indices, id: \.self) { index in
           line(text.segments[index])
+            .foregroundStyle(Theme.ink)
         }
         if let unfinished = text.unfinished {
           line(unfinished)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.ink3)
         }
       }
     }
@@ -57,8 +58,12 @@ struct LiveTextView: View {
 
   /// Show one Segment as the finished Transcript will.
   private func line(_ segment: Segment) -> some View {
-    Text(segment.line(includingTimestamp: includesTimestamps))
-      .frame(maxWidth: .infinity, alignment: .leading)
+    Text(
+      AttributedString(time: segment.prefix(includingTimestamp: includesTimestamps))
+        + AttributedString(segment.text)
+    )
+    .font(Theme.Style.transcript)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 

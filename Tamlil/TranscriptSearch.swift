@@ -87,21 +87,23 @@ struct TranscriptSearchBar: View {
   let close: () -> Void
 
   var body: some View {
-    HStack(spacing: 12) {
-      TextField("Search in Transcript", text: $search.typed)
-        .textFieldStyle(.roundedBorder)
-        .autocorrectionDisabled()
-        .submitLabel(.search)
-        .focused(isTyping)
-        .onAppear {
-          // One that comes with its words is there to be read, not typed in.
-          if search.typed.isEmpty { isTyping.wrappedValue = true }
-        }
+    HStack(spacing: Theme.Distance.besideText) {
+      TextField(
+        "Search in Transcript", text: $search.typed,
+        prompt: Text("Search in Transcript").foregroundStyle(Theme.ink2)
+      )
+      .autocorrectionDisabled()
+      .submitLabel(.search)
+      .focused(isTyping)
+      .onAppear {
+        // One that comes with its words is there to be read, not typed in.
+        if search.typed.isEmpty { isTyping.wrappedValue = true }
+      }
+      .fieldShape()
       if let summary = search.summary {
         Text(summary)
-          .font(.callout)
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
+          .font(Theme.Style.count)
+          .foregroundStyle(Theme.ink2)
           .fixedSize()
       }
       Group {
