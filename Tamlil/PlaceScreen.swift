@@ -165,9 +165,8 @@ struct PlaceScreen<Controls: View>: View {
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
                 FolderRow(folder: folder, isOnWash: isSelected(.folder(folder.id)))
               }
-              .onPage()
+              .onPage(background: isSelected(.folder(folder.id)) ? Theme.blueWash : Theme.paper)
               .listRowSeparator(folder.id == folders.first?.id ? .hidden : .automatic, edges: .top)
-              .listRowBackground(isSelected(.folder(folder.id)) ? Theme.blueWash : Theme.paper)
             }
           }
           .listSectionSeparator(.hidden, edges: .top)
@@ -309,7 +308,6 @@ struct PlaceScreen<Controls: View>: View {
       foundCount(of: results)
         .onPage()
         .listRowSeparator(.hidden, edges: .top)
-        .listRowBackground(Theme.paper)
       ForEach(results.entries) { found in
         // One found by its name alone has nothing to search for in its
         // Transcript.
@@ -320,7 +318,6 @@ struct PlaceScreen<Controls: View>: View {
           }
           .onPage()
           .navigationLinkIndicatorVisibility(.hidden)
-          .listRowBackground(Theme.paper)
         } else {
           entryRow(
             for: found.entry, nameRanges: found.nameRanges, folderName: found.folderName,
@@ -473,12 +470,12 @@ struct PlaceScreen<Controls: View>: View {
         entry: entry, nameRanges: nameRanges, folderName: folderName, now: now,
         isOnWash: isHighlighted || isRunning)
     }
-    .onPage()
+    .onPage(
+      background: EntryBackground(
+        progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
+    )
     // The end of the row is where its state is.
     .navigationLinkIndicatorVisibility(.hidden)
-    .listRowBackground(
-      EntryBackground(progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
-    )
     .listRowSeparator(isRunning ? .hidden : .automatic)
   }
 
@@ -543,12 +540,18 @@ struct PlaceScreen<Controls: View>: View {
 extension View {
   /// Lay out a row of the plain list that lies on the page without a card.
   func onPage() -> some View {
+    onPage(background: Theme.paper)
+  }
+
+  /// The same for a row that may have something else than the page behind it.
+  func onPage(background: some View) -> some View {
     listRowInsets(
       EdgeInsets(
         top: Theme.Distance.rowPadding, leading: Theme.Distance.pageMargin,
         bottom: Theme.Distance.rowPadding, trailing: Theme.Distance.pageMargin)
     )
     .listRowSeparatorTint(Theme.line)
+    .listRowBackground(background)
   }
 }
 
