@@ -5,7 +5,7 @@ import TamlilCore
 /// player, what else belongs right under that, a line, and then its text or what stands in
 /// its place.
 ///
-/// The name is in the page and not in the bar, which shows it once the heading has been
+/// The name is in the page and not in the bar, which shows it once it has been
 /// scrolled away. What can be done with the Recording is the caller's to put in the
 /// system's bar at the bottom, clear of which the page then scrolls. Above that is the
 /// small bar of what is playing: another Recording, or this one once its player has been
@@ -14,7 +14,7 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// The name in the heading, for the bar.
   let name: String
 
-  /// What the bar says until the heading has been scrolled away, if the page has a name of
+  /// What the bar says until the name has been scrolled away, if the page has a name of
   /// its own besides that of the Recording.
   var pageTitle = ""
 
@@ -42,10 +42,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// laid out.
   @ViewBuilder let content: Content
 
-  /// How far the page has to be scrolled for the heading to be gone.
+  /// How much of the page the heading takes.
   @State private var headingHeight: CGFloat = 0
 
-  @State private var isHeadingGone = false
+  @State private var isNameGone = false
 
   @State private var playerHeight: CGFloat = 0
 
@@ -54,7 +54,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    let headingEnd = headingHeight
+    // The first line of the name is behind the bar by then. Until the bar has a title the
+    // system leaves the page bright behind it, and the rest of the heading would lie under
+    // the buttons.
+    let nameEnd = min(headingHeight, Theme.Distance.touchTarget)
     // With more than half of it, the button to pause is gone.
     let playerMiddle = headingHeight + Theme.Distance.segments + playerHeight / 2
 
@@ -90,9 +93,9 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
     }
     .scrollPosition($position)
     .onScrollGeometryChange(for: Bool.self) { geometry in
-      geometry.contentOffset.y + geometry.contentInsets.top > headingEnd
+      geometry.contentOffset.y + geometry.contentInsets.top > nameEnd
     } action: { _, isGone in
-      isHeadingGone = isGone
+      isNameGone = isGone
     }
     .onScrollGeometryChange(for: Bool.self) { geometry in
       geometry.contentOffset.y + geometry.contentInsets.top > playerMiddle
@@ -121,10 +124,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
         position.scrollTo(edge: .top)
       }
     )
-    .navigationTitle(isHeadingGone ? name : pageTitle)
-    .navigationSubtitle(isHeadingGone && !drawsBar ? subtitle : "")
+    .navigationTitle(isNameGone ? name : pageTitle)
+    .navigationSubtitle(isNameGone && !drawsBar ? subtitle : "")
     .toolbar {
-      if isHeadingGone, drawsBar {
+      if isNameGone, drawsBar {
         ToolbarItem(placement: .principal) {
           VStack(spacing: 0) {
             Text(name)
