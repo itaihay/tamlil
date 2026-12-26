@@ -91,18 +91,12 @@ private struct EntryHeading: View {
     RecordingHeading(
       name: entry.name, details: Text(details), tags: entry.tags, changes: changes
     )
-    // What was today is yesterday from midnight on.
-    .onReceive(
-      NotificationCenter.default.publisher(
-        for: UIApplication.significantTimeChangeNotification)
-    ) { _ in now = .now }
+    .keepingToday($now)
   }
 
   /// When the Recording was added, how long it is, and its Folder if it is in one.
   private var details: String {
-    let added = entry.addedText(now: now)
-    return library.folderName(of: entry.id).map { "\(added)\(detailSeparator)\(isolated($0))" }
-      ?? added
+    entry.addedText(in: library.folderName(of: entry.id), now: now)
   }
 }
 
