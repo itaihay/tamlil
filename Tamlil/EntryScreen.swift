@@ -101,7 +101,8 @@ private struct EntryHeading: View {
   /// When the Recording was added, how long it is, and its Folder if it is in one.
   private var details: String {
     let added = entry.addedText(now: now)
-    return library.folderName(of: entry.id).map { "\(added) · \(isolated($0))" } ?? added
+    return library.folderName(of: entry.id).map { "\(added)\(detailSeparator)\(isolated($0))" }
+      ?? added
   }
 }
 

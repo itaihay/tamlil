@@ -29,14 +29,19 @@ public func recordingCountText(_ count: Int) -> String {
 /// for one shorter than a minute.
 ///
 /// It is to the nearest minute, or second, since it is there to tell Recordings apart
-/// at a glance. No Recording is said to have no length at all.
+/// at a glance. No Recording is said to have no length at all. It is never broken over two
+/// lines.
 public func lengthText(_ length: TimeInterval) -> String {
   let seconds = Int(length.rounded())
-  guard seconds >= 60 else { return "\(max(seconds, 1)) sec" }
+  guard seconds >= 60 else { return "\(max(seconds, 1))\u{A0}sec" }
   let (hours, minutes) = Int((length / 60).rounded()).quotientAndRemainder(dividingBy: 60)
-  let parts = [hours > 0 ? "\(hours) hr" : nil, minutes > 0 ? "\(minutes) min" : nil]
-  return parts.compactMap(\.self).joined(separator: " ")
+  let parts = [hours > 0 ? "\(hours)\u{A0}hr" : nil, minutes > 0 ? "\(minutes)\u{A0}min" : nil]
+  return parts.compactMap(\.self).joined(separator: "\u{A0}")
 }
+
+/// What stands between two things known of a Recording, such as its date and its length.
+/// Where they take two lines it stays at the end of the first.
+public let detailSeparator = "\u{A0}· "
 
 /// Write out how far a Transcription is, from the `fraction` of the Recording that has been
 /// processed: "42%".
@@ -52,12 +57,12 @@ public func percentageText(_ fraction: Double) -> String {
 /// unit is in English like the rest of the interface, whatever the phone is set to.
 public func sizeText(_ bytes: Int) -> String {
   let kilobytes = (bytes + 500) / 1_000
-  guard kilobytes >= 1_000 else { return "\(max(kilobytes, 1)) KB" }
+  guard kilobytes >= 1_000 else { return "\(max(kilobytes, 1))\u{A0}KB" }
   let tenthsOfMegabytes = (bytes + 50_000) / 100_000
   let isLarge = tenthsOfMegabytes >= 10_000
   let tenths = isLarge ? (bytes + 50_000_000) / 100_000_000 : tenthsOfMegabytes
   let decimal = tenths % 10 == 0 ? "" : ".\(tenths % 10)"
-  return "\(tenths / 10)\(decimal) \(isLarge ? "GB" : "MB")"
+  return "\(tenths / 10)\(decimal)\u{A0}\(isLarge ? "GB" : "MB")"
 }
 
 /// Say what becomes of a file that is about to be added, and how many Entries are

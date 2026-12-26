@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify what the Library tells of a file before it is added, for the person to decide
 /// whether to.
@@ -20,7 +19,7 @@ extension LibraryTests {
     #expect(found.length == 2.5)
     #expect(found.size == size)
     #expect(found.existing == nil)
-    #expect(found.detailsText == "3 sec · \(sizeText(size))")
+    #expect(found.detailsText == "3\u{A0}sec\(detailSeparator)\(sizeText(size))")
     #expect(library.entries.isEmpty)
     let directory = root.appending(path: "Library").path
     #expect(!FileManager.default.fileExists(atPath: directory))

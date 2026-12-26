@@ -63,34 +63,41 @@ import Testing
   /// Guard the unit each length is told in: seconds only for what is shorter than a
   /// minute, and hours as soon as there is one.
   @Test func writesALengthInTheUnitsThatTellIt() {
-    #expect(lengthText(8) == "8 sec")
-    #expect(lengthText(180) == "3 min")
-    #expect(lengthText(2520) == "42 min")
-    #expect(lengthText(5280) == "1 hr 28 min")
-    #expect(lengthText(7200) == "2 hr")
+    #expect(lengthText(8) == "8\u{A0}sec")
+    #expect(lengthText(180) == "3\u{A0}min")
+    #expect(lengthText(2520) == "42\u{A0}min")
+    #expect(lengthText(5280) == "1\u{A0}hr\u{A0}28\u{A0}min")
+    #expect(lengthText(7200) == "2\u{A0}hr")
   }
 
   /// Guard the edges, where rounding could write "60 sec", "60 min" or nothing at all.
   @Test func roundsALengthToTheNearestUnit() {
-    #expect(lengthText(0.2) == "1 sec")
-    #expect(lengthText(59.4) == "59 sec")
-    #expect(lengthText(59.6) == "1 min")
-    #expect(lengthText(89) == "1 min")
-    #expect(lengthText(100) == "2 min")
-    #expect(lengthText(3569) == "59 min")
-    #expect(lengthText(3590) == "1 hr")
+    #expect(lengthText(0.2) == "1\u{A0}sec")
+    #expect(lengthText(59.4) == "59\u{A0}sec")
+    #expect(lengthText(59.6) == "1\u{A0}min")
+    #expect(lengthText(89) == "1\u{A0}min")
+    #expect(lengthText(100) == "2\u{A0}min")
+    #expect(lengthText(3569) == "59\u{A0}min")
+    #expect(lengthText(3590) == "1\u{A0}hr")
+  }
+
+  /// Guard what is known of a Recording where it needs a second line: a number stays with
+  /// its unit, and the dot at the end of the line before.
+  @Test func breaksBetweenWhatIsKnownAndNotInsideIt() {
+    let details = ["Dec 21", lengthText(7_800)].joined(separator: detailSeparator)
+    #expect(details.split(separator: " ") == ["Dec", "21\u{A0}·", "2\u{A0}hr\u{A0}10\u{A0}min"])
   }
 
   /// Guard the size of a file as Files tells it, in units of a thousand, with a decimal
   /// only where it says something.
   @Test func writesASizeInTheUnitsThatTellIt() {
-    #expect(sizeText(12) == "1 KB")
-    #expect(sizeText(847_300) == "847 KB")
-    #expect(sizeText(999_600) == "1 MB")
-    #expect(sizeText(19_640_000) == "19.6 MB")
-    #expect(sizeText(20_010_000) == "20 MB")
-    #expect(sizeText(999_960_000) == "1 GB")
-    #expect(sizeText(1_430_000_000) == "1.4 GB")
+    #expect(sizeText(12) == "1\u{A0}KB")
+    #expect(sizeText(847_300) == "847\u{A0}KB")
+    #expect(sizeText(999_600) == "1\u{A0}MB")
+    #expect(sizeText(19_640_000) == "19.6\u{A0}MB")
+    #expect(sizeText(20_010_000) == "20\u{A0}MB")
+    #expect(sizeText(999_960_000) == "1\u{A0}GB")
+    #expect(sizeText(1_430_000_000) == "1.4\u{A0}GB")
   }
 
   /// Guard what is said of the wait: how many come first, and not a word when none does.
