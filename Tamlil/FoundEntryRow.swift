@@ -48,6 +48,7 @@ struct FoundEntryRow: View {
         .fixedSize()
       Text(excerpt)
         .font(Theme.Style.foundLine)
+        .lineSpacing(Theme.Distance.foundLines)
         .foregroundStyle(Theme.ink)
         // So few words fit on a line of the largest text that two might end before
         // the Match.

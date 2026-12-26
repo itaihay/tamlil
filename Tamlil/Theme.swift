@@ -118,9 +118,17 @@ enum Theme {
 
   // MARK: Text styles
 
-  /// The text styles, all of them the system's font, growing with the phone's text
-  /// size. Text without one of them is `body`.
+  /// The text styles, all growing with the phone's text size. Text without one of them
+  /// is `body`.
+  ///
+  /// They are the system's font, except for what was said, which is set in Frank Ruhl
+  /// Libre, the face of Hebrew books and newspapers: speech becomes a text, and looks
+  /// like one. It is in `Fonts`, under its Open Font License, and `Info.plist` names it.
   enum Style {
+    /// The PostScript name of that face. With another, the system would use its own font
+    /// and say nothing, which `TranscriptFaceTests` guards against.
+    static let transcriptFace = "FrankRuhlLibre-Regular"
+
     /// The name of a page, where the system's bar does not show it.
     static let pageTitle = Font.largeTitle.bold()
 
@@ -143,11 +151,14 @@ enum Theme {
     /// Sentences and settings.
     static let body = Font.body
 
-    /// A Transcript, also while it is being recognized.
-    static let transcript = Font.body
+    /// A Transcript, also while it is being recognized, in the size the person chose
+    /// for all of them.
+    static func transcript(_ size: TextSize) -> Font {
+      .custom(transcriptFace, size: 20 * size.scale, relativeTo: .body)
+    }
 
     /// The line of a Transcript in which a search found the words.
-    static let foundLine = Font.callout
+    static let foundLine = Font.custom(transcriptFace, size: 17, relativeTo: .callout)
 
     /// What a notice says.
     static let notice = Font.callout
@@ -261,6 +272,13 @@ enum Theme {
 
     /// The least size of anything that can be tapped.
     static let touchTarget: CGFloat = 44
+
+    /// Between the lines of a Transcript, besides what its face leaves by itself. It
+    /// grows with the text.
+    static let transcriptLines: CGFloat = 7
+
+    /// The same for the line in which a search found the words.
+    static let foundLines: CGFloat = 4
 
     /// Between two Segments of a Transcript.
     static let segments: CGFloat = 14

@@ -13,6 +13,9 @@ struct TamlilApp: App {
   /// be made more often than that.
   private static let sharedRecordings = SharedRecordings()
 
+  /// How large every Transcript is set, wherever it is shown.
+  @State private var textSize = TextSizeSetting()
+
   @Environment(\.scenePhase) private var scenePhase
 
   init() { Theme.inkBarTitles() }
@@ -24,6 +27,7 @@ struct TamlilApp: App {
         sharedRecordings: Self.sharedRecordings
       )
       .tint(Theme.blue)
+      .environment(textSize)
       .task { await SharedLine.loader.load() }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {

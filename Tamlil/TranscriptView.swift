@@ -2,12 +2,17 @@ import SwiftUI
 import TamlilCore
 import UIKit
 
-/// Show a Transcript, with or without timestamps, and the two ways of taking
-/// it out of the app, with room beside them for whatever else can be done.
+/// Show a Transcript as a page to read, with or without timestamps, and the two ways of
+/// taking it out of the app in the bar at the bottom, with room beside them for whatever
+/// else can be done.
 ///
-/// Copy and Share give the lines that are on screen, with or without timestamps
-/// as they are there, but without the highlights of a search.
-struct TranscriptView<Actions: View>: View {
+/// Copy and Share give the lines that are on screen, with or without timestamps as they
+/// are there, but with each time in brackets at the start of its line, and without the
+/// highlights of a search.
+struct TranscriptView<Heading: View, Actions: View>: View {
+  /// The name of the Recording, for the bar once the heading is scrolled away.
+  let name: String
+
   let transcript: Transcript
   let includesTimestamps: Bool
 
@@ -19,8 +24,12 @@ struct TranscriptView<Actions: View>: View {
   /// are to be included from then on.
   let includeTimestamps: (Bool) -> Void
 
-  /// What else can be done with it, which is offered even when no speech was
-  /// found and there is no text to take.
+  /// What the page begins with, most often a `RecordingHeading`.
+  @ViewBuilder let heading: Heading
+
+  /// What else can be done with it, before Copy and Share, which are symbols alone if
+  /// there is anything. It is offered even when no speech was found and there is no text
+  /// to take.
   @ViewBuilder let actions: Actions
 
   /// The search that is on, if any.
@@ -33,118 +42,179 @@ struct TranscriptView<Actions: View>: View {
 
   @FocusState private var isTyping: Bool
 
+  @Environment(TextSizeSetting.self) private var textSize: TextSizeSetting?
+
+  private var hasActions: Bool { Actions.self != EmptyView.self }
+
   var body: some View {
     if transcript.segments.isEmpty {
-      VStack(spacing: Theme.Distance.parts) {
-        Text("No speech found.")
-          .foregroundStyle(Theme.ink)
-        actions
-          .quietButtons()
-      }
-    } else {
-      let shown = transcript.text(includingTimestamps: includesTimestamps)
-
-      VStack(spacing: Theme.Distance.parts) {
-        if let current = search {
-          TranscriptSearchBar(
-            search: Binding {
-              search ?? current
-            } set: {
-              // The field may still report its text while the search closes.
-              if search != nil { search = $0 }
-            }, isTyping: $isTyping
-          ) { steps in
-            // Whoever steps through the Matches has done typing.
-            isTyping = false
-            search?.move(by: steps)
-            showCurrentMatch(animated: true)
-          } close: {
-            search = nil
-          }
-        }
-
-        lines
-
-        // Out of the way of the keyboard, which leaves little room for the
-        // lines as it is.
-        if !isTyping {
-          // On lines of their own above and below Copy and Share, because they
-          // do not all fit beside each other on every phone.
-          Button(
-            includesTimestamps ? "Hide Timestamps" : "Show Timestamps", systemImage: "clock"
-          ) {
-            includeTimestamps(!includesTimestamps)
-          }
-          .quietButtons()
-
-          HStack(spacing: Theme.Distance.buttons) {
-            Button("Copy", systemImage: "document.on.document") {
-              UIPasteboard.general.string = shown
-            }
-            ShareLink(item: shown)
-          }
-          .quietButtons()
-
-          actions
-            .quietButtons()
-        }
+      page {
+        EmptyPage(
+          title: "No speech found", symbol: "waveform.slash",
+          advice: "Tamlil heard no words in this recording.")
       }
       .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Button("Search", systemImage: "magnifyingglass") {
-            if search == nil {
-              search = TranscriptSearch(transcript, typed: "")
-            } else {
-              isTyping = true
+        if hasActions {
+          ToolbarSpacer(.flexible, placement: .bottomBar)
+          ToolbarItemGroup(placement: .bottomBar) { actions }
+          ToolbarSpacer(.flexible, placement: .bottomBar)
+        }
+      }
+    } else {
+      page { paragraphs }
+        .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            Button("Search", systemImage: "magnifyingglass") {
+              if search == nil {
+                search = TranscriptSearch(transcript, typed: "")
+              } else {
+                isTyping = true
+              }
             }
           }
         }
-      }
-      .onAppear {
-        guard !hasOpened else { return }
-        hasOpened = true
-        guard let openingWords else { return }
-        search = TranscriptSearch(transcript, typed: openingWords)
-        showCurrentMatch(animated: false)
-      }
-      .onChange(of: search?.typed) { old, new in
-        // Only for what is typed here, and not when the search opens or closes.
-        if old != nil, new != nil { showCurrentMatch(animated: false) }
-      }
+        .toolbar {
+          // Out of the way of the keyboard, which leaves little room for the text as
+          // it is.
+          if !isTyping {
+            // One on each side, for the bar to stand in the middle.
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItemGroup(placement: .bottomBar) { barButtons }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+          }
+        }
+        .onAppear {
+          guard !hasOpened else { return }
+          hasOpened = true
+          guard let openingWords else { return }
+          search = TranscriptSearch(transcript, typed: openingWords)
+          showCurrentMatch(animated: false)
+        }
+        .onChange(of: search?.typed) { old, new in
+          // Only for what is typed here, and not when the search opens or closes.
+          if old != nil, new != nil { showCurrentMatch(animated: false) }
+        }
     }
   }
 
-  /// The Transcript, one line per Segment.
-  private var lines: some View {
-    ScrollView {
-      // Lazy, and one view per line, because a Transcript may run to hours, and
-      // so that a line can be scrolled to.
-      LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(transcript.segments.indices, id: \.self) { index in
-          Text(line(index))
-            .font(Theme.Style.transcript)
-            .foregroundStyle(Theme.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
-      .scrollTargetLayout()
+  /// Lay out `content` below the heading.
+  private func page(@ViewBuilder content: () -> some View) -> some View {
+    ReadingPage(name: name, position: $position) {
+      heading
+    } underHeading: {
+      // MARK: The player goes here (#105)
+      EmptyView()
+    } content: {
+      content()
+    }
+  }
+
+  /// The Transcript, one paragraph per Segment.
+  private var paragraphs: some View {
+    ForEach(transcript.segments.indices, id: \.self) { index in
+      let segment = transcript.segments[index]
+      SegmentParagraph(
+        text: text(of: index), time: includesTimestamps ? segment.startText : nil,
+        latestTime: transcript.segments.last?.startText
+      )
       .textSelection(.enabled)
     }
-    .scrollPosition($position)
-    .scrollDismissesKeyboard(.immediately)
-    // The text is Hebrew, so it starts at the right edge whatever the
-    // language of the interface around it.
-    .environment(\.layoutDirection, .rightToLeft)
   }
 
-  /// Write out the line of the Segment at `index`, with any Matches in it
-  /// highlighted.
-  private func line(_ index: Int) -> AttributedString {
-    let segment = transcript.segments[index]
+  /// Write out the Segment at `index`, with any Matches in it highlighted.
+  private func text(of index: Int) -> AttributedString {
     let highlights = search?.highlights(in: index) ?? TranscriptSearch.Highlights()
-    return AttributedString(time: segment.prefix(includingTimestamp: includesTimestamps))
-      + AttributedString(
-        segment.text, highlighting: highlights.ranges, current: highlights.current)
+    return AttributedString(
+      transcript.segments[index].text, highlighting: highlights.ranges,
+      current: highlights.current)
+  }
+
+  /// The field of the search that is on, above the page.
+  @ViewBuilder private var searchBar: some View {
+    if let current = search {
+      TranscriptSearchBar(
+        search: Binding {
+          search ?? current
+        } set: {
+          // The field may still report its text while the search closes.
+          if search != nil { search = $0 }
+        }, isTyping: $isTyping
+      ) { steps in
+        // Whoever steps through the Matches has done typing.
+        isTyping = false
+        search?.move(by: steps)
+        showCurrentMatch(animated: true)
+      } close: {
+        search = nil
+      }
+      .padding(.horizontal, Theme.Distance.inset)
+      .padding(.vertical, Theme.Distance.close)
+      .background(Theme.paper)
+    }
+  }
+
+  /// What the bar offers. In words too where there is room, which a bar leaves out unless
+  /// it is told.
+  @ViewBuilder private var barButtons: some View {
+    actions
+    if hasActions {
+      copyButton
+        .labelStyle(.iconOnly)
+      shareButton
+        .labelStyle(.iconOnly)
+    } else {
+      copyButton
+        .labelStyle(.titleAndIcon)
+      shareButton
+        .labelStyle(.titleAndIcon)
+    }
+    textOptions
+  }
+
+  private var copyButton: some View {
+    Button("Copy", systemImage: "document.on.document") {
+      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+    }
+  }
+
+  private var shareButton: some View {
+    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+      Label("Share", systemImage: "square.and.arrow.up")
+    }
+  }
+
+  /// Offer how the text is shown: the timestamps of this Transcript, and the size of
+  /// every Transcript.
+  private var textOptions: some View {
+    Menu {
+      Toggle(
+        "Timestamps",
+        isOn: Binding {
+          includesTimestamps
+        } set: {
+          includeTimestamps($0)
+        })
+      if let textSize {
+        // A list of the sizes and not a smaller and a larger A, so that the one that is
+        // on is seen, and heard.
+        Section("Text Size") {
+          Picker("Text Size", selection: Bindable(textSize).size) {
+            ForEach(TextSize.allCases, id: \.self) { size in
+              Text(size.label)
+            }
+          }
+          .pickerStyle(.inline)
+          .labelsHidden()
+        }
+      }
+    } label: {
+      Label("Text Options", systemImage: "textformat.size")
+        .labelStyle(.iconOnly)
+    }
+    // It stays open, for the person to see what each choice does to the text behind it.
+    .menuActionDismissBehavior(.disabled)
   }
 
   /// Scroll to the current Match, if there is one, and have VoiceOver read out
@@ -166,15 +236,15 @@ struct TranscriptView<Actions: View>: View {
 }
 
 extension TranscriptView where Actions == EmptyView {
-  /// Show a Transcript with nothing to do but copy it, share it, and show or
-  /// hide its timestamps.
+  /// Show a Transcript with nothing to do but copy it, share it, and choose how its text
+  /// is shown.
   init(
-    transcript: Transcript, includesTimestamps: Bool, openingWords: String?,
-    includeTimestamps: @escaping (Bool) -> Void
+    name: String, transcript: Transcript, includesTimestamps: Bool, openingWords: String?,
+    includeTimestamps: @escaping (Bool) -> Void, @ViewBuilder heading: () -> Heading
   ) {
     self.init(
-      transcript: transcript, includesTimestamps: includesTimestamps, openingWords: openingWords,
-      includeTimestamps: includeTimestamps
+      name: name, transcript: transcript, includesTimestamps: includesTimestamps,
+      openingWords: openingWords, includeTimestamps: includeTimestamps, heading: heading
     ) {
       EmptyView()
     }

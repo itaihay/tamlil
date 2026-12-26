@@ -3,12 +3,16 @@ import TamlilCore
 import TamlilEngine
 
 /// Say what Tamlil is made of: that it works on the phone alone, where Shortcuts
-/// finds its Action, and which speech model it uses, with the credit that the model's
-/// licence requires and whether it is loaded.
+/// finds its Action, which speech model it uses, with the credit that the model's
+/// licence requires and whether it is loaded, and which typeface it sets Transcripts in.
 struct AboutScreen: View {
   let loader: ModelLoader<Transcriber<SpeechModel>>
 
   private let credit = ModelCredit.speechModel
+
+  /// Where the face of the Transcripts comes from, with its authors and its licence. The
+  /// licence is also in the bundle, beside the face, as it asks to be.
+  private static let facePage = URL(string: "https://github.com/fontef/frankruhllibre")!
 
   /// The version of the app, as its Info.plist has it.
   private var version: String? {
@@ -71,6 +75,23 @@ struct AboutScreen: View {
         }
       } header: {
         Text("Speech model")
+          .foregroundStyle(Theme.ink2)
+      }
+      .sheetCells()
+      Section {
+        Link(destination: Self.facePage) {
+          HStack(spacing: Theme.Distance.besideText) {
+            lines("Frank Ruhl Libre", detail: "SIL Open Font License 1.1")
+              .frame(maxWidth: .infinity, alignment: .leading)
+            leavesTheApp
+          }
+        }
+        .accessibilityHint("Opens the typeface's page")
+      } header: {
+        Text("Typeface of the transcripts")
+          .foregroundStyle(Theme.ink2)
+      } footer: {
+        Text("Copyright 2015 The Frank Ruhl Libre Project Authors")
           .foregroundStyle(Theme.ink2)
       }
       .sheetCells()

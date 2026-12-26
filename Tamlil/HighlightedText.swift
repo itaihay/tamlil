@@ -26,11 +26,4 @@ extension AttributedString {
     }
     append(AttributedString(text[written...]))
   }
-
-  /// Write out the `time` at the start of a line of a Transcript, quieter than what
-  /// was said.
-  init(time: String) {
-    self.init(time)
-    self.foregroundColor = Theme.ink3
-  }
 }

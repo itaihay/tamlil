@@ -6,7 +6,7 @@ import TamlilCore
 struct LiveTextView: View {
   let text: LiveText
 
-  /// Whether each line starts with its time, as it will in the Transcript.
+  /// Whether each Segment has its time beside it, as it will in the Transcript.
   let includesTimestamps: Bool
 
   @State private var position = ScrollPosition(edge: .bottom)
@@ -19,22 +19,17 @@ struct LiveTextView: View {
     ScrollView {
       // Lazy, and one view per line, because the text is updated many times
       // a second and may run to hours: only the lines in view are laid out.
-      LazyVStack(alignment: .leading, spacing: 0) {
+      LazyVStack(alignment: .leading, spacing: Theme.Distance.segments) {
         // Segments are only ever added at the end, so an index stands for
         // the same Segment throughout.
         ForEach(text.segments.indices, id: \.self) { index in
-          line(text.segments[index])
-            .foregroundStyle(Theme.ink)
+          paragraph(text.segments[index], ink: Theme.ink)
         }
         if let unfinished = text.unfinished {
-          line(unfinished)
-            .foregroundStyle(Theme.ink3)
+          paragraph(unfinished, ink: Theme.ink3)
         }
       }
     }
-    // The text is Hebrew, so it starts at the right edge whatever the
-    // language of the interface around it.
-    .environment(\.layoutDirection, .rightToLeft)
     .scrollPosition($position)
     .onChange(of: text) {
       if isFollowing { position.scrollTo(edge: .bottom) }
@@ -57,13 +52,10 @@ struct LiveTextView: View {
   }
 
   /// Show one Segment as the finished Transcript will.
-  private func line(_ segment: Segment) -> some View {
-    Text(
-      AttributedString(time: segment.prefix(includingTimestamp: includesTimestamps))
-        + AttributedString(segment.text)
-    )
-    .font(Theme.Style.transcript)
-    .frame(maxWidth: .infinity, alignment: .leading)
+  private func paragraph(_ segment: Segment, ink: Color) -> some View {
+    SegmentParagraph(
+      text: AttributedString(segment.text), time: includesTimestamps ? segment.startText : nil,
+      latestTime: (text.unfinished ?? text.segments.last)?.startText, ink: ink)
   }
 }
 
