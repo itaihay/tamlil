@@ -38,16 +38,6 @@ extension LibraryTests {
     try FileManager.default.moveItem(at: aside, to: directory)
   }
 
-  /// Run `body` while nothing can be written about `entry`, or deleted of it,
-  /// because its files are elsewhere.
-  private func withoutFiles(of entry: Entry, _ body: () throws -> Void) throws {
-    let folder = root.appending(path: "Library/Entries/\(entry.id.uuidString)")
-    let aside = root.appending(path: "Aside")
-    try FileManager.default.moveItem(at: folder, to: aside)
-    try body()
-    try FileManager.default.moveItem(at: aside, to: folder)
-  }
-
   // MARK: Making Folders
 
   /// Guard sorting itself: every place shows what is directly in it, Folders by

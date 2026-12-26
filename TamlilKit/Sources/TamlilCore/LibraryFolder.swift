@@ -6,8 +6,8 @@ import Foundation
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: Codable, Sendable {
-  /// 2 added `includesTimestamps`, and 3 `folder`.
-  static let currentFormat = 3
+  /// 2 added `includesTimestamps`, 3 `folder`, and 4 `tags`.
+  static let currentFormat = 4
 
   fileprivate(set) var formatVersion = currentFormat
   var name: String
@@ -34,6 +34,9 @@ struct EntryDetails: Codable, Sendable {
   /// before there were Folders is. One that does not exist means the main page
   /// too, and is kept in case the list of Folders can be read again.
   var folder: UUID?
+
+  /// Its Tags in order, or `nil` in an Entry from before there were any.
+  var tags: [Tag]?
 
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {

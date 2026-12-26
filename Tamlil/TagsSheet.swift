@@ -1,0 +1,114 @@
+import SwiftUI
+import TamlilCore
+import TamlilEngine
+
+/// Let the person put Tags on one Entry or several, or take them off, by picking
+/// one they already use or typing a name. Each tap takes effect at once.
+struct TagsSheet: View {
+  let library: Library<SpeechModel>
+  let entries: Set<Entry.ID>
+
+  /// Called when the person is done.
+  let close: () -> Void
+
+  @State private var typed = ""
+
+  /// Whether the last change could not be written for every Entry.
+  @State private var hasFailed = false
+
+  @FocusState private var isTyping: Bool
+
+  var body: some View {
+    let newTag = library.newTag(named: typed)
+    let tags = library.tags(matching: typed)
+
+    NavigationStack {
+      List {
+        Section {
+          TextField("Tag Name", text: $typed)
+            .focused($isTyping)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .onSubmit(putTyped)
+          if let newTag {
+            Button("Create “\(newTag.name)”", systemImage: "plus", action: putTyped)
+          }
+        } footer: {
+          if hasFailed {
+            Text("Not every recording was changed. Check that there is enough free space.")
+              .foregroundStyle(.red)
+          } else if tags.isEmpty, newTag == nil {
+            Text("Type a name to make your first tag.")
+          }
+        }
+        if !tags.isEmpty {
+          Section {
+            ForEach(tags) { row(for: $0) }
+          }
+        }
+      }
+      .navigationTitle("Tags")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+      }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
+  /// Show `tag` with a mark that says whether all of the Entries have it or only
+  /// some. A tap puts it on the rest, or takes it off all of them.
+  private func row(for tag: Tag) -> some View {
+    let spread = library.spread(of: tag.id, over: entries)
+    return Button {
+      change {
+        if spread == .all {
+          try library.takeTag(tag.id, off: entries)
+        } else {
+          try library.putTag(named: tag.name, on: entries)
+        }
+      }
+    } label: {
+      HStack {
+        Text(tag.name)
+        Spacer()
+        if spread != .none {
+          Image(systemName: spread == .all ? "checkmark" : "minus")
+            .foregroundStyle(Color.accentColor)
+        }
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(tag.name)
+    .accessibilityValue(spread == .some ? "On some of the recordings" : "")
+    .accessibilityAddTraits(spread == .all ? [.isButton, .isSelected] : .isButton)
+  }
+
+  /// Put on the Tag whose name is typed, whether or not there is one yet, and
+  /// make way for the next.
+  private func putTyped() {
+    change {
+      try library.putTag(named: typed, on: entries)
+      // Submitting takes the keyboard away.
+      isTyping = true
+    }
+  }
+
+  /// Make a `change` to the Tags of the Entries, and clear what is typed unless it
+  /// may have to be tried again.
+  private func change(_ change: () throws -> Void) {
+    do {
+      try withAnimation {
+        try change()
+        typed = ""
+        hasFailed = false
+      }
+    } catch TagFailure.blankName {
+      // Nothing was typed, and so nothing is made.
+    } catch {
+      withAnimation { hasFailed = true }
+    }
+  }
+}

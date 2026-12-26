@@ -3,7 +3,7 @@ import Observation
 
 /// Keep the Recordings a person adds, transcribe them one after another, hold
 /// on to their Transcripts, or to one that was made elsewhere, and keep them
-/// sorted into the person's Folders.
+/// sorted into the person's Folders and under their Tags.
 ///
 /// Everything a screen shows of an Entry comes from here, and everything here
 /// is on disk before it is shown, except how far the running Transcription
@@ -27,8 +27,15 @@ public final class Library<R: Recognizer & Sendable> {
     var entry: Entry {
       Entry(
         id: id, name: details.name, dateAdded: details.dateAdded, state: details.state,
-        progress: progress, liveText: liveText, options: details.options)
+        progress: progress, liveText: liveText, options: details.options, tags: tags)
     }
+
+    var tags: [Tag] { details.tags ?? [] }
+
+    func has(_ tag: Tag.ID) -> Bool { tags.contains { $0.id == tag } }
+
+    /// Whether it has every one of `tags`.
+    func hasAll(_ tags: Set<Tag.ID>) -> Bool { tags.allSatisfy(has) }
   }
 
   /// Every Entry, the most recently added first.
@@ -70,6 +77,9 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Folder that is searched, or `nil` for the whole Library.
   private var searchedPlace: Folder.ID?
 
+  /// The Tags that what is found has to have.
+  private var searchedTags: Set<Tag.ID> = []
+
   /// What the last search to be done found out about each Entry, and the words
   /// it was for, which are the ones before `words` while those are looked for.
   private var completed: (words: SearchWords, findings: [Entry.ID: Finding])?
@@ -104,6 +114,7 @@ public final class Library<R: Recognizer & Sendable> {
     folder.removeLeftovers()
     records = folder.readAll().map { Record(id: $0.id, details: $0.details) }
     records.sort(by: Self.isNewer)
+    unifyTags()
 
     // Whatever stopped the app may have been the Recording itself, so these
     // are left for the person to try again and not taken up at every launch.
@@ -363,6 +374,149 @@ public final class Library<R: Recognizer & Sendable> {
     guard canChangeFolders else { throw .unreadableFolders }
   }
 
+  // MARK: - Tags
+
+  /// Every Tag that any Entry has, in order.
+  public var tags: [Tag] {
+    var found: Set<Tag> = []
+    for record in records { found.formUnion(record.tags) }
+    return found.sorted()
+  }
+
+  /// Return the Tags whose names contain what the person has `typed` of one, or
+  /// all of them if that is blank.
+  public func tags(matching typed: String) -> [Tag] {
+    guard let wanted = Tag(typed: typed) else { return tags }
+    return tags.filter {
+      $0.name.range(of: wanted.name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+  }
+
+  /// Return the Tag that would come into being with the name `typed`, or `nil` if
+  /// that is blank or there is a Tag of that name.
+  public func newTag(named typed: String) -> Tag? {
+    guard let tag = Tag(typed: typed), existingTag(tag.id) == nil else { return nil }
+    return tag
+  }
+
+  /// Return the Entries that have all of `tags`, wherever they are, the most
+  /// recently added first.
+  public func entries(with tags: Set<Tag.ID>) -> [Entry] {
+    records.filter { $0.hasAll(tags) }.map(\.entry)
+  }
+
+  /// Return `picked` and every Tag that can be picked beside them and leave an
+  /// Entry that has them all, in order.
+  public func tags(alongside picked: Set<Tag.ID>) -> [Tag] {
+    var left = picked
+    for record in records where record.hasAll(picked) { left.formUnion(record.tags.map(\.id)) }
+    return tags.filter { left.contains($0.id) }
+  }
+
+  /// Say whether all of the Entries `ids` have the Tag `tag`, or only some.
+  public func spread(of tag: Tag.ID, over ids: Set<Entry.ID>) -> TagSpread {
+    let concerned = records.filter { ids.contains($0.id) }
+    let count = concerned.count { $0.has(tag) }
+    return count == 0 ? .none : count == concerned.count ? .all : .some
+  }
+
+  /// Return the name of the Folder the Entry `id` is in, or `nil` if that is the
+  /// main page.
+  public func folderName(of id: Entry.ID) -> String? {
+    record(id)?.details.folder.flatMap(tree.folder)?.name
+  }
+
+  /// Put the Tag named `name` on those of the Entries `ids` that lack it.
+  ///
+  /// If there is a Tag of that name it is used as it is spelled, and otherwise it
+  /// comes into being. Transcriptions go on undisturbed, as they do through every
+  /// change to Tags.
+  public func putTag(named name: String, on ids: Set<Entry.ID>) throws(TagFailure) {
+    guard let typed = Tag(typed: name) else { throw .blankName }
+    let tag = existingTag(typed.id) ?? typed
+    try changeTags(where: { ids.contains($0.id) && !$0.has(tag.id) }) { $0.append(tag) }
+  }
+
+  /// Take the Tag `tag` off those of the Entries `ids` that have it.
+  public func takeTag(_ tag: Tag.ID, off ids: Set<Entry.ID>) throws(TagFailure) {
+    try changeTags(where: { ids.contains($0.id) && $0.has(tag) }) { tags in
+      tags.removeAll { $0.id == tag }
+    }
+  }
+
+  /// Give the Tag `id` the name `name`, without the spaces and line breaks around
+  /// it, on every Entry that has it, and return the Tag it is then, or `nil` if
+  /// there was no such Tag.
+  ///
+  /// With `joining`, a Tag that has the name already becomes one with it, under
+  /// the spelling that one has.
+  ///
+  /// - Throws: `nameTaken` when there is such a Tag and `joining` is false, and
+  ///   nothing has changed. After `notWritten` both names may be in use.
+  @discardableResult
+  public func renameTag(
+    _ id: Tag.ID, to name: String, joining: Bool = false
+  ) throws(TagFailure) -> Tag? {
+    guard var renamed = Tag(typed: name) else { throw .blankName }
+    guard existingTag(id) != nil else { return nil }
+    if renamed.id != id, let other = existingTag(renamed.id) {
+      guard joining else { throw .nameTaken(other) }
+      renamed = other
+    }
+    let tag = renamed
+    // Even where the name looks the same, since `unifyTags()` may have made it so
+    // in memory alone.
+    try changeTags(where: { $0.has(id) }) { tags in
+      tags.removeAll { $0.id == id || $0.id == tag.id }
+      tags.append(tag)
+    }
+    return tag
+  }
+
+  /// Take the Tag `id` off every Entry, which are otherwise left as they are.
+  public func removeTag(_ id: Tag.ID) throws(TagFailure) {
+    try takeTag(id, off: Set(records.map(\.id)))
+  }
+
+  private func existingTag(_ id: Tag.ID) -> Tag? {
+    for record in records {
+      if let tag = record.tags.first(where: { $0.id == id }) { return tag }
+    }
+    return nil
+  }
+
+  /// Change the Tags of every Entry that is `concerned`, on disk and then in
+  /// memory, one Entry after another until one cannot be written.
+  private func changeTags(
+    where concerned: (Record) -> Bool, _ change: (inout [Tag]) -> Void
+  ) throws(TagFailure) {
+    for record in records where concerned(record) {
+      var details = record.details
+      var tags = record.tags
+      change(&tags)
+      details.tags = tags.sorted()
+      guard (try? folder.write(details, of: record.id)) != nil else {
+        unifyTags()
+        throw .notWritten
+      }
+      update(record.id) { $0.details = details }
+    }
+  }
+
+  /// See to it that each Tag has one spelling, the one on the most recent Entry
+  /// that has it, and that the Tags of every Entry are in order.
+  ///
+  /// Only a change of capitals that was cut short leaves two spellings. They stay
+  /// on disk, where renaming the Tag again puts them right.
+  private func unifyTags() {
+    var spellings: [Tag.ID: Tag] = [:]
+    for index in records.indices {
+      guard let tags = records[index].details.tags else { continue }
+      for tag in tags where spellings[tag.id] == nil { spellings[tag.id] = tag }
+      records[index].details.tags = tags.compactMap { spellings[$0.id] }.sorted()
+    }
+  }
+
   // MARK: - Searching
 
   /// Whether a search is on, even if it has yet to find out anything.
@@ -377,6 +531,7 @@ public final class Library<R: Recognizer & Sendable> {
   public var searchResults: SearchResults? {
     guard let completed else { return nil }
     var found = records(inside: searchedPlace).compactMap { record -> FoundEntry? in
+      guard record.hasAll(searchedTags) else { return nil }
       let finding = completed.findings[record.id]
       let name = record.details.name
       // Only an Entry added or renamed since is left to look at here.
@@ -398,13 +553,18 @@ public final class Library<R: Recognizer & Sendable> {
   }
 
   /// Search the names and the Transcripts of all Entries inside `place`, at any
-  /// depth, for what was `typed`, in place of anything searched for before, or
-  /// end the search if that holds nothing to search for.
+  /// depth, that have all of `tags`, for what was `typed`, in place of anything
+  /// searched for before, or end the search if that holds nothing to search for.
   ///
   /// It returns at once, and `searchResults` changes when the search is done.
   /// The Transcripts stay in memory until the search ends.
-  public func search(for typed: String, in place: Folder.ID? = nil) {
+  public func search(
+    for typed: String, in place: Folder.ID? = nil, with tags: Set<Tag.ID> = []
+  ) {
     guard let words = SearchWords(typed) else { return endSearch() }
+    // Entries without the Tags are looked at too and only left out of the
+    // results, which can then follow the Tags without another search.
+    searchedTags = tags
     guard words != self.words || place != searchedPlace else { return }
     // What was found elsewhere says nothing about this place.
     if place != searchedPlace { completed = nil }
@@ -419,6 +579,7 @@ public final class Library<R: Recognizer & Sendable> {
     searcher = nil
     words = nil
     searchedPlace = nil
+    searchedTags = []
     completed = nil
   }
 

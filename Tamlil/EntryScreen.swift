@@ -15,17 +15,24 @@ struct EntryScreen: View {
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
+  /// Called when the person asks to put Tags on the Entry or take them off.
+  let onTag: () -> Void
+
   var body: some View {
     if let entry = library.entries.first(where: { $0.id == id }) {
-      content(of: entry)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .navigationTitle(entry.name)
-        .navigationBarTitleDisplayMode(.inline)
-        // What tapping the name opens.
-        .toolbarTitleMenu {
-          Button("Rename", systemImage: "pencil") { onRename(entry) }
-        }
+      VStack(spacing: 16) {
+        tagsButton(for: entry)
+        content(of: entry)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .padding()
+      .navigationTitle(entry.name)
+      .navigationBarTitleDisplayMode(.inline)
+      // What tapping the name opens.
+      .toolbarTitleMenu {
+        Button("Rename", systemImage: "pencil") { onRename(entry) }
+        Button("Tags", systemImage: "tag", action: onTag)
+      }
     }
   }
 
@@ -52,6 +59,19 @@ struct EntryScreen: View {
     case .interrupted:
       unfinished("The transcription was interrupted.")
     }
+  }
+
+  /// Show the Tags of `entry`, or where to add the first.
+  private func tagsButton(for entry: Entry) -> some View {
+    Button(action: onTag) {
+      if entry.tags.isEmpty {
+        Label("Add Tags", systemImage: "tag")
+      } else {
+        TagLine(tags: entry.tags)
+      }
+    }
+    .font(.footnote)
+    .buttonStyle(.borderless)
   }
 
   private var cancelButton: some View {

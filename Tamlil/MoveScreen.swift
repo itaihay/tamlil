@@ -8,8 +8,9 @@ struct MoveScreen: View {
   let library: Library<SpeechModel>
   let contents: Set<LibraryContent>
 
-  /// The place `contents` are in, where moving them would do nothing.
-  let origin: Folder.ID?
+  /// The places `contents` are in. If there is only one, moving them there would
+  /// do nothing.
+  let origins: Set<Folder.ID?>
 
   /// The Folders opened so far, one inside the other.
   @Binding var path: [Folder.ID]
@@ -43,7 +44,7 @@ struct MoveScreen: View {
     .safeAreaInset(edge: .bottom) {
       Button("Move Here") { move(place) }
         .buttonStyle(.borderedProminent)
-        .disabled(place == origin)
+        .disabled(origins == [place])
         .frame(maxWidth: .infinity)
         .padding()
         .background(.bar)

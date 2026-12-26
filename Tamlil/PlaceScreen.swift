@@ -23,10 +23,17 @@ enum LibraryRequest {
   case rename(LibraryContent)
   case delete(LibraryContent)
   case move(LibraryContent)
+  /// Put Tags on this Entry or take them off.
+  case tag(Entry.ID)
+  /// Change this Tag on every Entry.
+  case renameTag(Tag)
+  case removeTag(Tag)
 }
 
 /// List what is in one place of the Library, the main page or a Folder: its
-/// Folders, and below them its Entries, or what a search finds inside it.
+/// Folders, and below them its Entries, or what a search finds inside it. The
+/// main page has the Tags above them, and lists the Entries that have the picked
+/// ones instead once there are any.
 struct PlaceScreen<Controls: View>: View {
   let library: Library<SpeechModel>
 
@@ -53,14 +60,19 @@ struct PlaceScreen<Controls: View>: View {
   @Binding var isSelecting: Bool
   @Binding var selection: Set<LibraryContent>
 
+  /// The Tags that are picked, which are none in a Folder.
+  @Binding var picked: Set<Tag.ID>
+
   let ask: (LibraryRequest) -> Void
 
   /// What is shown below the list.
   @ViewBuilder let controls: Controls
 
   var body: some View {
-    let folders = results == nil ? library.folders(in: place) : []
-    let entries = results == nil ? library.entries(in: place) : []
+    let isTagged = !picked.isEmpty
+    let folders = results == nil && !isTagged ? library.folders(in: place) : []
+    let entries =
+      results != nil ? [] : isTagged ? library.entries(with: picked) : library.entries(in: place)
     let isEmpty = folders.isEmpty && entries.isEmpty
 
     ScrollViewReader { list in
@@ -78,7 +90,9 @@ struct PlaceScreen<Controls: View>: View {
           Section {
             ForEach(entries) { entry in
               row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: nil)) {
-                EntryRow(entry: entry, found: nil)
+                EntryRow(
+                  entry: entry, found: nil,
+                  folderName: isTagged ? library.folderName(of: entry.id) : nil)
               }
               .listRowBackground(
                 entry.id == highlighted ? Color.accentColor.opacity(0.25) : nil)
@@ -91,7 +105,7 @@ struct PlaceScreen<Controls: View>: View {
             // Transcript.
             let words = found.spoken == nil ? nil : results.words.typed
             row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
-              EntryRow(entry: found.entry, found: found)
+              EntryRow(entry: found.entry, found: found, folderName: found.folderName)
             }
           }
         }
@@ -101,21 +115,28 @@ struct PlaceScreen<Controls: View>: View {
           if results.entries.isEmpty {
             ContentUnavailableView.search(text: results.words.typed)
           }
+        } else if isEmpty, isTagged {
+          ContentUnavailableView(
+            "No Recordings", systemImage: "tag",
+            description: Text("None of your recordings has all of these tags."))
         } else if isEmpty {
           emptyPlace
         }
       }
       .scrollDismissesKeyboard(.immediately)
+      .safeAreaInset(edge: .top, spacing: 0) { tagBar }
       .safeAreaInset(edge: .bottom) { controls }
       .onChange(of: highlighted) { showHighlighted(in: list) }
-      // Until a search has ended, the Entry may not be in the list.
-      .onChange(of: results == nil) { showHighlighted(in: list) }
+      // Until a search has ended and no Tag is picked, the Entry may not be in
+      // the list.
+      .onChange(of: results == nil && !isTagged) { showHighlighted(in: list) }
       // Asked again on appearing, because a list that is off the screen may not
       // scroll, and the one with the Entry may only now have been opened.
       .onAppear { showHighlighted(in: list) }
     }
     .navigationTitle(library.title(of: place))
-    .navigationBarTitleDisplayMode(place == nil ? .large : .inline)
+    // A large title would disappear behind the row of Tags.
+    .navigationBarTitleDisplayMode(place == nil && library.tags.isEmpty ? .large : .inline)
     .navigationBarBackButtonHidden(isSelecting)
     // Always in view above the list, because Add File takes the bottom.
     .searchable(
@@ -132,7 +153,10 @@ struct PlaceScreen<Controls: View>: View {
         }
       } else if results == nil {
         ToolbarItemGroup(placement: .topBarTrailing) {
-          Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+          // It would not be seen while the Folders are not.
+          if !isTagged {
+            Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+          }
           if !isEmpty {
             Button("Select") {
               selection = []
@@ -141,6 +165,18 @@ struct PlaceScreen<Controls: View>: View {
           }
         }
       }
+    }
+  }
+
+  /// The Tags to pick from, or during a search only the picked ones, since any
+  /// other might leave nothing of what was found.
+  @ViewBuilder private var tagBar: some View {
+    let tags = place == nil ? library.tags(alongside: picked) : []
+    let offered = results == nil ? tags : tags.filter { picked.contains($0.id) }
+    if !offered.isEmpty {
+      TagBar(tags: offered, picked: $picked, ask: ask)
+        // What is selected has to stay in the list.
+        .disabled(isSelecting)
     }
   }
 
@@ -172,6 +208,9 @@ struct PlaceScreen<Controls: View>: View {
         .contextMenu {
           Button("Rename", systemImage: "pencil") { ask(.rename(content)) }
           Button("Move", systemImage: "folder") { ask(.move(content)) }
+          if case .entry(let id) = content {
+            Button("Tags", systemImage: "tag") { ask(.tag(id)) }
+          }
           Button("Delete", systemImage: "trash", role: .destructive) { ask(.delete(content)) }
         }
     }
@@ -244,18 +283,24 @@ extension Library {
 
 extension Folder {
   /// How many Entries it holds, in words.
-  var recordingCountText: String {
-    entryCount == 1 ? "1 recording" : "\(entryCount) recordings"
-  }
+  var recordingCountText: String { Tamlil.recordingCountText(entryCount) }
+}
+
+/// Write out how many Entries there are, in words.
+func recordingCountText(_ count: Int) -> String {
+  count == 1 ? "1 recording" : "\(count) recordings"
 }
 
 /// Show one Entry in the list: its name, when it was added, and where its
 /// Transcription stands or, if a search found the words in its Transcript, the
-/// first line that has them and how often they occur. What a search found in
-/// several places has the name of its Folder too.
+/// first line that has them and how often they occur. Below are its Tags, if any,
+/// and in a list from several places the name of its Folder.
 private struct EntryRow: View {
   let entry: Entry
   let found: FoundEntry?
+
+  /// The name of the Folder it is in, if that is to be shown.
+  let folderName: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -280,7 +325,12 @@ private struct EntryRow: View {
       }
       .font(.footnote)
       .foregroundStyle(.secondary)
-      if let folderName = found?.folderName {
+      if !entry.tags.isEmpty {
+        TagLine(tags: entry.tags)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      }
+      if let folderName {
         Label(folderName, systemImage: "folder")
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -289,6 +339,8 @@ private struct EntryRow: View {
         ProgressView(value: entry.progress)
       }
     }
+    // Otherwise the line below a row with a labelled icon starts further in.
+    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
   }
 
   /// Write out the line in which the first Match begins, leaving out words at
