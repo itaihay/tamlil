@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// Turn streamed speech into text.
 ///
@@ -33,12 +32,9 @@ public protocol RecognizerStream {
   mutating func finish() -> [Segment]
 }
 
-/// Run Transcriptions against one recognizer, one at a time.
+/// Feed a Recording to a recognizer, Block by Block.
 ///
-/// Being an actor is what makes a Transcription requested while another is
-/// running wait its turn: the recognizer never serves two Recordings at
-/// once, whoever asks. That holds only among requests made of one instance,
-/// so everything that transcribes with a recognizer shares one transcriber.
+/// The app reaches it only through the `Line`, which decides what runs when.
 ///
 /// A Transcription is synchronous work on this actor: it occupies one thread
 /// of the concurrency pool from start to end, which is tolerable only
@@ -54,28 +50,9 @@ public actor Transcriber<R: Recognizer & Sendable> {
 
   private let recognizer: R
 
-  /// Whether a Transcription is running, kept behind a lock because the
-  /// actor itself cannot answer until that Transcription has ended.
-  private let running = OSAllocatedUnfairLock(initialState: false)
-
-  /// Whether a Transcription is running at this moment, whoever asked for it.
-  ///
-  /// It is answered at once, for a caller that would rather turn a Recording
-  /// away than have it wait. It promises nothing about the next moment.
-  public nonisolated var isTranscribing: Bool { running.withLock { $0 } }
-
   /// Create a transcriber that recognizes speech with `recognizer`.
   public init(recognizer: R) {
     self.recognizer = recognizer
-  }
-
-  /// Return once no Transcription is running.
-  ///
-  /// It is for a caller that has something to settle just before it starts a
-  /// Transcription. It reserves nothing: another may start in between, and is
-  /// then waited for as usual.
-  public func waitUntilFree() {
-    // Being given a turn on this actor is all the waiting there is to do.
   }
 
   /// Run one Transcription and return the Transcript of `recording`.
@@ -84,10 +61,8 @@ public actor Transcriber<R: Recognizer & Sendable> {
   /// 1, each time another Block of it has been recognized. It is called on
   /// this actor, not where the Transcription was requested.
   ///
-  /// A Transcription already running is waited for first. Cancelling the
-  /// task that requested the Transcription stops it within one Block, or
-  /// before it starts if it is still waiting, and whatever was recognized
-  /// by then is discarded.
+  /// Cancelling the task that requested the Transcription stops it within one
+  /// Block, and whatever was recognized by then is discarded.
   ///
   /// - Throws: `CancellationError` when the Transcription is cancelled;
   ///   another error when the Recording cannot be read as audio, or the
@@ -121,9 +96,6 @@ public actor Transcriber<R: Recognizer & Sendable> {
     _ recording: URL, reporting report: (Double, R.Stream) -> Void
   ) throws -> Transcript {
     try Task.checkCancellation()
-    running.withLock { $0 = true }
-    defer { running.withLock { $0 = false } }
-
     let reader = try BlockReader(recording: recording, blockLength: Self.blockLength)
     var stream = try recognizer.makeStream()
 

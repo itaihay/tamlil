@@ -2,10 +2,9 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Transcribe one Recording shared from another app, which starts as soon as
-/// this screen appears with the options chosen last, and show its Transcript,
-/// with a button that saves both to the Library. Unless it is used nothing is
-/// saved (ADR 0003).
+/// Follow the Transcription of one Recording shared from another app, and show its
+/// Transcript with the options chosen last and a button that saves both to the
+/// Library. Unless it is used nothing is saved (ADR 0003).
 struct SharedRecordingScreen: View {
   /// Where the screen stands with the Recording.
   private enum Stage {
@@ -29,11 +28,9 @@ struct SharedRecordingScreen: View {
   }
 
   let recording: URL
+  let transcription: Transcription
   let library: Library<SpeechModel>
   let sharedRecordings: SharedRecordings
-
-  /// Set to false once the Transcription has ended, however it ended.
-  @Binding var isTranscribing: Bool
 
   /// What the person has to be told when the Recording could not be saved, for
   /// the main screen to show, since this one may be closed by then.
@@ -55,6 +52,10 @@ struct SharedRecordingScreen: View {
 
   @State private var place = Place.unknown
 
+  private var isTranscribing: Bool {
+    if case .transcribing = stage { true } else { false }
+  }
+
   private var name: String { Entry.firstName(for: recording) }
 
   var body: some View {
@@ -70,8 +71,7 @@ struct SharedRecordingScreen: View {
           }
         }
     }
-    // Closing the screen takes this task with it, which is what cancels.
-    .task { await transcribe() }
+    .task { await follow() }
     // Begun beside the Transcription, to be over before it, and repeated
     // whenever an Entry is added or deleted.
     .task(id: library.entries.map(\.id)) { await lookUp() }
@@ -160,47 +160,15 @@ struct SharedRecordingScreen: View {
     }
   }
 
-  /// Run the Transcription, in the background too if the person leaves the app,
-  /// showing its progress and the text recognized so far as it goes, and its
-  /// Transcript once it has finished.
-  ///
-  /// Once its task is cancelled the main screen belongs to whatever came
-  /// next, so from then on this leaves `isTranscribing` alone.
-  private func transcribe() async {
-    // Each update holds everything the ones before it did, so a screen that
-    // falls behind the recognizer skips to the latest instead of queueing
-    // them, and the recognizer never waits for the screen.
-    let (updates, reports) = AsyncStream.makeStream(
-      of: TranscriptionUpdate.self, bufferingPolicy: .bufferingNewest(1))
-    let transcription = sharedRecordings.hold(recording) { [recording] in
-      await transcript(of: recording, reportingTo: reports)
-    }
-    let member = SharedTranscriber.continued.add { member in
-      member.end(finished: false)
-      transcription.cancel()
-      stage = .failed(.interrupted)
-      isTranscribing = false
-    }
-    defer { member.end(finished: false) }
-    for await update in updates where !Task.isCancelled && !transcription.isCancelled {
-      stage = .transcribing(update)
-      member.report(update.fraction)
-    }
-    if Task.isCancelled {
-      // At once, and not when the Block in hand has been recognized.
-      member.end(finished: false)
-      transcription.cancel()
-    }
-
-    let result = await transcription.value
-    guard !Task.isCancelled, !transcription.isCancelled else { return }
-    isTranscribing = false
-    switch result {
-    case .success(let transcript):
-      stage = .finished(transcript)
-      member.end(finished: true)
-    case .failure(let failure):
-      stage = .failed(failure)
+  /// Show how far the Transcription has got and the text so far, and then how it
+  /// ended.
+  private func follow() async {
+    for await update in transcription.updates { stage = .transcribing(update) }
+    switch await transcription.ending {
+    case .finished(let transcript): stage = .finished(transcript)
+    case .failed(let failure): stage = .failed(failure)
+    // Only closing this screen cancels.
+    case .cancelled: break
     }
   }
 }
@@ -211,23 +179,4 @@ struct SharedRecordingScreen: View {
 @Observable
 private final class SharedRecordingOptions {
   var current = TranscriptionOptions.lastChosen
-}
-
-/// Return the Transcript of `recording`, or why there is none, waiting for
-/// the speech model first if it is still loading.
-///
-/// How far it has got after each Block goes to `reports`, which is finished
-/// when the Transcription ends, however it ends.
-private func transcript(
-  of recording: URL, reportingTo reports: AsyncStream<TranscriptionUpdate>.Continuation
-) async -> Result<Transcript, TranscriptionFailure> {
-  defer { reports.finish() }
-  do {
-    let transcriber = try await SharedTranscriber.transcriber()
-    return .success(try await transcriber.transcribe(recording, following: { reports.yield($0) }))
-  } catch let failure as TranscriptionFailure {
-    return .failure(failure)
-  } catch {
-    return .failure(.unreadableRecording)
-  }
 }

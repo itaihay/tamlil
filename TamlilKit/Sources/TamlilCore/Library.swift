@@ -55,18 +55,10 @@ public final class Library<R: Recognizer & Sendable> {
 
   @ObservationIgnored private let folder: LibraryFolder
   @ObservationIgnored private let model: ModelID
-  @ObservationIgnored private let transcriber: @MainActor () async throws -> Transcriber<R>
+  @ObservationIgnored private let line: Line<R>
 
-  @ObservationIgnored private let continued: ContinuedTranscriptions?
-
-  /// The part each Entry that is underway has in the background task.
-  @ObservationIgnored private var members: [UUID: ContinuedTranscriptions.Member] = [:]
-
-  /// The task that works through the queue, while there is one to work through.
-  @ObservationIgnored private var worker: Task<Void, Never>?
-
-  /// The Transcription that is running, until it ends or is cancelled.
-  @ObservationIgnored private var running: (id: UUID, task: Task<Transcript, any Error>)?
+  /// The Transcription of each Entry that has one in the Line, until it ends.
+  @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
 
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
@@ -93,19 +85,13 @@ public final class Library<R: Recognizer & Sendable> {
   /// Open the Library kept in `directory`, and carry on with the Entries that
   /// were waiting when it was last closed.
   ///
-  /// `transcriber` is asked for the transcriber when there is something to
-  /// transcribe, and may take its time, since it stands for loading the speech
-  /// model: Entries wait until it answers, and stay waiting if it throws.
-  /// `model` identifies the model behind it, for the Transcripts it makes.
-  /// `continued` keeps the queue going while the app is in the background.
-  public init(
-    directory: URL, model: ModelID, continued: ContinuedTranscriptions? = nil,
-    transcriber: @escaping @MainActor () async throws -> Transcriber<R>
-  ) {
+  /// Its Entries are transcribed through `line`, and stay waiting if the speech
+  /// model cannot be loaded. `model` identifies the model behind it, for the
+  /// Transcripts it makes.
+  public init(directory: URL, model: ModelID, line: Line<R>) {
     self.folder = LibraryFolder(directory: directory)
     self.model = model
-    self.continued = continued
-    self.transcriber = transcriber
+    self.line = line
 
     let savedTree = try? folder.readFolders()
     canChangeFolders = savedTree != nil
@@ -121,8 +107,7 @@ public final class Library<R: Recognizer & Sendable> {
     for record in records where record.details.state == .transcribing {
       move(record.id, to: .interrupted)
     }
-    for record in records where record.entry.isUnderway { continueInBackground(record.id) }
-    workThroughQueue()
+    joinLine()
   }
 
   /// Return the Entry that already holds the same audio as `recording`, perhaps
@@ -172,8 +157,12 @@ public final class Library<R: Recognizer & Sendable> {
   /// waiting. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) {
     guard let record = record(id), record.entry.isUnderway else { return }
-    if running?.id == id { stopRunning() }
-    move(id, to: .cancelled)
+    // One that no speech model could be loaded for is waiting outside the Line.
+    guard let transcription = transcriptions[id] else {
+      move(id, to: .cancelled)
+      return
+    }
+    transcription.cancel()
   }
 
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
@@ -181,7 +170,8 @@ public final class Library<R: Recognizer & Sendable> {
   public func tryAgain(_ id: Entry.ID) {
     guard let record = record(id), record.entry.canBeTriedAgain else { return }
     move(id, to: .waiting, turn: (turns.min() ?? 0) - 1)
-    workThroughQueue()
+    joinLine(with: id, .next)
+    joinLine()
   }
 
   /// Give the Entry `id` the name `name`, without any space or line breaks
@@ -212,10 +202,8 @@ public final class Library<R: Recognizer & Sendable> {
     // chance to miss its audio, because it is stopped before anything else
     // happens on this actor.
     try folder.remove(id)
-    if running?.id == id { stopRunning() }
     records.removeAll { $0.id == id }
-    // Last, because the app may be suspended as soon as nothing is underway.
-    leaveBackground(id, finished: false)
+    transcriptions[id]?.cancel()
   }
 
   /// Show the Transcript of the Entry `id` with or without timestamps from now
@@ -649,8 +637,7 @@ public final class Library<R: Recognizer & Sendable> {
       records.append(record)
       records.sort(by: Self.isNewer)
       if record.entry.isUnderway {
-        continueInBackground(record.id)
-        workThroughQueue()
+        joinLine()
       } else {
         searchEntries()
       }
@@ -681,110 +668,69 @@ public final class Library<R: Recognizer & Sendable> {
 
   // MARK: - The queue
 
-  /// The turns of the Entries that are waiting.
+  /// The turns of the Entries that are waiting, by which their order outlasts the
+  /// app. They follow what is asked of the Line: the lowest for the next place in
+  /// it, the highest for its end.
   private var turns: [Int] { records.compactMap(\.details.turn) }
 
-  /// The waiting Entry whose turn comes first.
-  private var next: Record? {
-    records.filter { $0.details.state == .waiting }
-      .min { ($0.details.turn ?? 0) < ($1.details.turn ?? 0) }
+  /// Put every waiting Entry that is not in the Line at its end, by turn.
+  ///
+  /// Besides one just added, those are the ones the app was closed on, and the ones
+  /// left when the speech model could not be loaded.
+  private func joinLine() {
+    let left = records.filter { $0.details.state == .waiting && transcriptions[$0.id] == nil }
+      .sorted { ($0.details.turn ?? 0) < ($1.details.turn ?? 0) }
+    for record in left { joinLine(with: record.id, .atEnd) }
   }
 
-  /// See to it that the queue is being worked through, if anything is in it.
-  private func workThroughQueue() {
-    guard worker == nil, next != nil else { return }
-    worker = Task { await transcribeWaiting() }
-  }
-
-  /// Transcribe the waiting Entries one at a time until none is left.
-  private func transcribeWaiting() async {
-    defer { worker = nil }
-    guard let transcriber = try? await transcriber() else {
-      // Nothing is going to happen that is worth staying awake for.
-      for id in Array(members.keys) { leaveBackground(id, finished: false) }
-      return
+  /// Ask the Line to transcribe the Entry `id`, and keep the Entry up to date with
+  /// what comes of it.
+  private func joinLine(with id: UUID, _ position: LinePosition) {
+    guard let record = record(id) else { return }
+    let transcription = line.transcribe(
+      folder.audio(of: id, details: record.details), position, for: .screen)
+    transcriptions[id] = transcription
+    transcription.onStart = { self.started(id) }
+    transcription.onEnd = { self.ended(id, as: $0) }
+    Task {
+      // The last update may be read after the Entry has moved on.
+      for await latest in transcription.updates where transcriptions[id] === transcription {
+        update(id) {
+          $0.progress = latest.fraction
+          $0.liveText = latest.text
+        }
+      }
     }
-    while next != nil {
-      // The Action uses the same transcriber. Until it is done with it no
-      // Entry has begun, and the person may yet change which goes first.
-      await transcriber.waitUntilFree()
-      if let next { await transcribe(next, with: transcriber) }
-    }
   }
 
-  /// Run the Transcription of one Entry, and record how it ended.
-  private func transcribe(_ record: Record, with transcriber: Transcriber<R>) async {
-    let id = record.id
+  /// Record that the turn of the Entry `id` has come.
+  private func started(_ id: UUID) {
     // If even this cannot be written, neither can the Transcript be, and a
     // crash would go unnoticed at the next launch.
-    guard move(id, to: .transcribing) else {
-      move(id, to: .failed)
-      return
-    }
+    guard !move(id, to: .transcribing) else { return }
+    transcriptions[id]?.cancel()
+    move(id, to: .failed)
+  }
 
-    // Each update holds everything the ones before it did, so a screen that
-    // falls behind the recognizer skips to the latest instead of queueing
-    // them, and the recognizer never waits for the screen.
-    let (updates, reports) = AsyncStream.makeStream(
-      of: TranscriptionUpdate.self, bufferingPolicy: .bufferingNewest(1))
-    let audio = folder.audio(of: id, details: record.details)
-    let task = Task {
-      defer { reports.finish() }
-      return try await transcriber.transcribe(audio, following: { reports.yield($0) })
-    }
-    running = (id, task)
-    for await latest in updates where running?.task == task {
-      update(id) {
-        $0.progress = latest.fraction
-        $0.liveText = latest.text
+  /// Record how the Transcription of the Entry `id` ended, which changes nothing if
+  /// that is because the Entry was deleted.
+  private func ended(_ id: UUID, as ending: TranscriptionEnding) {
+    transcriptions[id] = nil
+    switch ending {
+    case .finished(let transcript):
+      do {
+        try folder.write(transcript, by: model, of: id)
+        move(id, to: .finished)
+        searchEntries()
+      } catch {
+        move(id, to: .failed)
       }
-      members[id]?.report(latest.fraction)
+    case .cancelled: move(id, to: .cancelled)
+    case .failed(.interrupted): move(id, to: .interrupted)
+    // It stays waiting, and keeps its turn.
+    case .failed(.modelUnavailable): break
+    case .failed: move(id, to: .failed)
     }
-    let outcome = await task.result
-
-    // Once cancelled, the Entry may already be waiting to be tried again, so
-    // how this Transcription ended no longer says anything about it.
-    guard running?.task == task else { return }
-    running = nil
-    do {
-      try folder.write(outcome.get(), by: model, of: id)
-      move(id, to: .finished)
-      searchEntries()
-    } catch is CancellationError {
-      move(id, to: .cancelled)
-    } catch {
-      move(id, to: .failed)
-    }
-  }
-
-  /// Cancel the Transcription that is running, leaving it to the caller to say
-  /// what becomes of its Entry.
-  private func stopRunning() {
-    running?.task.cancel()
-    running = nil
-  }
-
-  // MARK: - In the background
-
-  /// Keep the app going in the background until the Entry `id` has been dealt
-  /// with.
-  private func continueInBackground(_ id: UUID) {
-    guard let continued, members[id] == nil else { return }
-    members[id] = continued.add { [weak self] _ in self?.interrupt(id) }
-  }
-
-  /// Give up the Entry `id` if it is being transcribed, now that the system no
-  /// longer lets the app run in the background. One that is waiting has lost
-  /// nothing, and has its turn when the app is next open.
-  private func interrupt(_ id: UUID) {
-    guard running?.id == id else { return }
-    stopRunning()
-    move(id, to: .interrupted)
-  }
-
-  /// Stop counting on the background for the Entry `id`.
-  private func leaveBackground(_ id: UUID, finished: Bool) {
-    members.removeValue(forKey: id)?.end(finished: finished)
   }
 
   // MARK: - Records
@@ -800,14 +746,7 @@ public final class Library<R: Recognizer & Sendable> {
       $0.liveText = LiveText()
     }
     guard let record = record(id) else { return false }
-    let isWritten = (try? folder.write(record.details, of: id)) != nil
-    // Last, because the app may be suspended as soon as nothing is underway.
-    if record.entry.isUnderway {
-      continueInBackground(id)
-    } else {
-      leaveBackground(id, finished: state == .finished)
-    }
-    return isWritten
+    return (try? folder.write(record.details, of: id)) != nil
   }
 
   /// Return the Entries in `place` and in every Folder inside it.

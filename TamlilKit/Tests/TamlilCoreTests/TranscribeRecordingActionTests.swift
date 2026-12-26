@@ -10,6 +10,13 @@ import TamlilCore
 /// The tests run one after another for the reason `TranscriberTests` gives:
 /// some stall a thread of the concurrency pool inside the fake recognizer.
 @Suite(.serialized) struct TranscribeRecordingActionTests {
+  /// Make an Action with a Line of its own.
+  private func action(
+    hearing recognizer: FakeRecognizer
+  ) async -> TranscribeRecordingAction<FakeRecognizer> {
+    await TranscribeRecordingAction(line: Line { Transcriber(recognizer: recognizer) })
+  }
+
   /// Guard what a shortcut receives by default: one line per Segment, each
   /// led by the time at which it starts.
   @Test func returnsOneTimestampedLinePerSegment() async throws {
@@ -21,7 +28,7 @@ import TamlilCore
       Segment(start: 1.5, end: 2, text: "מה שלומך?"),
     ])
 
-    let text = try await TranscribeRecordingAction(transcriber: Transcriber(recognizer: recognizer))
+    let text = try await action(hearing: recognizer)
       .text(of: recording, includingTimestamps: true)
 
     #expect(text == "[0:00] בוקר טוב\n[0:01] מה שלומך?")
@@ -37,7 +44,7 @@ import TamlilCore
       Segment(start: 1.5, end: 2, text: "מה שלומך?"),
     ])
 
-    let text = try await TranscribeRecordingAction(transcriber: Transcriber(recognizer: recognizer))
+    let text = try await action(hearing: recognizer)
       .text(of: recording, includingTimestamps: false)
 
     #expect(text == "בוקר טוב\nמה שלומך?")
@@ -52,7 +59,7 @@ import TamlilCore
     defer { try? FileManager.default.removeItem(at: recording) }
     let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
 
-    _ = try await TranscribeRecordingAction(transcriber: Transcriber(recognizer: FakeRecognizer()))
+    _ = try await action(hearing: FakeRecognizer())
       .text(of: recording, includingTimestamps: true) { fraction in
         reported.withLock { $0.append(fraction) }
       }
@@ -67,9 +74,8 @@ import TamlilCore
       channels: [[Float](repeating: 0, count: 16_000)], sampleRate: 16_000)
     defer { try? FileManager.default.removeItem(at: recording) }
 
-    let text = try await TranscribeRecordingAction(
-      transcriber: Transcriber(recognizer: FakeRecognizer())
-    ).text(of: recording, includingTimestamps: true)
+    let text = try await action(hearing: FakeRecognizer())
+      .text(of: recording, includingTimestamps: true)
 
     #expect(text.isEmpty)
   }
@@ -83,7 +89,7 @@ import TamlilCore
     defer { try? FileManager.default.removeItem(at: recording) }
 
     await #expect(throws: TranscriptionFailure.unreadableRecording) {
-      try await TranscribeRecordingAction(transcriber: Transcriber(recognizer: FakeRecognizer()))
+      try await action(hearing: FakeRecognizer())
         .text(of: recording, includingTimestamps: true)
     }
     #expect(
@@ -101,7 +107,7 @@ import TamlilCore
       hearing: [Segment(start: 0, end: 1, text: "בוקר")], cancellingAfter: 1)
 
     let action = Task {
-      try await TranscribeRecordingAction(transcriber: Transcriber(recognizer: recognizer))
+      try await action(hearing: recognizer)
         .text(of: recording, includingTimestamps: true)
     }
 
@@ -110,30 +116,42 @@ import TamlilCore
     #expect(!recognizer.requests.contains(.finish))
   }
 
-  /// Guard the one queue the Action and the app's screen share: a
-  /// Transcription asked of the transcriber they both hold waits for the one
-  /// already running, instead of decoding alongside it.
-  @Test func waitsForATranscriptionAlreadyRunningOnTheSharedTranscriber() async throws {
-    let recording = try writeRecording(
-      channels: [tone(frequency: 440, seconds: 0.5, sampleRate: 16_000)], sampleRate: 16_000)
-    defer { try? FileManager.default.removeItem(at: recording) }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let transcriber = Transcriber(recognizer: recognizer)
+  /// Guard a speech model that cannot be loaded: the shortcut fails with the
+  /// sentence for that, and does not blame the Recording.
+  @Test func failsWithTheModelMessageWhenTheSpeechModelCannotBeLoaded() async throws {
+    let line = await Line<FakeRecognizer> { throw CocoaError(.fileNoSuchFile) }
 
-    // The screen's Transcription first, then the Action's on the same
-    // transcriber while that one is still inside its first Block.
-    let screen = Task { try await transcriber.transcribe(recording) }
-    for await _ in recognizer.firstBlockHeld { break }
-    let action = Task {
-      try await TranscribeRecordingAction(transcriber: transcriber)
-        .text(of: recording, includingTimestamps: true)
+    await #expect(throws: TranscriptionFailure.modelUnavailable) {
+      try await TranscribeRecordingAction(line: line)
+        .text(of: URL(filePath: "/recording.m4a"), includingTimestamps: true)
     }
-    // Long enough for the Action's Transcription to start, were it free to.
+  }
+
+  /// Guard the one Line the Action and the app's screens share: the Action is next
+  /// after the Transcription that is running, ahead of those that are waiting.
+  @Test func goesNextInTheLine() async throws {
+    let recordings = try [0.1, 0.2, 0.3].map { level in
+      try writeRecording(
+        channels: [[Float](repeating: level, count: 8_000)], sampleRate: 16_000)
+    }
+    defer { for recording in recordings { try? FileManager.default.removeItem(at: recording) } }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let line = await Line { Transcriber(recognizer: recognizer) }
+
+    _ = await line.transcribe(recordings[0], .atEnd, for: .screen)
+    for await _ in recognizer.firstBlockHeld { break }
+    let waiting = await line.transcribe(recordings[1], .atEnd, for: .screen)
+    let action = Task {
+      try await TranscribeRecordingAction(line: line)
+        .text(of: recordings[2], includingTimestamps: true)
+    }
+    // Long enough for the Action to have asked.
     try await Task.sleep(for: .milliseconds(100))
     recognizer.letFirstBlockThrough()
-    _ = try await (screen.value, action.value)
+    _ = try await action.value
+    _ = await waiting.ending
 
-    let boundaries = recognizer.requests.filter { $0 == .start || $0 == .finish }
-    #expect(boundaries == [.start, .finish, .start, .finish])
+    let heard = recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
+    #expect(heard == [0.1, 0.3, 0.2])
   }
 }

@@ -36,16 +36,9 @@ extension Library {
   func openLibrary(
     hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1"
   ) -> Library<FakeRecognizer> {
-    openLibrary(transcriber: Transcriber(recognizer: recognizer), model: commit)
-  }
-
-  func openLibrary(
-    transcriber: Transcriber<FakeRecognizer>, model commit: String = "1"
-  ) -> Library<FakeRecognizer> {
     Library(
       directory: root.appending(path: "Library"), model: modelID(commit),
-      continued: ContinuedTranscriptions(scheduler: scheduler)
-    ) { transcriber }
+      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) })
   }
 
   /// Open the Library with a speech model that cannot be loaded, which leaves
@@ -53,10 +46,7 @@ extension Library {
   func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
     Library(
       directory: root.appending(path: "Library"), model: modelID("1"),
-      continued: ContinuedTranscriptions(scheduler: scheduler)
-    ) {
-      throw TranscriptionFailure.modelUnavailable
-    }
+      line: Line(scheduler: scheduler) { throw TranscriptionFailure.modelUnavailable })
   }
 
   func modelID(_ commit: String) -> ModelID {
@@ -626,31 +616,6 @@ extension Library {
 
     #expect(levelsHeard(by: recognizer) == [0.1, 0.2, 0.3])
     #expect(library.entries.allSatisfy { $0.state == .finished })
-  }
-
-  /// Guard an Entry behind a Transcription somebody else asked for, such as
-  /// the Action: it has not begun, so it waits and can still be cancelled.
-  @Test func keepsAnEntryWaitingWhileTheTranscriberIsInUseElsewhere() async throws {
-    defer { removeRoot() }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let transcriber = Transcriber(recognizer: recognizer)
-    let elsewhere = try recording("shortcut", level: 0.1)
-    let action = Task { try await transcriber.transcribe(elsewhere) }
-    for await _ in recognizer.firstBlockHeld { break }
-    let library = openLibrary(transcriber: transcriber)
-
-    let first = try await add(recording("one", level: 0.2), to: library)
-    let second = try await add(recording("two", level: 0.3), to: library)
-    // Long enough for the first Entry to begin, were it free to.
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(state(of: first, in: library) == .waiting)
-    library.cancel(first.id)
-    recognizer.letFirstBlockThrough()
-    _ = try await action.value
-    try await wait { !library.isUnderway }
-
-    #expect(state(of: second, in: library) == .finished)
-    #expect(levelsHeard(by: recognizer) == [0.1, 0.3])
   }
 
   /// Guard the queue against one bad Recording, which fails and is passed.
@@ -1227,6 +1192,28 @@ extension Library {
     try await wait { scheduler.withdrawals == 1 }
 
     #expect(library.isUnderway)
+  }
+
+  /// Guard Entries left waiting without a speech model: if a later try obtains it,
+  /// they are transcribed too, in the order they were added.
+  @Test func transcribesTheEntriesLeftWaitingOnceTheModelLoads() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer()
+    var loads = 0
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line(scheduler: scheduler) {
+        loads += 1
+        if loads == 1 { throw TranscriptionFailure.modelUnavailable }
+        return Transcriber(recognizer: recognizer)
+      })
+    _ = try await add(recording("one", level: 0.1), to: library)
+    try await wait { scheduler.withdrawals == 1 }
+
+    _ = try await add(recording("two", level: 0.2), to: library)
+    try await wait { !library.isUnderway }
+
+    #expect(levelsHeard(by: recognizer) == [0.1, 0.2])
   }
 
   // MARK: Closing and opening the app

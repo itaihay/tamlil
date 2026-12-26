@@ -1,6 +1,8 @@
+import AVFoundation
 import AppIntents
 import Foundation
 import Testing
+import os
 
 @testable import Tamlil
 import TamlilCore
@@ -25,7 +27,7 @@ import TamlilEngine
   }
 
   /// Guard the one queue: the Action runs in the app's own process, which is
-  /// what lets it and the screen share a transcriber.
+  /// what lets it and the screens share one Line.
   @Test func runsInTheAppsOwnProcess() {
     #expect(TranscribeRecordingIntent.allowedExecutionTargets == .main)
   }
@@ -89,19 +91,31 @@ import TamlilEngine
   }
 }
 
-/// Specify that the app's screen and its Action transcribe through one
-/// transcriber, which is what keeps their Transcriptions from running at the
-/// same time.
+/// Specify the Action with the real speech model, through the Line it shares with
+/// the app's screens.
 ///
 /// These tests need the model files: run `scripts/fetch-model.sh` first.
-@Suite struct SharedTranscriberTests {
-  /// Guard the sharing itself: every ask yields the very same transcriber,
-  /// the one the screen is handed.
-  @MainActor @Test func handsOutTheOneTranscriberTheScreenAlsoUses() async throws {
-    let first = try await SharedTranscriber.transcriber()
-    let second = try await SharedTranscriber.transcriber()
+@Suite struct SharedLineTests {
+  /// Guard what ADR 0001 rests on: the system hears from the Action once for every
+  /// second of the Recording, though the reports go by way of the main actor.
+  @Test func reportsOnceForEverySecondOfTheReferenceRecording() async throws {
+    let recording = try #require(
+      Bundle(for: BundleAnchor.self).url(forResource: "reference", withExtension: "m4a"))
+    let file = try AVAudioFile(forReading: recording)
+    let seconds = Double(file.length) / file.processingFormat.sampleRate
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
 
-    #expect(first === second)
-    #expect(first === SharedTranscriber.loader.model)
+    let text = try await TranscribeRecordingAction(line: SharedLine.line)
+      .text(of: recording, includingTimestamps: false) { fraction in
+        reported.withLock { $0.append(fraction) }
+      }
+
+    #expect(!text.isEmpty)
+    let fractions = reported.withLock { $0 }
+    #expect(fractions.count == Int(seconds.rounded(.up)))
+    #expect(fractions == fractions.sorted())
   }
 }
+
+/// Anchor the lookup of the test bundle, which holds the fixtures.
+private final class BundleAnchor {}

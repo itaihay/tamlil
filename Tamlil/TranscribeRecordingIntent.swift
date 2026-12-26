@@ -33,8 +33,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   static let supportedModes: IntentModes = .background
 
   /// Run in the app itself rather than in an extension, which is what lets
-  /// this Action and the app's screen share one transcriber, and so one
-  /// queue (see `SharedTranscriber`).
+  /// this Action and the app's screens share one Line (see `SharedLine`).
   static let allowedExecutionTargets: IntentExecutionTargets = .main
 
   @Parameter(title: "Recording", supportedContentTypes: [.audio])
@@ -64,23 +63,17 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     let file = recording
     let includingTimestamps = includeTimestamps
 
-    // One of the app's own may be waiting for this Transcription, and must not
-    // look stuck to the system meanwhile.
-    let member = await SharedTranscriber.continued.follow()
-    defer { Task { @MainActor in member.end(finished: true) } }
-
     // Why the run ended, which only the system knows. It says so through the
     // handler below and not through the error the work throws.
     let cancellation = OSAllocatedUnfairLock<IntentCancellationReason?>(initialState: nil)
 
     do {
       let text = try await performBackgroundTask {
-        // Obtaining the model reads tens of megabytes of weights, which on a
-        // cold launch from a shortcut is the longest stretch of the run with
-        // nothing to report. It belongs inside the long-running task rather
+        // The Line obtains the model, which reads tens of megabytes of weights
+        // and on a cold launch from a shortcut is the longest stretch of the run
+        // with nothing to report. It belongs inside the long-running task rather
         // than in the few seconds allowed before one starts.
-        let action = TranscribeRecordingAction(
-          transcriber: try await SharedTranscriber.transcriber())
+        let action = await TranscribeRecordingAction(line: SharedLine.line)
         return try await file.withFile(contentType: .audio, allowOpenInPlace: true) {
           url, openedInPlace in
           // A Recording opened where it lies belongs to the shortcut and not
@@ -90,9 +83,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
             if isScoped { url.stopAccessingSecurityScopedResource() }
           }
           return try await action.text(of: url, includingTimestamps: includingTimestamps) {
-            fraction in
-            reporter.record(fraction)
-            Task { @MainActor in member.report(fraction) }
+            reporter.record($0)
           }
         }
       } onCancel: { reason in
