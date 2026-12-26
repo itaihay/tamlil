@@ -437,6 +437,18 @@ private struct ProminentButton: View {
   }
 }
 
+extension DynamicTypeSize {
+  /// Lay things out side by side, or below each other at the largest text sizes, where there
+  /// is no room beside anything. `alignment` and `spacing` are those of the line.
+  func sideBySide(
+    alignment: VerticalAlignment = .center, spacing: CGFloat? = nil
+  ) -> AnyLayout {
+    isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+  }
+}
+
 extension View {
   /// Write what the system writes in this view in the theme's inks, for its own views
   /// that take no colour, such as `ContentUnavailableView`. Not for a view with
@@ -496,10 +508,7 @@ private struct RowLabel: View {
 
   var body: some View {
     let isStacked = typeSize.isAccessibilitySize
-    let layout =
-      isStacked
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    let layout = typeSize.sideBySide(spacing: Theme.Distance.besideText)
     layout {
       configuration.icon
         .imageScale(.large)

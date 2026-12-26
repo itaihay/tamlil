@@ -181,17 +181,10 @@ private struct TranscriptionStanding: View {
   private var heading: some View {
     // In the largest text one below the other, where the words would be broken beside the
     // symbol.
-    let isStacked = typeSize.isAccessibilitySize
-    let stack = VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines)
-    let layout =
-      isStacked
-      ? AnyLayout(stack)
-      : AnyLayout(
-        HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText))
-    let titleLayout =
-      isStacked
-      ? AnyLayout(stack)
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.close))
+    let layout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.besideText)
+    let titleLayout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.close)
     return layout {
       titleLayout {
         Image(systemName: progress == nil ? "clock" : "waveform")
