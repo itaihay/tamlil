@@ -180,12 +180,15 @@ public final class SpeechStream: RecognizerStream {
     guard
       let speech = try? JSONDecoder().decode(Speech.self, from: Data(String(cString: json).utf8))
     else { return nil }
-    return Segment(text: speech.text, tokenTimes: speech.timestamps, offset: speech.start_time)
+    return Segment(
+      text: speech.text, tokens: speech.tokens, tokenTimes: speech.timestamps,
+      offset: speech.start_time)
   }
 
   /// The fields read from the engine's JSON result, under the engine's names.
   private struct Speech: Decodable {
     let text: String
+    let tokens: [String]
     let timestamps: [TimeInterval]
     let start_time: TimeInterval
   }

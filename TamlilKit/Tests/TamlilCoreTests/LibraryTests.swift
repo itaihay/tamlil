@@ -1245,6 +1245,49 @@ extension Library {
     #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
   }
 
+  /// Guard what Speaker Detection needs of an Entry it is asked for later: the
+  /// time of each word is still there after a restart.
+  @Test func keepsTheTimeOfEachWordAfterARestart() async throws {
+    defer { removeRoot() }
+    let timed = [
+      Segment(
+        start: 0.1, end: 0.4, text: "בוקר טוב, דנה",
+        words: [
+          Word(start: 0.1, text: "בוקר"), Word(start: 0.2, text: " טוב,"),
+          Word(start: 0.4, text: " דנה"),
+        ])
+    ]
+    let closed = openLibrary(hearing: FakeRecognizer(hearing: timed))
+    let entry = try await add(recording("memo"), to: closed)
+    try await wait { !closed.isUnderway }
+
+    let transcript = try #require(openLibraryWithoutAModel().transcript(of: entry.id))
+
+    #expect(transcript == Transcript(segments: timed))
+    #expect(transcript.hasWordTimes)
+  }
+
+  /// Guard what is already on people's phones: a Transcript saved before the
+  /// time of each word was kept still reads the same, and says that it has none.
+  @Test func readsATranscriptSavedBeforeWordsHadTimes() throws {
+    defer { removeRoot() }
+    let id = try saveEntryOfTheFirstVersion()
+    let directory = root.appending(path: "Library/Entries/\(id.uuidString)/Transcripts")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    // What that version wrote, not to be brought up to date with the code.
+    let saved = """
+      {"formatVersion":1,"model":{"repository":"owner/model","commit":"1","variant":"int8"},\
+      "segments":[{"start":0.1,"end":0.2,"text":"בוקר טוב"},\
+      {"start":0.3,"end":0.4,"text":"מה שלומך?"}]}
+      """
+    try Data(saved.utf8).write(to: directory.appending(path: "owner--model@1@int8.json"))
+
+    let transcript = try #require(openLibraryWithoutAModel().transcript(of: id))
+
+    #expect(transcript == Transcript(segments: segments))
+    #expect(!transcript.hasWordTimes)
+  }
+
   /// Guard a Transcript against the app being updated with a newer model.
   @Test func stillReadsATranscriptMadeByAnEarlierModel() async throws {
     defer { removeRoot() }

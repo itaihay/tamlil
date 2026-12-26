@@ -46,12 +46,37 @@ struct EntryDetails: Codable, Sendable {
 
 /// Hold what is written to disk of one Transcript.
 private struct SavedTranscript: Codable {
-  static let currentFormat = 1
+  /// 2 added `words`.
+  static let currentFormat = 2
 
   /// One Segment, under names that do not change with the type in memory.
   struct SavedSegment: Codable {
     let start: TimeInterval
     let end: TimeInterval
+    let text: String
+
+    /// Its words, or `nil` when their times are not known, as in a Transcript
+    /// from before they were kept.
+    let words: [SavedWord]?
+
+    init(_ segment: Segment) {
+      start = segment.start
+      end = segment.end
+      text = segment.text
+      words = segment.words?.map { SavedWord(start: $0.start, text: $0.text) }
+    }
+
+    /// The Segment in the form the rest of the app knows it.
+    var segment: Segment {
+      Segment(
+        start: start, end: end, text: text,
+        words: words?.map { Word(start: $0.start, text: $0.text) })
+    }
+  }
+
+  /// One word of a Segment, with the space before it.
+  struct SavedWord: Codable {
+    let start: TimeInterval
     let text: String
   }
 
@@ -203,7 +228,7 @@ struct LibraryFolder: Sendable {
   private func write(_ transcript: Transcript, by model: ModelID, in folder: URL) throws {
     let saved = SavedTranscript(
       formatVersion: SavedTranscript.currentFormat, model: model,
-      segments: transcript.segments.map { .init(start: $0.start, end: $0.end, text: $0.text) })
+      segments: transcript.segments.map(SavedTranscript.SavedSegment.init))
     let file = transcriptFile(by: model, in: folder)
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -241,8 +266,7 @@ struct LibraryFolder: Sendable {
   private static func readTranscript(from file: URL) throws -> Transcript {
     let saved = try JSONDecoder().decode(SavedTranscript.self, from: Data(contentsOf: file))
     guard saved.formatVersion <= SavedTranscript.currentFormat else { throw UnknownFormat() }
-    return Transcript(
-      segments: saved.segments.map { Segment(start: $0.start, end: $0.end, text: $0.text) })
+    return Transcript(segments: saved.segments.map(\.segment))
   }
 
   private static let detailsName = "details.json"
