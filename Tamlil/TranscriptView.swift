@@ -288,38 +288,29 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         isTyping = false
         search = nil
       }
-      .padding(.horizontal, Theme.Distance.inset)
-      .padding(.vertical, Theme.Distance.close)
     }
   }
 
-  /// What the bar offers. In words too where there is room, which a bar leaves out unless
-  /// it is told.
+  /// What the bar offers, in words too where there is room.
   @ViewBuilder private var barButtons: some View {
     actions
-    if hasActions {
-      copyButton
-        .labelStyle(.iconOnly)
-      shareButton
-        .labelStyle(.iconOnly)
-    } else {
-      copyButton
-        .labelStyle(.titleAndIcon)
-      shareButton
-        .labelStyle(.titleAndIcon)
+    Button {
+      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+    } label: {
+      barLabel("Copy", symbol: "document.on.document")
+    }
+    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+      barLabel("Share", symbol: "square.and.arrow.up")
     }
     textOptions
   }
 
-  private var copyButton: some View {
-    Button("Copy", systemImage: "document.on.document") {
-      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
-    }
-  }
-
-  private var shareButton: some View {
-    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
-      Label("Share", systemImage: "square.and.arrow.up")
+  @ViewBuilder private func barLabel(_ title: String, symbol: String) -> some View {
+    if hasActions {
+      Label(title, systemImage: symbol)
+        .labelStyle(.iconOnly)
+    } else {
+      BarButtonLabel(title: title, symbol: symbol)
     }
   }
 
@@ -336,21 +327,25 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         })
       if let textSize {
         // A list of the sizes and not a smaller and a larger A, so that the one that is
-        // on is seen, and heard.
+        // on is seen, and heard. Not a `Picker`, which leaves out what the list is of.
         Section("Text Size") {
-          Picker("Text Size", selection: Bindable(textSize).size) {
-            ForEach(TextSize.allCases, id: \.self) { size in
-              Text(size.label)
-            }
+          ForEach(TextSize.allCases, id: \.self) { size in
+            Toggle(
+              size.label,
+              isOn: Binding {
+                textSize.size == size
+              } set: { _ in
+                textSize.size = size
+              })
           }
-          .pickerStyle(.inline)
-          .labelsHidden()
         }
       }
     } label: {
       Label("Text Options", systemImage: "textformat.size")
         .labelStyle(.iconOnly)
     }
+    // From the top down although it opens upwards, or the sizes would run backwards.
+    .menuOrder(.fixed)
     // It stays open, for the person to see what each choice does to the text behind it.
     .menuActionDismissBehavior(.disabled)
   }

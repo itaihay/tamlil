@@ -36,8 +36,6 @@ struct TranscriptLine: View {
   /// Called when the person selects some of its text.
   let select: () -> Void
 
-  @Environment(\.accessibilityDifferentiateWithoutColor) private var usesNoColorAlone
-
   var body: some View {
     let isHeard = heard.index == index
 
@@ -47,8 +45,8 @@ struct TranscriptLine: View {
       isHeard: isHeard, touch: SegmentParagraph.Touch(play: play, select: select)
     )
     .overlay(alignment: .leading) {
-      if isHeard, usesNoColorAlone {
-        // In the margin, so that no text moves for it.
+      if isHeard {
+        // Which tells it apart without colour. In the margin, so that no text moves for it.
         Capsule()
           .fill(Theme.blue)
           .frame(width: Theme.Distance.heardBar)
@@ -99,13 +97,14 @@ struct SegmentParagraph: View {
 
   @Environment(TextSizeSetting.self) private var textSize: TextSizeSetting?
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.legibilityWeight) private var weight
 
   /// The space between lines at the phone's text size.
   @ScaledMetric(relativeTo: .body) private var lineSpacing = Theme.Distance.transcriptLines
 
   var body: some View {
     let size = textSize?.size ?? .standard
-    let font = Theme.Style.transcript(size, at: typeSize)
+    let font = Theme.Style.transcript(size, at: typeSize, isBold: weight == .bold)
 
     // In the largest text the time goes above, where it does not take half of the width.
     let layout =
@@ -133,8 +132,8 @@ struct SegmentParagraph: View {
     .environment(\.layoutDirection, .rightToLeft)
   }
 
-  /// Show the time, which a tap plays from. Only that of the line being heard is blue,
-  /// since as many as there are lines would draw the eye away from the text.
+  /// Show the time, in blue once a tap plays from it, as all that can be tapped is. That of
+  /// the line being heard is bold too.
   @ViewBuilder private func timeMark(_ time: String) -> some View {
     let mark = ZStack(alignment: .leading) {
       // As wide as the widest, so that no text moves when another line is heard.
@@ -143,7 +142,7 @@ struct SegmentParagraph: View {
         .hidden()
       Text(time)
         .font(isHeard ? Theme.Style.heardTime : Theme.Style.time)
-        .foregroundStyle(isHeard ? Theme.blue : Theme.ink3)
+        .foregroundStyle(touch == nil ? Theme.ink3 : Theme.blue)
     }
     .fixedSize()
 
@@ -305,6 +304,7 @@ final class LineTextView: UIView {
     didSet {
       guard isHeard != oldValue else { return }
       wash.isHidden = !isHeard
+      accessibilityValue = isHeard ? "Being heard" : nil
       setNeedsLayout()
     }
   }
