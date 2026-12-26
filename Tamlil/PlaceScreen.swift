@@ -378,36 +378,17 @@ struct PlaceScreen<Controls: View>: View {
     .disabled(selection.isEmpty)
   }
 
-  /// Offer what is seldom needed. `offersFolder` is for the welcome, which has no other
-  /// place for New Folder.
-  ///
-  /// What can be done with the open Folder or the one picked Tag is here too, or it could be
-  /// reached only by touching and holding its row or its chip.
   private func moreMenu(offersFolder: Bool) -> some View {
-    Menu("More", systemImage: "ellipsis") {
-      if offersFolder {
-        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
-      }
-      if let place {
-        Button("Rename Folder", systemImage: "pencil") { ask(.rename(.folder(place))) }
-      }
-      if picked.count == 1, let tag = library.tags.first(where: { picked.contains($0.id) }) {
-        Button("Rename Tag", systemImage: "pencil") { ask(.renameTag(tag)) }
-        Button("Remove Tag", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
-      }
-      Button("About", systemImage: "info.circle") { ask(.about) }
-    }
+    MoreMenu(
+      place: place, tag: picked.count == 1 ? library.tags.first { picked.contains($0.id) } : nil,
+      offersFolder: offersFolder, isHidden: isHidden, ask: ask
+    )
+    .equatable()
   }
 
-  /// Offer what can be added to this place.
   private func addMenu(offersFolder: Bool) -> some View {
-    Menu("Add", systemImage: "plus") {
-      Button("Add File", systemImage: "waveform.badge.plus") { ask(.addFile) }
-        .disabled(!canAddFile)
-      if offersFolder {
-        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
-      }
-    }
+    AddMenu(canAddFile: canAddFile, offersFolder: offersFolder, isHidden: isHidden, ask: ask)
+      .equatable()
   }
 
   /// Say how much a search has found, above the list of it.
@@ -534,6 +515,73 @@ struct PlaceScreen<Controls: View>: View {
   private func showHighlighted(in list: ScrollViewProxy) {
     guard let highlighted else { return }
     withSystemAnimation { list.scrollTo(highlighted, anchor: .center) }
+  }
+}
+
+/// Offer what is seldom needed, in the bar at the top.
+///
+/// What can be done with the open Folder or the one picked Tag is here too, or it could be
+/// reached only by touching and holding its row or its chip.
+///
+/// This and `AddMenu` are made anew only when what they offer is another. The list around
+/// them is with every Block that is transcribed, several times a second, and a menu that is
+/// open should not be. `ask` does the same each time, as long as `isHidden` is the same.
+private struct MoreMenu: View, Equatable {
+  let place: Folder.ID?
+
+  /// The one Tag that is picked, if it is one.
+  let tag: Tag?
+
+  /// Whether to offer New Folder, for the welcome, which has no other place for it.
+  let offersFolder: Bool
+
+  let isHidden: Bool
+  let ask: (LibraryRequest) -> Void
+
+  nonisolated static func == (one: MoreMenu, other: MoreMenu) -> Bool {
+    one.place == other.place && one.tag == other.tag && one.offersFolder == other.offersFolder
+      && one.isHidden == other.isHidden
+  }
+
+  var body: some View {
+    Menu("More", systemImage: "ellipsis") {
+      if offersFolder {
+        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+      }
+      if let place {
+        Button("Rename Folder", systemImage: "pencil") { ask(.rename(.folder(place))) }
+      }
+      if let tag {
+        Button("Rename Tag", systemImage: "pencil") { ask(.renameTag(tag)) }
+        Button("Remove Tag", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
+      }
+      Button("About", systemImage: "info.circle") { ask(.about) }
+    }
+  }
+}
+
+/// Offer what can be added to the open place.
+private struct AddMenu: View, Equatable {
+  /// Whether a file can be added now.
+  let canAddFile: Bool
+
+  let offersFolder: Bool
+  let isHidden: Bool
+  let ask: (LibraryRequest) -> Void
+
+  nonisolated static func == (one: AddMenu, other: AddMenu) -> Bool {
+    one.canAddFile == other.canAddFile && one.offersFolder == other.offersFolder
+      && one.isHidden == other.isHidden
+  }
+
+  var body: some View {
+    Menu("Add", systemImage: "plus") {
+      Button("Add File", systemImage: "waveform.badge.plus") { ask(.addFile) }
+        .disabled(!canAddFile)
+      if offersFolder {
+        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+      }
+    }
   }
 }
 
