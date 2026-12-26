@@ -158,6 +158,13 @@ public final class Player {
   /// Return where in `recording` playing goes on, in seconds from its start.
   public func place(in recording: PlayableRecording) -> TimeInterval { places[recording] ?? 0 }
 
+  /// Return which of `segments`, the lines a screen shows of `recording`, is heard,
+  /// or `nil` before the first of them and while `recording` is neither playing nor
+  /// paused. A paused one keeps its line, since that is where it goes on.
+  public func index(heardIn segments: [Segment], of recording: PlayableRecording) -> Int? {
+    recording == current ? segments.index(heardAt: place(in: recording)) : nil
+  }
+
   /// Return how long `recording` is, or `nil` until that is known.
   public func length(of recording: PlayableRecording) -> TimeInterval? { lengths[recording] }
 
@@ -188,6 +195,12 @@ public final class Player {
     isPlaying = true
     if opening == nil { open(file, at: place(in: recording)) }
     if isPlaying { audio.play(at: speed.rawValue) }
+  }
+
+  /// Play `recording`, whose audio is in `file`, from `time`, whatever its place was.
+  public func play(_ recording: PlayableRecording, in file: URL, from time: TimeInterval) {
+    move(to: time, in: recording)
+    play(recording, in: file)
   }
 
   /// Play the Recording that is paused, wherever the person is in the app.

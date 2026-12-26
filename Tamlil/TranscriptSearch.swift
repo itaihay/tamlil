@@ -6,7 +6,7 @@ import TamlilCore
 struct TranscriptSearch {
   /// What a search does to one Segment: the parts to highlight, and which of
   /// them belongs to the current Match, if any.
-  struct Highlights {
+  struct Highlights: Equatable {
     var ranges: [Range<String.Index>] = []
     var current: Int?
   }

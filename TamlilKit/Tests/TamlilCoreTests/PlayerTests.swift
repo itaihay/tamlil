@@ -179,6 +179,76 @@ import TamlilCore
     #expect(audio.time == 0)
   }
 
+  // MARK: - From a line
+
+  /// Guard every state in which a line can be tapped: not yet played, playing,
+  /// paused and at the end.
+  @Test func playsFromAChosenTimeWhateverItWasDoing() {
+    let player = makePlayer()
+
+    player.play(meeting, in: meetingFile, from: 30)
+    #expect(audio.heard == meetingFile)
+    #expect(audio.time == 30)
+    #expect(player.place(in: meeting) == 30)
+
+    player.play(meeting, in: meetingFile, from: 12.5)
+    #expect(player.isPlaying(meeting))
+    #expect(audio.time == 12.5)
+
+    player.pause()
+    player.play(meeting, in: meetingFile, from: 60)
+    #expect(audio.heard == meetingFile)
+    #expect(audio.time == 60)
+
+    audio.pass(200)
+    #expect(!player.isPlaying)
+    player.play(meeting, in: meetingFile, from: 95)
+    #expect(audio.heard == meetingFile)
+    #expect(audio.time == 95)
+    #expect(audio.openings.count == 1)
+  }
+
+  @Test func takesOverFromAnotherRecordingAtAChosenTime() {
+    let player = makePlayer()
+    player.play(meeting, in: meetingFile)
+    audio.pass(7)
+
+    player.play(memo, in: memoFile, from: 20)
+
+    #expect(audio.heard == memoFile)
+    #expect(audio.time == 20)
+    #expect(player.current == memo)
+    #expect(player.place(in: meeting) == 7)
+  }
+
+  /// Guard which line a screen marks, also when it is of a Recording that is not
+  /// heard but has a place.
+  @Test func tellsTheLineHeardOnlyOfWhatIsPlayingOrPaused() {
+    let player = makePlayer()
+    let lines = [Segment(start: 2, end: 5, text: "כן"), Segment(start: 12, end: 15, text: "לא")]
+    player.move(to: 12, in: meeting)
+    #expect(player.index(heardIn: lines, of: meeting) == nil)
+
+    player.play(meeting, in: meetingFile, from: 2)
+    #expect(player.index(heardIn: lines, of: meeting) == 0)
+    #expect(player.index(heardIn: lines, of: memo) == nil)
+    // As the audio may tell it just after a move.
+    audio.report(.time(1.9999))
+    #expect(player.index(heardIn: lines, of: meeting) == 0)
+    player.skip(by: 15, in: meeting)
+    #expect(player.index(heardIn: lines, of: meeting) == 1)
+
+    player.pause()
+    #expect(player.index(heardIn: lines, of: meeting) == 1)
+    player.move(to: 0, in: meeting)
+    #expect(player.index(heardIn: lines, of: meeting) == nil)
+    player.move(to: 100, in: meeting)
+    #expect(player.index(heardIn: lines, of: meeting) == 1)
+
+    player.stop()
+    #expect(player.index(heardIn: lines, of: meeting) == nil)
+  }
+
   // MARK: - Several Recordings
 
   /// Opening a Recording's screen asks for its length and shows its place.
