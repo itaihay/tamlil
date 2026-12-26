@@ -328,12 +328,6 @@ enum Theme {
     /// height.
     static let chipPadding: CGFloat = 6
 
-    /// How high a button as wide as the screen is.
-    static let wideButtonHeight: CGFloat = 52
-
-    /// How high the one button of a page is, such as Try Again.
-    static let buttonHeight: CGFloat = 48
-
     /// The least size of anything that can be tapped.
     static let touchTarget: CGFloat = 44
 
