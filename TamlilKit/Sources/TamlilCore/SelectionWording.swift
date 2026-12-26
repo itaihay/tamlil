@@ -2,10 +2,10 @@
 public func selectionText(_ count: Int) -> String { "\(count) Selected" }
 
 /// Write out what is being moved, as the title of choosing where to. Things of both
-/// kinds are only counted, because a title has little room.
+/// kinds are not counted, because a title has no room for two numbers.
 public func moveText(entries: Int, folders: Int) -> String {
   entries > 0 && folders > 0
-    ? "Move \(entries + folders) Items" : "Move \(contentText(entries: entries, folders: folders))"
+    ? "Move Selection" : "Move \(contentText(entries: entries, folders: folders))"
 }
 
 /// Write out whose Tags are being changed, as the title of doing so.

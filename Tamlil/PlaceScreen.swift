@@ -102,6 +102,12 @@ struct PlaceScreen<Controls: View>: View {
   /// When the dates of the Entries were last worded, which decides what today is.
   @State private var now = Date.now
 
+  /// Whether the list is on screen, and not below an open Entry or Folder.
+  @State private var isOnScreen = false
+
+  /// The notice that came while it was not, to be shown on coming back.
+  @State private var unseenNotice: NoticeContent.ID?
+
   /// The notices of every screen, for whether there are any.
   @Environment(\.notices) private var sharedNotices
 
@@ -115,12 +121,7 @@ struct PlaceScreen<Controls: View>: View {
         listing
       }
     }
-    // What was today is yesterday from midnight on. Sent on return to the app too, if
-    // the day has changed since it was left.
-    .onReceive(
-      NotificationCenter.default.publisher(
-        for: UIApplication.significantTimeChangeNotification)
-    ) { _ in now = .now }
+    .keepingToday($now)
   }
 
   /// Show how to begin, without search, which would have nothing to look through.
@@ -211,7 +212,11 @@ struct PlaceScreen<Controls: View>: View {
         guard !UIAccessibility.isVoiceOverRunning,
           let added = new.first(where: { !old.contains($0) })
         else { return }
-        withSystemAnimation { list.scrollTo(added, anchor: .top) }
+        if isOnScreen {
+          withSystemAnimation { list.scrollTo(added, anchor: .top) }
+        } else {
+          unseenNotice = added
+        }
       }
       .onChange(of: results?.spokenText) { _, spoken in
         guard let spoken else { return }
@@ -226,7 +231,15 @@ struct PlaceScreen<Controls: View>: View {
       .onChange(of: results == nil && !isTagged) { showHighlighted(in: list) }
       // Asked again on appearing, because a list that is off the screen may not
       // scroll, and the one with the Entry may only now have been opened.
-      .onAppear { showHighlighted(in: list) }
+      .onAppear {
+        isOnScreen = true
+        if let unseenNotice, shownNotices.contains(where: { $0.id == unseenNotice }) {
+          list.scrollTo(unseenNotice, anchor: .top)
+        }
+        unseenNotice = nil
+        showHighlighted(in: list)
+      }
+      .onDisappear { isOnScreen = false }
     }
     .navigationTitle(isSelecting ? selectionText(selection.count) : library.title(of: place))
     // Large while selecting too, or every row would move as that begins.
@@ -293,7 +306,7 @@ struct PlaceScreen<Controls: View>: View {
     Section {
       // Not a header, which would stay above what was found and take a quarter of the screen
       // in the largest text.
-      summary(of: results)
+      foundCount(of: results)
         .onPage()
         .listRowSeparator(.hidden, edges: .top)
         .listRowBackground(Theme.paper)
@@ -401,7 +414,7 @@ struct PlaceScreen<Controls: View>: View {
   }
 
   /// Say how much a search has found, above the list of it.
-  private func summary(of results: SearchResults) -> some View {
+  private func foundCount(of results: SearchResults) -> some View {
     let layout =
       typeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
@@ -604,10 +617,22 @@ private struct FolderRow: View {
   private var count: some View {
     Text(folder.countText)
       .foregroundStyle(quiet)
-      .accessibilityLabel(folder.isEmpty ? folder.countText : folder.recordingCountText)
+      .accessibilityLabel(folder.spokenCountText)
   }
 
   private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
+}
+
+extension View {
+  /// Set `now`, by which dates are worded, again whenever another day begins: what was today
+  /// is yesterday from midnight on. The system also tells of it on return to the app, if the
+  /// day has changed since it was left.
+  func keepingToday(_ now: Binding<Date>) -> some View {
+    onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.significantTimeChangeNotification)
+    ) { _ in now.wrappedValue = .now }
+  }
 }
 
 extension Library {
@@ -780,15 +805,6 @@ private struct EntryRow: View {
 
   /// The colour of what is said about the Entry below its name.
   private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
-}
-
-extension Entry {
-  /// When it was added and, if that is known, how long it is. One text rather than two
-  /// side by side, so that it wraps when it is large.
-  func addedText(now: Date) -> String {
-    let date = dateText(dateAdded, now: now)
-    return length.map { "\(date)\(detailSeparator)\(lengthText($0))" } ?? date
-  }
 }
 
 extension Entry.State {

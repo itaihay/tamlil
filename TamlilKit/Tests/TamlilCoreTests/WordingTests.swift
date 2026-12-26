@@ -54,6 +54,24 @@ import Testing
     #expect(text(date(2026, 12, 30), now: now, locale: "en_US") == "Dec 30, 2026")
   }
 
+  /// Guard the line below a name, which leaves out what is not known, and in which a Hebrew
+  /// name cannot mix with the rest.
+  @Test func writesWhatIsKnownOfARecordingOnOneLine() {
+    let now = date(2026, 12, 26)
+    func text(length: TimeInterval?, folderName: String? = nil) -> String {
+      addedText(
+        date(2026, 12, 21), length: length, folderName: folderName, now: now,
+        calendar: calendar, locale: Locale(identifier: "en_US"))
+    }
+
+    #expect(text(length: nil) == "Dec 21")
+    #expect(text(length: 180) == "Dec 21\u{A0}· 3\u{A0}min")
+    #expect(
+      text(length: 180, folderName: "עבודה")
+        == "Dec 21\u{A0}· 3\u{A0}min\u{A0}· \u{2068}עבודה\u{2069}")
+    #expect(text(length: nil, folderName: "Work") == "Dec 21\u{A0}· \u{2068}Work\u{2069}")
+  }
+
   /// Guard a phone whose clock was set back since: no word fits a day to come.
   @Test func writesADateToComeAsADate() {
     #expect(

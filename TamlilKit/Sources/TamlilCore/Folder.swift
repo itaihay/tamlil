@@ -38,6 +38,9 @@ public struct Folder: Identifiable, Equatable, Sendable {
   /// it at all.
   public var countText: String { isEmpty ? "Empty" : "\(entryCount)" }
 
+  /// What VoiceOver says for that, since a number alone does not say of what.
+  public var spokenCountText: String { isEmpty ? countText : recordingCountText }
+
   /// The words for what is running inside it, or `nil` if nothing is.
   public var runningText: String? { runningCount > 0 ? "\(runningCount) running" : nil }
 
