@@ -19,24 +19,33 @@ struct EntryScreen: View {
   /// Called when the person asks to put Tags on the Entry or take them off.
   let onTag: () -> Void
 
+  /// Where the person was in the live text, for the Transcript to open there when it
+  /// takes the place of that. Of an Entry that is finished already it is the top.
+  @State private var place = ReadingPlace()
+
   var body: some View {
     if let entry = library.entries.first(where: { $0.id == id }) {
       let changes = RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
 
       Group {
-        if entry.state == .finished {
-          SavedTranscript(
-            library: library, entry: entry, openingWords: openingWords, changes: changes)
-        } else {
-          VStack(spacing: Theme.Distance.parts) {
-            TagsButton(tags: entry.tags, action: onTag)
-            content(of: entry)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if let stage = entry.stage {
+          TranscriptionPage(
+            name: entry.name, stage: stage,
+            includesTimestamps: entry.options.includesTimestamps, place: $place,
+            cancel: { library.cancel(id) }, tryAgain: { library.tryAgain(id) }
+          ) {
+            EntryHeading(library: library, entry: entry, changes: changes)
           }
-          .padding(Theme.Distance.inset)
-          .navigationTitle(entry.name)
-          // What tapping the name opens.
-          .toolbarTitleMenu { ChangeButtons(changes: changes) }
+        } else {
+          SavedTranscript(
+            library: library, entry: entry, openingWords: openingWords, openingPlace: place,
+            changes: changes)
+        }
+      }
+      .toolbar {
+        // What tapping the name offers, for when it is scrolled away.
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("More", systemImage: "ellipsis") { ChangeButtons(changes: changes) }
         }
       }
       .background(Theme.paper)
@@ -44,51 +53,51 @@ struct EntryScreen: View {
       .navigationBarTitleDisplayMode(.inline)
     }
   }
+}
 
-  /// Show where a Transcription that has not finished stands.
-  @ViewBuilder private func content(of entry: Entry) -> some View {
-    switch entry.state {
-    case .waiting:
-      VStack(spacing: Theme.Distance.parts) {
-        Text("Waiting to be transcribed.")
-          .foregroundStyle(Theme.ink)
-        cancelButton
+extension Entry {
+  /// What its page shows in place of a Transcript, or `nil` once it is finished.
+  fileprivate var stage: TranscriptionStage? {
+    switch state {
+    case .waiting: .waiting
+    case .transcribing: .running(TranscriptionUpdate(fraction: progress, text: liveText))
+    case .finished: nil
+    case .failed, .cancelled, .interrupted:
+      if let standing = state.standing, let symbol = state.symbol {
+        .unfinished(standing, symbol: symbol)
+      } else {
+        nil
       }
-    case .transcribing:
-      VStack(spacing: Theme.Distance.parts) {
-        ProgressView("Transcribing…", value: entry.progress)
-          .inks()
-          .tint(Theme.violetFill)
-        LiveTextView(
-          text: entry.liveText, includesTimestamps: entry.options.includesTimestamps)
-        cancelButton
-      }
-    case .finished:
-      // Has a page of its own.
-      EmptyView()
-    case .failed:
-      unfinished("The transcription failed.")
-    case .cancelled:
-      unfinished("The transcription was cancelled.")
-    case .interrupted:
-      unfinished("The transcription was interrupted.")
     }
   }
+}
 
-  private var cancelButton: some View {
-    Button("Cancel", role: .cancel) { library.cancel(id) }
-      .quietButtons()
+/// Show what is known of an Entry's Recording as the heading of its page, whatever its
+/// Transcription has come to.
+private struct EntryHeading: View {
+  let library: Library<SpeechModel>
+  let entry: Entry
+  let changes: RecordingHeading.Changes
+
+  /// When the date was last worded, which decides what today is.
+  @State private var now = Date.now
+
+  var body: some View {
+    RecordingHeading(
+      name: entry.name, details: Text(details), tags: entry.tags, changes: changes
+    )
+    // What was today is yesterday from midnight on.
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.significantTimeChangeNotification)
+    ) { _ in now = .now }
   }
 
-  /// Say why there is no Transcript, and offer to try again.
-  private func unfinished(_ explanation: String) -> some View {
-    VStack(spacing: Theme.Distance.parts) {
-      Text(explanation)
-        .foregroundStyle(Theme.ink)
-        .multilineTextAlignment(.center)
-      Button("Try Again") { library.tryAgain(id) }
-        .buttonStyle(ProminentButtonStyle())
-    }
+  /// When the Recording was added, how long it is, and its Folder if it is in one.
+  private var details: String {
+    let added = entry.addedText(now: now)
+    // Isolated, or a Hebrew name would be mixed up with what is around it.
+    return library.folderName(of: entry.id).map { "\(added) · \u{2068}\($0)\u{2069}" } ?? added
   }
 }
 
@@ -98,13 +107,11 @@ private struct SavedTranscript: View {
   let library: Library<SpeechModel>
   let entry: Entry
   let openingWords: String?
+  let openingPlace: ReadingPlace
   let changes: RecordingHeading.Changes
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
-
-  /// When the date in the heading was last worded, which decides what today is.
-  @State private var now = Date.now
 
   /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
   @State private var position = ScrollPosition(idType: Int.self)
@@ -115,6 +122,7 @@ private struct SavedTranscript: View {
         TranscriptView(
           name: entry.name, transcript: transcript,
           includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
+          openingPlace: openingPlace,
           includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
         ) {
           heading
@@ -134,33 +142,14 @@ private struct SavedTranscript: View {
         }
       }
     }
-    .toolbar {
-      // What tapping the name offers, for when it is scrolled away.
-      ToolbarItem(placement: .topBarTrailing) {
-        Menu("More", systemImage: "ellipsis") { ChangeButtons(changes: changes) }
-      }
-    }
     .onAppear {
       guard transcript == nil else { return }
       transcript = library.transcript(of: entry.id)
       isUnreadable = transcript == nil
     }
-    // What was today is yesterday from midnight on.
-    .onReceive(
-      NotificationCenter.default.publisher(
-        for: UIApplication.significantTimeChangeNotification)
-    ) { _ in now = .now }
   }
 
   private var heading: some View {
-    RecordingHeading(
-      name: entry.name, details: Text(details), tags: entry.tags, changes: changes)
-  }
-
-  /// When the Recording was added, how long it is, and its Folder if it is in one.
-  private var details: String {
-    let added = entry.addedText(now: now)
-    // Isolated, or a Hebrew name would be mixed up with what is around it.
-    return library.folderName(of: entry.id).map { "\(added) · \u{2068}\($0)\u{2069}" } ?? added
+    EntryHeading(library: library, entry: entry, changes: changes)
   }
 }

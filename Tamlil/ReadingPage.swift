@@ -11,6 +11,9 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// The name in the heading, for the bar.
   let name: String
 
+  /// What goes below the name in the bar, if anything has to stay in sight.
+  var subtitle = ""
+
   /// What the caller scrolls the page with. The Segments are scrolled to by their index.
   @Binding var position: ScrollPosition
 
@@ -57,6 +60,7 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
       isHeadingGone = isGone
     }
     .navigationTitle(isHeadingGone ? name : "")
+    .navigationSubtitle(isHeadingGone ? subtitle : "")
   }
 }
 
