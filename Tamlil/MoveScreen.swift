@@ -139,7 +139,7 @@ struct MoveScreen: View {
       Text(folder.countText)
         .foregroundStyle(Theme.ink2)
         .layoutPriority(1)
-        .accessibilityLabel(folder.isEmpty ? folder.countText : folder.recordingCountText)
+        .accessibilityLabel(folder.spokenCountText)
     }
     .accessibilityElement(children: .combine)
   }
