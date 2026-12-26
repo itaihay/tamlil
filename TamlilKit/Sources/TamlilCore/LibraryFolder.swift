@@ -93,6 +93,33 @@ private struct SavedTranscript: Codable {
   let segments: [SavedSegment]
 }
 
+/// Hold what is written to disk of the Summary of an Entry.
+private struct SavedSummary: Codable {
+  static let currentFormat = 1
+
+  let formatVersion: Int
+  let text: String
+  let model: ModelID
+  let template: String
+  let description: String?
+  let dateMade: Date
+
+  init(_ summary: Summary) {
+    formatVersion = Self.currentFormat
+    text = summary.text
+    model = summary.model
+    template = summary.template
+    description = summary.description
+    dateMade = summary.dateMade
+  }
+
+  /// The Summary in the form the rest of the app knows it.
+  var summary: Summary {
+    Summary(
+      text: text, model: model, template: template, description: description, dateMade: dateMade)
+  }
+}
+
 /// Hold what is written to disk of the Folders, all in one file.
 private struct SavedFolders: Codable {
   static let currentFormat = 1
@@ -208,7 +235,7 @@ struct LibraryFolder: Sendable {
     try files.moveItem(at: staging, to: folder(of: id))
   }
 
-  /// Delete the Entry `id`, with its audio and its Transcripts.
+  /// Delete the Entry `id`, with its audio, its Transcripts and its Summary.
   ///
   /// It leaves the Library in one move or, when this throws, not at all, so
   /// that no part of it is ever found without the rest. What cannot be deleted
@@ -261,6 +288,21 @@ struct LibraryFolder: Sendable {
     transcript(of: id, preferring: model)?.openingLine
   }
 
+  /// Save the Summary of the Entry `id`, in place of any it had.
+  func write(_ summary: Summary, of id: UUID) throws {
+    try JSONEncoder().encode(SavedSummary(summary)).write(to: summaryFile(of: id), options: .atomic)
+  }
+
+  /// Read the Summary of the Entry `id`, or return `nil` when there is none that can be
+  /// read.
+  func summary(of id: UUID) -> Summary? {
+    guard let data = try? Data(contentsOf: summaryFile(of: id)),
+      let saved = try? JSONDecoder().decode(SavedSummary.self, from: data),
+      saved.formatVersion <= SavedSummary.currentFormat
+    else { return nil }
+    return saved.summary
+  }
+
   /// Return how long `recording` is in seconds, or `nil` if it opens but does not tell.
   /// This keeps off the main actor too.
   ///
@@ -304,6 +346,10 @@ struct LibraryFolder: Sendable {
 
   private func detailsFile(of id: UUID) -> URL {
     folder(of: id).appending(path: Self.detailsName)
+  }
+
+  private func summaryFile(of id: UUID) -> URL {
+    folder(of: id).appending(path: "Summary.json")
   }
 
   /// Name the file after the model, which is what keeps an Entry from ever

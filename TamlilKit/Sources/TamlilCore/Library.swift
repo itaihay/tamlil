@@ -23,12 +23,15 @@ public final class Library<R: Recognizer & Sendable> {
     var details: EntryDetails
     var progress = 0.0
     var liveText = LiveText()
+    var hasSummary = false
+    var summaryStage = SummaryStage.idle
 
     var entry: Entry {
       Entry(
         id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
         openingLine: openingLine, state: details.state, progress: progress,
-        liveText: liveText, options: details.options, tags: tags)
+        liveText: liveText, options: details.options, tags: tags,
+        hasSummary: hasSummary, summaryStage: summaryStage)
     }
 
     var tags: [Tag] { details.tags ?? [] }
@@ -75,9 +78,13 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let model: ModelID
   @ObservationIgnored private let line: Line<R>
   @ObservationIgnored private let player: Player?
+  @ObservationIgnored private let writer: (any SummaryWriter)?
 
   /// The Transcription of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
+
+  /// What makes the Summary of each Entry that is getting one.
+  @ObservationIgnored private var summaries: [UUID: Task<String, any Error>] = [:]
 
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
@@ -107,19 +114,27 @@ public final class Library<R: Recognizer & Sendable> {
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
   /// model cannot be loaded. `model` identifies the model behind it, for the
   /// Transcripts it makes. `player` is what the Entries are played by, and is
-  /// stopped before the audio of the one it plays is deleted.
-  public init(directory: URL, model: ModelID, line: Line<R>, player: Player? = nil) {
-    self.folder = LibraryFolder(directory: directory)
+  /// stopped before the audio of the one it plays is deleted. `writer` writes their
+  /// Summaries, and without one none is made.
+  public init(
+    directory: URL, model: ModelID, line: Line<R>, player: Player? = nil,
+    writer: (any SummaryWriter)? = nil
+  ) {
+    let folder = LibraryFolder(directory: directory)
+    self.folder = folder
     self.model = model
     self.line = line
     self.player = player
+    self.writer = writer
 
     let savedTree = try? folder.readFolders()
     canChangeFolders = savedTree != nil
     tree = savedTree ?? FolderTree()
 
     folder.removeLeftovers()
-    records = folder.readAll().map { Record(id: $0.id, details: $0.details) }
+    records = folder.readAll().map {
+      Record(id: $0.id, details: $0.details, hasSummary: folder.summary(of: $0.id) != nil)
+    }
     records.sort(by: Self.isNewer)
     unifyTags()
 
@@ -228,9 +243,9 @@ public final class Library<R: Recognizer & Sendable> {
     return true
   }
 
-  /// Remove the Entry `id` for good, with its audio and its Transcripts,
-  /// stopping its Transcription or skipping its turn if it is underway, and
-  /// stopping it if it is playing.
+  /// Remove the Entry `id` for good, with its audio, its Transcripts and its
+  /// Summary, stopping its Transcription or skipping its turn if it is underway,
+  /// stopping its Summary if one is being made, and stopping it if it is playing.
   ///
   /// The same audio can then be added again as a new Entry.
   ///
@@ -246,6 +261,7 @@ public final class Library<R: Recognizer & Sendable> {
     player?.forget(.entry(id))
     records.removeAll { $0.id == id }
     transcriptions[id]?.cancel()
+    summaries.removeValue(forKey: id)?.cancel()
   }
 
   /// Show the Transcript of the Entry `id` with or without timestamps from now
@@ -269,6 +285,78 @@ public final class Library<R: Recognizer & Sendable> {
   /// the state of its Transcription, or `nil` if there is no such Entry.
   public func audio(of id: Entry.ID) -> URL? {
     record(id).map { folder.audio(of: id, details: $0.details) }
+  }
+
+  // MARK: - Summaries
+
+  /// Read the Summary of the Entry `id`, or return `nil` if it has none that can be read.
+  public func summary(of id: Entry.ID) -> Summary? { folder.summary(of: id) }
+
+  /// Make a Summary of the Entry `id` from its Transcript, helped by what the person wrote
+  /// of the Recording in `description`, if anything.
+  ///
+  /// It returns at once, and `Entry.summaryStage` tells how far it is. Nothing happens if
+  /// there is no speech to summarize, or if a Summary of the Entry is being made already.
+  public func summarize(_ id: Entry.ID, description: String?) {
+    guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
+      let transcript = transcript(of: id)
+    else { return }
+    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let request = SummaryRequest(
+      text: transcript.text(includingTimestamps: false), template: .current,
+      description: description.isEmpty ? nil : description)
+
+    // The writer never waits for the main actor to take a report.
+    let (fractions, reports) = AsyncStream.makeStream(
+      of: Double.self, bufferingPolicy: .bufferingNewest(1))
+    let work = Task.detached {
+      defer { reports.finish() }
+      return try await writer.write(request) { reports.yield($0) }
+    }
+    summaries[id] = work
+    update(id) { $0.summaryStage = .making(0) }
+    Task {
+      for await fraction in fractions where summaries[id] == work {
+        update(id) { $0.summaryStage = .making(fraction) }
+      }
+      let text = try? await work.value
+      // Otherwise it was cancelled, and another may be on its way.
+      guard summaries[id] == work else { return }
+      summaries[id] = nil
+      keep(text, writtenBy: writer.model, for: request, of: id)
+    }
+  }
+
+  /// Stop making the Summary of the Entry `id`, if one is being made. The Entry is then as
+  /// it was before.
+  public func cancelSummary(_ id: Entry.ID) {
+    guard let work = summaries.removeValue(forKey: id) else { return }
+    work.cancel()
+    update(id) { $0.summaryStage = .ended(.cancelled) }
+  }
+
+  /// Save what `model` wrote for `request` as the Summary of the Entry `id`, unless it
+  /// wrote nothing.
+  private func keep(
+    _ text: String?, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
+  ) {
+    let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !text.isEmpty else {
+      update(id) { $0.summaryStage = .ended(.notWritten) }
+      return
+    }
+    let summary = Summary(
+      text: text, model: model, template: request.template.id,
+      description: request.description, dateMade: Date())
+    do {
+      try folder.write(summary, of: id)
+      update(id) {
+        $0.hasSummary = true
+        $0.summaryStage = .idle
+      }
+    } catch {
+      update(id) { $0.summaryStage = .ended(.notSaved) }
+    }
   }
 
   // MARK: - Folders
