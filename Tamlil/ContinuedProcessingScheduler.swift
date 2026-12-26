@@ -40,8 +40,8 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
     guard isRegistered else { throw NotPermitted() }
     self.launch = launch
     let request = BGContinuedProcessingTaskRequest(
-      identifier: Self.identifier, title: "Transcribing",
-      subtitle: "The transcript will be in Tamlil.")
+      identifier: Self.identifier, title: "Working on your recordings",
+      subtitle: "The text will be in Tamlil.")
     request.strategy = .queue
     try BGTaskScheduler.shared.submit(request)
   }

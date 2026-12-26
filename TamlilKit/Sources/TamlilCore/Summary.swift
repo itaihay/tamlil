@@ -38,7 +38,10 @@ public struct Summary: Equatable, Sendable {
 
   /// Its lines in order, as the template asks for them: a heading after `##`, and a thing
   /// in a list after `-`.
-  public var blocks: [Block] {
+  public var blocks: [Block] { Self.blocks(of: text) }
+
+  /// Take apart `text`, which may be a Summary that is still being written.
+  public static func blocks(of text: String) -> [Block] {
     text.split(whereSeparator: \.isNewline).compactMap { line in
       let line = line.trimmingCharacters(in: .whitespaces)
       guard !line.isEmpty else { return nil }
@@ -67,20 +70,36 @@ public struct Summary: Equatable, Sendable {
 }
 
 /// Say what is being done about the Summary of an Entry, whether or not it has one.
+///
+/// None of it outlasts the app: a Summary that is not finished by then was never asked for.
 public enum SummaryStage: Equatable, Sendable {
   case idle
 
-  /// One is being made, for which this fraction of the text has been read.
-  case making(Double)
+  /// One was asked for, whose turn in the Line has yet to come.
+  case waiting
+
+  /// One is being made, and is this far.
+  case making(SummaryUpdate)
 
   /// The last one asked for since the app was opened did not come about.
   case ended(SummaryFailure)
+
+  /// Whether a Summary is still to come without the person doing anything more.
+  public var isUnderway: Bool {
+    switch self {
+    case .waiting, .making: true
+    case .idle, .ended: false
+    }
+  }
 }
 
 /// Why no Summary came about, in the words shown for it.
-public enum SummaryFailure: Error, Equatable, CaseIterable, Sendable {
+public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
   /// The person stopped it.
   case cancelled
+
+  /// The system ended it in the background.
+  case interrupted
 
   /// The model gave no text.
   case notWritten
@@ -92,6 +111,7 @@ public enum SummaryFailure: Error, Equatable, CaseIterable, Sendable {
   public var message: String {
     switch self {
     case .cancelled: "The summary was cancelled."
+    case .interrupted: "The summary was interrupted. Try again."
     case .notWritten: "The summary couldn't be written. Try again."
     case .notSaved: "The summary couldn't be saved. Check that there is enough free space."
     }

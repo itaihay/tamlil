@@ -1,24 +1,24 @@
 import Foundation
 
-/// Say where in the Line a Transcription goes.
+/// Say where in the Line a piece of work goes.
 public enum LinePosition: Sendable {
   case atEnd
 
-  /// Ahead of all that are waiting, also of those that were put here before.
+  /// Ahead of all that is waiting, also of what was put here before.
   case next
 }
 
-/// Say who a Transcription is for.
-public enum TranscriptionAudience: Sendable {
-  /// A person looking at a screen, who sees the text as it is recognized and may
-  /// leave the app meanwhile, so it needs the shared background task.
+/// Say who a piece of work is for.
+public enum LineAudience: Sendable {
+  /// A person looking at a screen, who sees the text as it comes and may leave the app
+  /// meanwhile, so it needs the shared background task.
   case screen
 
   /// A shortcut, which wants only the progress. It has its own means of running in
   /// the background, and is merely counted in the shared task's progress.
   case shortcut
 
-  var buffering: AsyncStream<TranscriptionUpdate>.Continuation.BufferingPolicy {
+  func buffering<Update>() -> AsyncStream<Update>.Continuation.BufferingPolicy {
     switch self {
     case .screen: .bufferingNewest(1)
     case .shortcut: .unbounded
@@ -26,24 +26,37 @@ public enum TranscriptionAudience: Sendable {
   }
 }
 
-/// Run every Transcription of the process, one at a time, whoever asked for it.
+/// Do the heavy work of the process, one piece at a time, whoever asked for it: every
+/// Transcription, and every Summary that is made.
 ///
 /// It loads the speech model when there is something to transcribe, decides whose
-/// turn is next, and keeps the app going in the background while a Transcription
-/// on a screen needs it.
+/// turn is next, and keeps the app going in the background while something on a screen
+/// needs it.
 ///
 /// Make only one for the process, since two know nothing of each other.
 @MainActor
 public final class Line<R: Recognizer & Sendable> {
-  private let transcriber: @MainActor () async throws -> Transcriber<R>
-  private let continued: ContinuedTranscriptions?
+  /// A piece of work that is waiting, with what it is to be made of.
+  private enum Item {
+    case transcription(Transcription, of: URL)
+    case summary(SummaryWork, of: SummaryRequest, by: any SummaryWriter)
 
-  /// Those whose turn has yet to come, in order, among them any that were
-  /// cancelled since.
-  private var waiting: [Transcription] = []
+    @MainActor var hasEnded: Bool {
+      switch self {
+      case .transcription(let work, _): work.hasEnded
+      case .summary(let work, _, _): work.hasEnded
+      }
+    }
+  }
 
-  /// Whether the transcriber is at work, if only on the last Block of a
-  /// Transcription that was cancelled.
+  private let makeTranscriber: @MainActor () async throws -> Transcriber<R>
+  private let continued: ContinuedWork?
+
+  /// What has yet to have its turn, in order, among it any that was cancelled since.
+  private var waiting: [Item] = []
+
+  /// Whether an engine is at work, if only on the last bit of something that was
+  /// cancelled.
   private var isRunning = false
 
   /// The task that works through the Line, while there is anything in it.
@@ -53,98 +66,122 @@ public final class Line<R: Recognizer & Sendable> {
   ///
   /// `transcriber` is asked for the transcriber when there is something to
   /// transcribe, and may take its time, since it stands for loading the speech
-  /// model. If it throws, everything in the Line fails, and it is asked again for
+  /// model. If it throws, every Transcription in the Line fails, and it is asked again for
   /// whatever comes after. `scheduler` is where background tasks come from.
   public init(
     scheduler: (any BackgroundTaskScheduler)? = nil,
     transcriber: @escaping @MainActor () async throws -> Transcriber<R>
   ) {
-    self.transcriber = transcriber
-    continued = scheduler.map { ContinuedTranscriptions(scheduler: $0) }
+    makeTranscriber = transcriber
+    continued = scheduler.map { ContinuedWork(scheduler: $0) }
   }
 
-  /// Whether anything is waiting or running, which is true as soon as
-  /// `transcribe(_:_:for:)` has returned.
+  /// Whether anything is waiting or running, which is true as soon as it was asked for.
   public var isBusy: Bool { isRunning || waiting.contains { !$0.hasEnded } }
 
   /// Put a Transcription of `recording` in the Line, and return it at once.
   ///
   /// Call it from the foreground if it is for a screen, because the system accepts
-  /// no request for a background task otherwise.
+  /// no request for a background task otherwise. No update of one for a shortcut carries
+  /// any text.
   public func transcribe(
-    _ recording: URL, _ position: LinePosition, for audience: TranscriptionAudience
+    _ recording: URL, _ position: LinePosition, for audience: LineAudience
   ) -> Transcription {
-    let transcription = Transcription(of: recording, for: audience)
-    switch audience {
-    case .screen:
-      transcription.member = continued?.add { [weak transcription] _ in
-        transcription?.interrupt()
-      }
-    case .shortcut:
-      transcription.member = continued?.follow()
-    }
-    switch position {
-    case .atEnd: waiting.append(transcription)
-    case .next: waiting.insert(transcription, at: 0)
-    }
-    if worker == nil { worker = Task { await work() } }
-    return transcription
+    let work = Transcription(for: audience)
+    put(.transcription(work, of: recording), position)
+    carry(work)
+    return work
   }
 
-  /// Ask for the background task again if Transcriptions are left without one,
-  /// because the system refused it or ended it.
+  /// Put the making of a Summary in the Line, and return it at once. `writer` writes what
+  /// `request` asks for.
+  ///
+  /// Call it from the foreground if it is for a screen, as `transcribe(_:_:for:)`.
+  public func summarize(
+    _ request: SummaryRequest, with writer: any SummaryWriter, _ position: LinePosition,
+    for audience: LineAudience
+  ) -> SummaryWork {
+    let work = SummaryWork(for: audience)
+    put(.summary(work, of: request, by: writer), position)
+    carry(work)
+    return work
+  }
+
+  /// Ask for the background task again if work is left without one, because the system
+  /// refused it or ended it.
   ///
   /// Call it whenever the app comes to the foreground.
   public func returnedToForeground() {
     continued?.returnedToForeground()
   }
 
-  /// Run what is in the Line until nothing is left.
-  private func work() async {
-    let transcriber = try? await transcriber()
-    if let transcriber {
-      while !waiting.isEmpty { await run(waiting.removeFirst(), with: transcriber) }
+  private func put(_ item: Item, _ position: LinePosition) {
+    switch position {
+    case .atEnd: waiting.append(item)
+    case .next: waiting.insert(item, at: 0)
     }
-    // Before anyone is told, so that whatever they ask for next is taken up.
-    worker = nil
-    let left = waiting
-    waiting = []
-    for transcription in left { transcription.end(.failed(.modelUnavailable)) }
+    if worker == nil { worker = Task { await workThrough() } }
   }
 
-  /// Run one Transcription, unless it was cancelled while it waited, and return
-  /// when the transcriber is free again.
-  private func run(_ transcription: Transcription, with transcriber: Transcriber<R>) async {
-    guard !transcription.hasEnded else { return }
-    isRunning = true
-    defer { isRunning = false }
-    transcription.onStart?()
-    guard !transcription.hasEnded else { return }
+  /// Give `work` its part in the shared background task.
+  private func carry<Product, Update, Failure>(_ work: LineWork<Product, Update, Failure>) {
+    switch work.audience {
+    case .screen:
+      work.member = continued?.add { [weak work] _ in work?.interrupt() }
+    case .shortcut:
+      work.member = continued?.follow()
+    }
+  }
 
-    let (recording, audience) = (transcription.recording, transcription.audience)
-    // The recognizer never waits for the main actor to take an update.
-    let (updates, reports) = AsyncStream.makeStream(
-      of: TranscriptionUpdate.self, bufferingPolicy: audience.buffering)
-    let work = Task {
-      defer { reports.finish() }
-      switch audience {
-      case .screen:
-        return try await transcriber.transcribe(recording, following: { reports.yield($0) })
-      case .shortcut:
-        return try await transcriber.transcribe(recording) { fraction in
-          reports.yield(TranscriptionUpdate(fraction: fraction, text: LiveText()))
+  /// Do what is in the Line until nothing is left.
+  private func workThrough() async {
+    defer { worker = nil }
+    var transcriber: Transcriber<R>?
+    while let first = waiting.first {
+      if case .transcription(let work, _) = first, transcriber == nil, !work.hasEnded {
+        // It stays in the Line meanwhile, and another may be put before it.
+        transcriber = try? await makeTranscriber()
+        if transcriber == nil { failTranscriptions() }
+        continue
+      }
+      waiting.removeFirst()
+      isRunning = true
+      switch first {
+      case .transcription(let work, let recording):
+        if let transcriber { await run(work, of: recording, with: transcriber) }
+      case .summary(let work, let request, let writer):
+        await work.run(failure: { $0 as? SummaryFailure ?? .notWritten }) { report in
+          try await writer.summary(for: request, following: report)
         }
       }
+      isRunning = false
     }
-    transcription.work = work
-    for await update in updates { transcription.deliver(update) }
+  }
 
-    do {
-      transcription.end(.finished(try await work.value))
-    } catch is CancellationError {
-      transcription.end(.cancelled)
-    } catch {
-      transcription.end(.failed(.unreadableRecording))
+  /// End every Transcription in the Line, for want of a speech model.
+  private func failTranscriptions() {
+    var failed: [Transcription] = []
+    waiting.removeAll { item in
+      guard case .transcription(let work, _) = item else { return false }
+      failed.append(work)
+      return true
+    }
+    for work in failed { work.end(.failed(.modelUnavailable)) }
+  }
+
+  private func run(
+    _ work: Transcription, of recording: URL, with transcriber: Transcriber<R>
+  ) async {
+    let audience = work.audience
+    await work.run(failure: { _ in .unreadableRecording }) { report in
+      switch audience {
+      case .screen:
+        return try await transcriber.transcribe(recording, following: report)
+      case .shortcut:
+        return try await transcriber.transcribe(recording) { fraction in
+          report(TranscriptionUpdate(fraction: fraction, text: LiveText()))
+        }
+      }
     }
   }
 }

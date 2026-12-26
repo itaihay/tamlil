@@ -18,7 +18,7 @@ public protocol BackgroundTask: AnyObject {
 
 /// Ask the system for background tasks.
 ///
-/// This is the seam between the rules in `ContinuedTranscriptions` and the
+/// This is the seam between the rules in `ContinuedWork` and the
 /// BackgroundTasks framework, which exists on the phone alone.
 @MainActor
 public protocol BackgroundTaskScheduler {
@@ -33,8 +33,10 @@ public protocol BackgroundTaskScheduler {
   func withdraw()
 }
 
-/// Keep Transcriptions going when the person leaves the app, for as long as
-/// the system allows.
+/// Keep Transcriptions, and Summaries being made, going when the person leaves the
+/// app, for as long as the system allows.
+///
+/// What is said of a Transcription here goes for a Summary as well.
 ///
 /// All of them share one background task. The system ends a task that reports
 /// no progress, so a Transcription that is waiting its turn could not keep a
@@ -43,7 +45,7 @@ public protocol BackgroundTaskScheduler {
 /// Nothing here runs a Transcription or holds one up. When the system refuses
 /// the task, Transcriptions simply run while the app is open.
 @MainActor
-final class ContinuedTranscriptions {
+final class ContinuedWork {
   /// One Transcription's part in the shared background task.
   @MainActor
   final class Member {
@@ -51,10 +53,10 @@ final class ContinuedTranscriptions {
     fileprivate var fraction = 0.0
     fileprivate var hasEnded = false
     fileprivate var hasFinished = false
-    private let owner: ContinuedTranscriptions
+    private let owner: ContinuedWork
 
     fileprivate init(
-      of owner: ContinuedTranscriptions, onInterruption: (@MainActor (Member) -> Void)?
+      of owner: ContinuedWork, onInterruption: (@MainActor (Member) -> Void)?
     ) {
       self.owner = owner
       self.onInterruption = onInterruption

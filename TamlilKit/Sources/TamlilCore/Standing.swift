@@ -22,6 +22,11 @@ public struct Standing: Equatable, Sendable {
     title: "Transcribing…",
     explanation: "You can leave Tamlil. It carries on in the background.")
 
+  /// A Summary whose turn has yet to come.
+  public static let summaryWaiting = Standing(
+    title: "Waiting its turn",
+    explanation: "It starts by itself. You can close this and use Tamlil meanwhile.")
+
   /// A Summary that is being made.
   public static let summarizing = Standing(
     title: "Summarizing…",

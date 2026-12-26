@@ -3,8 +3,8 @@ import TamlilCore
 import TamlilEngine
 import UIKit
 
-/// Show the Summary of a finished Entry. Without one, ask whether to make it, and then show
-/// how far it is.
+/// Show the Summary of a finished Entry. Without one, or to make it again, ask first, and
+/// then show how far it is and the text as it is written.
 ///
 /// Closing the sheet leaves a Summary that is being made to go on.
 struct SummarySheet: View {
@@ -16,6 +16,9 @@ struct SummarySheet: View {
 
   /// What the person writes of the Recording, for a Summary that is yet to be made.
   @State private var description = ""
+
+  /// Whether the person is asked about making the Summary again.
+  @State private var isAskingAgain = false
 
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -31,17 +34,52 @@ struct SummarySheet: View {
   }
 
   /// Whether half a screen has no room for what there is to show.
-  private var needsAllOfIt: Bool { entry.hasSummary || typeSize.isAccessibilitySize }
+  private var needsAllOfIt: Bool {
+    entry.hasSummary || typeSize.isAccessibilitySize || !(update?.text.isEmpty ?? true)
+  }
+
+  /// How far the Summary is that is being made, if one is.
+  private var update: SummaryUpdate? {
+    if case .making(let update) = entry.summaryStage { update } else { nil }
+  }
 
   @ViewBuilder private var content: some View {
-    if case .making(let fraction) = entry.summaryStage {
-      progress(fraction)
-    } else if entry.hasSummary, let summary = library.summary(of: entry.id) {
-      SummaryPage(summary: summary)
-        .navigationTitle("Summary")
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+    if entry.hasSummary, !isAskingAgain, let summary = library.summary(of: entry.id) {
+      SummaryPage(summary: summary) {
+        // The old one can be read until the new one takes its place.
+        if entry.summaryStage.isUnderway {
+          standing
+          cancelButton
+          Divider().overlay(Theme.line)
+        } else if case .ended(let failure) = entry.summaryStage {
+          FailureLabel(failure: failure)
+          Divider().overlay(Theme.line)
         }
+      }
+      .navigationTitle("Summary")
+      .toolbar {
+        if !entry.summaryStage.isUnderway {
+          ToolbarItem(placement: .topBarLeading) {
+            Button("Summarize Again", systemImage: "arrow.clockwise") {
+              description = summary.description ?? ""
+              isAskingAgain = true
+            }
+          }
+        }
+        ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+      }
+    } else if entry.summaryStage.isUnderway {
+      SummaryBeingMade(text: update?.text ?? "") {
+        standing
+      }
+      .safeAreaInset(edge: .bottom) {
+        cancelButton
+          .padding(Theme.Distance.inset)
+      }
+      .navigationTitle("Summary")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
+      }
     } else {
       question
     }
@@ -50,18 +88,9 @@ struct SummarySheet: View {
   /// Ask whether to summarize the Recording, and what it was.
   private var question: some View {
     Form {
-      if case .ended(let failure) = entry.summaryStage {
-        Section {
-          Label {
-            Text(failure.message)
-              .foregroundStyle(Theme.ink)
-          } icon: {
-            Image(systemName: "exclamationmark.triangle")
-              .foregroundStyle(Theme.warning)
-          }
-          .labelStyle(RowLabelStyle())
-        }
-        .sheetCells()
+      if !isAskingAgain, case .ended(let failure) = entry.summaryStage {
+        Section { FailureLabel(failure: failure) }
+          .sheetCells()
       }
       Section {
         TextField(
@@ -74,6 +103,7 @@ struct SummarySheet: View {
         Text(
           "For example, a budget meeting with Dana and Yoav. It helps to get names and terms "
             + "right."
+            + (isAskingAgain ? " The new summary replaces the one you have once it is ready." : "")
         )
         .foregroundStyle(Theme.ink2)
       }
@@ -83,73 +113,104 @@ struct SummarySheet: View {
     .contentMargins(.top, Theme.Distance.close, for: .scrollContent)
     .sheetBackground()
     .safeAreaInset(edge: .bottom) {
-      WideButton(title: "Summarize") {
+      WideButton(title: isAskingAgain ? "Summarize Again" : "Summarize") {
         library.summarize(entry.id, description: description)
+        isAskingAgain = false
       }
       .padding(Theme.Distance.inset)
       .background(Theme.raised)
     }
-    .navigationTitle("Summarize Recording?")
+    .navigationTitle(isAskingAgain ? "Summarize Again?" : "Summarize Recording?")
     .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
+      ToolbarItem(placement: .cancellationAction) {
+        Button("Cancel") {
+          if isAskingAgain { isAskingAgain = false } else { close() }
+        }
+      }
     }
   }
 
-  private func progress(_ fraction: Double) -> some View {
-    ScrollView {
-      TranscriptionStanding(
-        standing: .summarizing, symbol: "list.bullet.clipboard", progress: fraction
-      )
-      .padding(Theme.Distance.pageMargin)
+  private var standing: some View {
+    TranscriptionStanding(
+      standing: update == nil ? .summaryWaiting : .summarizing,
+      symbol: "list.bullet.clipboard", progress: update?.fraction)
+  }
+
+  private var cancelButton: some View {
+    Button(role: .destructive) {
+      library.cancelSummary(entry.id)
+    } label: {
+      BarButtonLabel(title: "Cancel Summary", symbol: "xmark", color: Theme.danger)
+        .frame(minHeight: Theme.Distance.touchTarget)
     }
-    .safeAreaInset(edge: .bottom) {
-      Button(role: .destructive) {
-        library.cancelSummary(entry.id)
-      } label: {
-        BarButtonLabel(title: "Cancel Summary", symbol: "xmark", color: Theme.danger)
-          .frame(minHeight: Theme.Distance.touchTarget)
-      }
-      .buttonStyle(.bordered)
-      .tint(Theme.danger)
-      .padding(Theme.Distance.inset)
-    }
-    .navigationTitle("Summary")
-    .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
-    }
+    .buttonStyle(.bordered)
+    .tint(Theme.danger)
   }
 
   /// Have VoiceOver say what came of a Summary that was being made.
   private func announce(_ stage: SummaryStage, after previous: SummaryStage) {
-    guard case .making = previous else { return }
+    guard previous.isUnderway else { return }
     switch stage {
-    case .making: break
+    case .waiting, .making: break
     case .idle: AccessibilityNotification.Announcement("The summary is ready.").post()
     case .ended(let failure): AccessibilityNotification.Announcement(failure.message).post()
     }
   }
 }
 
-/// Show a Summary to read, and the two ways of taking it out of the app.
-private struct SummaryPage: View {
-  let summary: Summary
+/// Say why no Summary came about.
+private struct FailureLabel: View {
+  let failure: SummaryFailure
 
   var body: some View {
-    let blocks = summary.blocks
+    Label {
+      Text(failure.message)
+        .foregroundStyle(Theme.ink)
+    } icon: {
+      Image(systemName: "exclamationmark.triangle")
+        .foregroundStyle(Theme.warning)
+    }
+    .labelStyle(RowLabelStyle())
+  }
+}
 
+/// Show a Summary while it is written, below how far it is. The page moves along with the
+/// text until the person scrolls back.
+private struct SummaryBeingMade<Standing: View>: View {
+  let text: String
+  @ViewBuilder let standing: Standing
+
+  @State private var position = ScrollPosition(edge: .top)
+  @State private var place = ReadingPlace(isFollowing: true)
+
+  var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: Theme.Distance.close) {
-        ForEach(blocks.indices, id: \.self) { index in
-          line(blocks[index])
-            .padding(.top, startsPart(index, of: blocks) ? Theme.Distance.parts : 0)
-        }
+      VStack(alignment: .leading, spacing: Theme.Distance.parts) {
+        standing
+        SummaryText(blocks: Summary.blocks(of: text))
       }
-      .multilineTextAlignment(.leading)
-      .textSelection(.enabled)
-      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(Theme.Distance.pageMargin)
-      // It is Hebrew, so it starts at the right edge whatever the language of the phone.
-      .environment(\.layoutDirection, .rightToLeft)
+    }
+    .scrollPosition($position)
+    .following(text.isEmpty ? nil : text, position: $position, place: $place)
+  }
+}
+
+/// Show a Summary to read, and the two ways of taking it out of the app.
+private struct SummaryPage<Status: View>: View {
+  let summary: Summary
+
+  /// What there is to say above it, if anything.
+  @ViewBuilder let status: Status
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Theme.Distance.parts) {
+        status
+        SummaryText(blocks: summary.blocks)
+          .textSelection(.enabled)
+      }
+      .padding(Theme.Distance.pageMargin)
     }
     .toolbar {
       // One on each side, for the bar to stand in the middle.
@@ -166,6 +227,24 @@ private struct SummaryPage: View {
       }
       ToolbarSpacer(.flexible, placement: .bottomBar)
     }
+  }
+}
+
+/// Set the lines of a Summary.
+private struct SummaryText: View {
+  let blocks: [Summary.Block]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Theme.Distance.close) {
+      ForEach(blocks.indices, id: \.self) { index in
+        line(blocks[index])
+          .padding(.top, startsPart(index) ? Theme.Distance.parts : 0)
+      }
+    }
+    .multilineTextAlignment(.leading)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    // It is Hebrew, so it starts at the right edge whatever the language of the phone.
+    .environment(\.layoutDirection, .rightToLeft)
   }
 
   @ViewBuilder private func line(_ block: Summary.Block) -> some View {
@@ -194,7 +273,7 @@ private struct SummaryPage: View {
   }
 
   /// Whether the block at `index` begins another part of the Summary than the first.
-  private func startsPart(_ index: Int, of blocks: [Summary.Block]) -> Bool {
+  private func startsPart(_ index: Int) -> Bool {
     guard index > 0, case .heading = blocks[index] else { return false }
     return true
   }

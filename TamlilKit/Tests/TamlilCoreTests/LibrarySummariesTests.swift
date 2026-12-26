@@ -76,13 +76,14 @@ extension LibraryTests {
   /// Guard what is seen meanwhile: how much was read, and no Summary before it is saved.
   @Test func tellsHowFarASummaryIs() async throws {
     defer { removeRoot() }
-    let writer = FakeWriter(writing: "סיכום", reading: [0.25, 0.5], holding: true)
+    let writer = FakeWriter(
+      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 0.5)], holding: true)
     let library = openLibrary(writingWith: writer)
     let id = try await addFinished(to: library).id
 
     library.summarize(id, description: nil)
-    #expect(try entry(id, in: library).summaryStage == .making(0))
-    try await wait { library.entries[0].summaryStage == .making(0.5) }
+    #expect(try entry(id, in: library).summaryStage == .waiting)
+    try await wait { library.entries[0].summaryStage == .making(SummaryUpdate(fraction: 0.4)) }
     #expect(try !entry(id, in: library).hasSummary)
     #expect(try entry(id, in: library).state == .finished)
 
@@ -145,7 +146,8 @@ extension LibraryTests {
   /// asked for again.
   @Test func cancelsASummary() async throws {
     defer { removeRoot() }
-    let writer = FakeWriter(writing: "סיכום", reading: [0.5], holding: true)
+    let writer = FakeWriter(
+      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 0.5)], holding: true)
     let library = openLibrary(writingWith: writer)
     let before = try await addFinished(to: library)
     library.summarize(before.id, description: nil)
@@ -242,5 +244,178 @@ extension LibraryTests {
 
     #expect(library.entries.isEmpty)
     #expect(try filesKept().isEmpty)
+  }
+
+  // MARK: Live text
+
+  /// Guard the text on screen while it is written, of which nothing is left once the
+  /// Summary is cancelled.
+  @Test func showsWhatIsWrittenSoFar() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(
+      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 1, text: "סי")], holding: true)
+    let library = openLibrary(writingWith: writer)
+    let id = try await addFinished(to: library).id
+
+    library.summarize(id, description: nil)
+    try await wait {
+      if case .making(let update) = library.entries[0].summaryStage {
+        update.text == "סי"
+      } else {
+        false
+      }
+    }
+    library.cancelSummary(id)
+
+    #expect(try entry(id, in: library).summaryStage == .ended(.cancelled))
+    #expect(library.summary(of: id) == nil)
+  }
+
+  // MARK: In the Line
+
+  /// Guard one thing at a time: a Summary waits for the Transcription that is running, and
+  /// one asked for later waits for the Summary, in the order asked for.
+  @Test func takesTurnsWithTranscriptions() async throws {
+    defer { removeRoot() }
+    let first = try await addFinished(
+      "first", level: 0.1, to: openLibrary(writingWith: FakeWriter(writing: "")))
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }, writer: writer)
+    let second = try await add(recording("second", level: 0.2), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+
+    library.summarize(first.id, description: nil)
+    let third = try await add(recording("third", level: 0.3), to: library)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try entry(first.id, in: library).summaryStage == .waiting)
+    #expect(try entry(first.id, in: library).summaryText == "Waiting to be summarized")
+    #expect(writer.requests.isEmpty)
+    #expect(library.underwayCount == 3)
+
+    recognizer.letFirstBlockThrough()
+    for await _ in writer.held { break }
+    #expect(state(of: second, in: library) == .finished)
+    #expect(state(of: third, in: library) == .waiting)
+    #expect(try entry(first.id, in: library).summaryText == "Summarizing 0%")
+
+    writer.letThrough()
+    try await wait { !library.isUnderway }
+    #expect(try entry(first.id, in: library).hasSummary)
+    #expect(state(of: third, in: library) == .finished)
+  }
+
+  /// Guard several asked for one after another, and one of them cancelled while it waits.
+  @Test func makesSeveralInOrderAndSkipsACancelledOne() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let library = openLibrary(writingWith: writer)
+    var ids: [Entry.ID] = []
+    for (index, name) in ["a", "b", "c"].enumerated() {
+      ids.append(try await addFinished(name, level: Float(index + 1) / 10, to: library).id)
+    }
+    for (id, name) in zip(ids, ["a", "b", "c"]) { library.summarize(id, description: name) }
+    for await _ in writer.held { break }
+
+    library.cancelSummary(ids[1])
+    #expect(try entry(ids[1], in: library).summaryStage == .ended(.cancelled))
+    writer.letThrough()
+    for await _ in writer.held { break }
+    writer.letThrough()
+    try await wait { library.underwayCount == 0 }
+
+    #expect(writer.requests.map(\.description) == ["a", "c"])
+    #expect(try ids.map { try entry($0, in: library).hasSummary } == [true, false, true])
+  }
+
+  /// Guard a Summary when no speech model can be loaded, which it has no need of.
+  @Test func makesASummaryWithoutASpeechModel() async throws {
+    defer { removeRoot() }
+    let id = try await addFinished(to: openLibrary(writingWith: FakeWriter(writing: ""))).id
+    let library = Library<FakeRecognizer>(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line { throw TranscriptionFailure.modelUnavailable },
+      writer: FakeWriter(writing: "סיכום"))
+    _ = try await add(recording("waiting", level: 0.1), to: library)
+
+    library.summarize(id, description: nil)
+    try await wait { library.entries.contains { $0.hasSummary } }
+  }
+
+  /// Guard the background: a Summary asks for the task, reports to it, and is interrupted
+  /// when the system ends it, while one that waits keeps its turn.
+  @Test func goesOnInTheBackgroundUntilTheSystemEndsIt() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(
+      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 1)], holding: true)
+    let library = openLibrary(writingWith: writer)
+    let first = try await addFinished("first", level: 0.1, to: library)
+    let second = try await addFinished("second", level: 0.2, to: library)
+    let requests = scheduler.requests
+    library.summarize(first.id, description: nil)
+    library.summarize(second.id, description: nil)
+    #expect(scheduler.requests == requests + 1)
+    let task = scheduler.launch()
+    try await wait { task.progress.completedUnitCount > 0 }
+
+    task.onExpiry?()
+    #expect(try entry(first.id, in: library).summaryStage == .ended(.interrupted))
+    #expect(try !entry(first.id, in: library).hasSummary)
+
+    try await wait { writer.requests.count == 2 }
+    for await _ in writer.held { break }
+    for await _ in writer.held { break }
+    writer.letThrough()
+    try await wait { library.underwayCount == 0 }
+    #expect(try entry(second.id, in: library).hasSummary)
+  }
+
+  /// Guard a Summary that the app was closed on: its Entry is as it was.
+  @Test func forgetsASummaryWhenTheAppIsClosed() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let library = openLibrary(writingWith: writer)
+    let before = try await addFinished(to: library)
+    library.summarize(before.id, description: nil)
+    for await _ in writer.held { break }
+
+    #expect(openLibraryWithoutAModel().entries == [before])
+    library.cancelSummary(before.id)
+  }
+
+  // MARK: Summarizing again
+
+  /// Guard the old Summary: it can be read until the new one is saved, and stays when that
+  /// is cancelled.
+  @Test func keepsTheOldSummaryUntilTheNewOneIsSaved() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "ישן"))
+    let id = try await addFinished(to: library).id
+    library.summarize(id, description: "ראשון")
+    try await wait { library.entries[0].hasSummary }
+
+    let writer = FakeWriter(writing: "חדש", model: "2", holding: true)
+    let updated = openLibrary(writingWith: writer)
+    updated.summarize(id, description: "אבוד")
+    for await _ in writer.held { break }
+    #expect(updated.summary(of: id)?.text == "ישן")
+    updated.cancelSummary(id)
+    #expect(try entry(id, in: updated).hasSummary)
+    #expect(updated.summary(of: id)?.description == "ראשון")
+
+    updated.summarize(id, description: "שני")
+    try await wait { writer.requests.count == 2 }
+    for await _ in writer.held { break }
+    writer.letThrough()
+    try await wait { updated.entries[0].summaryStage == .idle }
+
+    let summary = try #require(openLibraryWithoutAModel().summary(of: id))
+    #expect(summary.text == "חדש")
+    #expect(summary.model == writer.model)
+    #expect(summary.description == "שני")
+    // The details, the audio, the Transcript and one Summary.
+    #expect(try filesKept().count == 4)
   }
 }

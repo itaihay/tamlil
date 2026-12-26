@@ -72,6 +72,16 @@ public struct Entry: Identifiable, Equatable, Sendable {
     }
   }
 
+  /// The words for what is being done about its Summary, or `nil` when that is nothing to
+  /// wait for.
+  public var summaryText: String? {
+    switch summaryStage {
+    case .waiting: "Waiting to be summarized"
+    case .making(let update): "Summarizing \(percentageText(update.fraction))"
+    case .idle, .ended: nil
+    }
+  }
+
   /// Its `progress` as a percentage.
   public var progressText: String { percentageText(progress) }
 

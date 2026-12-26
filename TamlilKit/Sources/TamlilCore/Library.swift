@@ -61,9 +61,11 @@ public final class Library<R: Recognizer & Sendable> {
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
 
-  /// How many Entries are waiting or being transcribed, all of them ahead of one that is
-  /// yet to be added.
-  public var underwayCount: Int { records.count { $0.entry.isUnderway } }
+  /// How many Entries are waiting for a Transcription or a Summary or getting one, all of
+  /// them ahead of one that is yet to be added.
+  public var underwayCount: Int {
+    records.count { $0.entry.isUnderway || $0.summaryStage.isUnderway }
+  }
 
   /// The Entries, kept in the order of `entries`.
   private var records: [Record]
@@ -83,8 +85,8 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Transcription of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
 
-  /// What makes the Summary of each Entry that is getting one.
-  @ObservationIgnored private var summaries: [UUID: Task<String, any Error>] = [:]
+  /// The Summary of each Entry that has one in the Line, until it ends.
+  @ObservationIgnored private var summaries: [UUID: SummaryWork] = [:]
 
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
@@ -261,7 +263,7 @@ public final class Library<R: Recognizer & Sendable> {
     player?.forget(.entry(id))
     records.removeAll { $0.id == id }
     transcriptions[id]?.cancel()
-    summaries.removeValue(forKey: id)?.cancel()
+    summaries[id]?.cancel()
   }
 
   /// Show the Transcript of the Entry `id` with or without timestamps from now
@@ -295,7 +297,8 @@ public final class Library<R: Recognizer & Sendable> {
   /// Make a Summary of the Entry `id` from its Transcript, helped by what the person wrote
   /// of the Recording in `description`, if anything.
   ///
-  /// It returns at once, and `Entry.summaryStage` tells how far it is. Nothing happens if
+  /// It goes to the end of the Line, and this returns at once. `Entry.summaryStage` tells
+  /// how far it is. Call it from the foreground, for it to go on in the background. Nothing happens if
   /// there is no speech to summarize, or if a Summary of the Entry is being made already.
   public func summarize(_ id: Entry.ID, description: String?) {
     guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
@@ -306,41 +309,36 @@ public final class Library<R: Recognizer & Sendable> {
       text: transcript.text(includingTimestamps: false), template: .current,
       description: description.isEmpty ? nil : description)
 
-    // The writer never waits for the main actor to take a report.
-    let (fractions, reports) = AsyncStream.makeStream(
-      of: Double.self, bufferingPolicy: .bufferingNewest(1))
-    let work = Task.detached {
-      defer { reports.finish() }
-      return try await writer.write(request) { reports.yield($0) }
-    }
+    let work = line.summarize(request, with: writer, .atEnd, for: .screen)
     summaries[id] = work
-    update(id) { $0.summaryStage = .making(0) }
-    Task {
-      for await fraction in fractions where summaries[id] == work {
-        update(id) { $0.summaryStage = .making(fraction) }
+    update(id) { $0.summaryStage = .waiting }
+    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
+    work.onEnd = { ending in
+      self.summaries[id] = nil
+      switch ending {
+      case .finished(let text): self.keep(text, writtenBy: writer.model, for: request, of: id)
+      case .cancelled: self.update(id) { $0.summaryStage = .ended(.cancelled) }
+      case .failed(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
       }
-      let text = try? await work.value
-      // Otherwise it was cancelled, and another may be on its way.
-      guard summaries[id] == work else { return }
-      summaries[id] = nil
-      keep(text, writtenBy: writer.model, for: request, of: id)
+    }
+    Task {
+      // The last update may be read after the Entry has moved on.
+      for await latest in work.updates where summaries[id] === work {
+        update(id) { $0.summaryStage = .making(latest) }
+      }
     }
   }
 
-  /// Stop making the Summary of the Entry `id`, if one is being made. The Entry is then as
-  /// it was before.
-  public func cancelSummary(_ id: Entry.ID) {
-    guard let work = summaries.removeValue(forKey: id) else { return }
-    work.cancel()
-    update(id) { $0.summaryStage = .ended(.cancelled) }
-  }
+  /// Stop making the Summary of the Entry `id`, or skip its turn if it is still waiting.
+  /// The Entry is then as it was before.
+  public func cancelSummary(_ id: Entry.ID) { summaries[id]?.cancel() }
 
   /// Save what `model` wrote for `request` as the Summary of the Entry `id`, unless it
   /// wrote nothing.
   private func keep(
-    _ text: String?, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
+    _ text: String, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
   ) {
-    let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else {
       update(id) { $0.summaryStage = .ended(.notWritten) }
       return

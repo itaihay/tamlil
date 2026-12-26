@@ -672,6 +672,12 @@ private struct EntryRow: View {
             .environment(\.layoutDirection, .rightToLeft)
         }
         details
+        if let text = entry.summaryText {
+          Label(text, systemImage: "list.bullet.clipboard")
+            .labelStyle(CloseLabelStyle())
+            .font(Theme.Style.state)
+            .foregroundStyle(entry.summaryStage == .waiting || isOnWash ? quiet : Theme.violet)
+        }
         if let folderName {
           Label(folderName, systemImage: "folder")
             .labelStyle(CloseLabelStyle())

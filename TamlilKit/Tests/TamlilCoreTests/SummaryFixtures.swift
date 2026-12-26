@@ -13,8 +13,14 @@ final class FakeWriter: SummaryWriter, Sendable {
   /// What it writes, or `nil` for it to fail instead.
   let script: String?
 
-  /// Which fractions it says it has read of the text, one after another.
-  let fractions: [Double]
+  /// What it says about how far it is, one after another, before it is held.
+  let updates: [WriterUpdate]
+
+  /// The most words of a text it can read at once.
+  let capacity: Int
+
+  /// What it notes of a part of a text.
+  let note: @Sendable (String) -> String
 
   /// Yield each time a request is being held.
   let held: AsyncStream<Void>
@@ -27,26 +33,34 @@ final class FakeWriter: SummaryWriter, Sendable {
   private let cancelled = OSAllocatedUnfairLock<Int>(initialState: 0)
   private let noted = OSAllocatedUnfairLock<[SummaryRequest]>(initialState: [])
 
-  /// Create a writer that will write `script`, having read `fractions` of the text.
+  /// Create a writer that will write `script`, having reported `updates`, and `note` of
+  /// each part of a text that has more than `capacity` words.
   ///
   /// With `holding`, each request stalls once those are reported, until
   /// `letThrough()` or the cancellation of the task that made it.
   init(
-    writing script: String?, model commit: String = "1", reading fractions: [Double] = [],
+    writing script: String?, model commit: String = "1", reporting updates: [WriterUpdate] = [],
+    capacity: Int = .max, noting note: @escaping @Sendable (String) -> String = { $0 },
     holding: Bool = false
   ) {
     self.script = script
-    self.fractions = fractions
+    self.updates = updates
+    self.capacity = capacity
+    self.note = note
     model = ModelID(repository: "owner/writer", commit: commit, variant: "q4")
     (held, announceHeld) = AsyncStream.makeStream()
     holds = holding
   }
 
+  func canRead(_ request: SummaryRequest) -> Bool {
+    request.text.split(whereSeparator: \.isWhitespace).count <= capacity
+  }
+
   func write(
-    _ request: SummaryRequest, reading report: @Sendable (Double) -> Void
+    _ request: SummaryRequest, following report: @escaping @Sendable (WriterUpdate) -> Void
   ) async throws -> String {
     noted.withLock { $0.append(request) }
-    for fraction in fractions { report(fraction) }
+    for update in updates { report(update) }
     if holds {
       let (gate, open) = AsyncStream.makeStream(of: Void.self)
       gates.withLock { $0.append(open) }
@@ -58,7 +72,7 @@ final class FakeWriter: SummaryWriter, Sendable {
       }
     }
     guard let script else { throw Failure() }
-    return script
+    return request.template == .current ? script : note(request.text)
   }
 
   /// Let the request that was held last carry on.
