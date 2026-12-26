@@ -190,9 +190,40 @@ until you dismiss it. While the speech model is loading, or if it could not be
 loaded, a notice in the Library says so.
 
 **About**, in the menu at the top of the Library and of every Folder, credits the
-speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded. It also credits Frank Ruhl Libre, the typeface of the
+speech model and the summary model and links to their pages, as their licences
+require, and says whether each can be used. It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
+
+### Summaries
+
+A finished Transcript with speech in it can be summarized in Hebrew: tap **Summary**, in
+the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a few words what
+the Recording was, which helps it to get names and terms right. A percentage and a
+bar show how far it is, and the Summary appears as it is written. **Cancel Summary** stops
+it.
+
+You can close the sheet meanwhile, or leave the app: a Summary waits its turn and is made
+in the background as a Transcription is, and its Entry says so in the list. One that is
+cut off by closing Tamlil is not taken up again. From then on **Summary** shows what was
+saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
+and replaces the Summary when the new one is ready.
+
+The search looks through Summaries too. An Entry whose Transcript does not have the
+words but whose Summary does shows that line as **From the summary**, and opens on it.
+
+A shared Recording can be summarized before it is saved. **Save to Library** keeps the
+Summary with it, also one that is still being made, and closing it without saving loses
+both.
+
+The model that writes them is not part of the app
+([ADR 0007](docs/adr/0007-download-the-summary-model.md)). It is downloaded
+once, by itself when Tamlil is first open on Wi-Fi. On cellular Tamlil says how large it is
+and waits for a yes or for Wi-Fi. Keep the app open meanwhile. If the download is cut off,
+it goes on from there the next time. Until the model is there, **Summary** shows how far the
+download is, or offers to start it or try again. After that no internet is needed.
+
+For now the model is a stand-in: two small files are downloaded, and every Summary is
+the same made-up text.
 
 ### Playing
 
@@ -315,7 +346,7 @@ and you are told. Doing the same again finishes it.
 
 ## Use from Shortcuts
 
-Tamlil offers Shortcuts one Action, **Transcribe Recording**: a shortcut
+Tamlil offers Shortcuts two Actions. With **Transcribe Recording**, a shortcut
 hands it a Recording and receives the Transcript as text. **Include
 Timestamps**, on by default, chooses between the timestamped lines the screen
 shows and the same lines without the prefix. It does not follow the options
@@ -338,6 +369,12 @@ The Action saves nothing to the Library. Both are transcribed through the one
 Line, so their Transcriptions never run at the same time: a shortcut run while
 the app is already transcribing is next once that is done, and an Entry waits
 for a shortcut's in the same way.
+
+With **Summarize Text**, a shortcut hands Tamlil any text, such as what
+**Transcribe Recording** returned, and receives its Summary as text. **What It Is**, which
+can be left empty, is what the app asks for before it summarizes. It runs in the same way,
+waits in the same Line and saves nothing either. It fails if there is no text, and if the
+summary model is not on the phone, which it does not download: open Tamlil for that.
 
 ## Build and run
 
