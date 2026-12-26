@@ -179,14 +179,21 @@ private struct TranscriptionStanding: View {
   }
 
   private var heading: some View {
-    // In the largest text the percentage goes below.
+    // In the largest text one below the other, where the words would be broken beside the
+    // symbol.
+    let isStacked = typeSize.isAccessibilitySize
+    let stack = VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines)
     let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      isStacked
+      ? AnyLayout(stack)
       : AnyLayout(
         HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText))
+    let titleLayout =
+      isStacked
+      ? AnyLayout(stack)
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.close))
     return layout {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.close) {
+      titleLayout {
         Image(systemName: progress == nil ? "clock" : "waveform")
           .foregroundStyle(progress == nil ? Theme.ink2 : Theme.violet)
         Text(standing.title)
