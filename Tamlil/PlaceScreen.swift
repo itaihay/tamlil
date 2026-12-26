@@ -1,6 +1,7 @@
 import SwiftUI
 import TamlilCore
 import TamlilEngine
+import UIKit
 
 /// Name one thing the Library holds, a Folder or an Entry.
 enum LibraryContent: Hashable {
@@ -68,6 +69,9 @@ struct PlaceScreen<Controls: View>: View {
   /// What is shown below the list.
   @ViewBuilder let controls: Controls
 
+  /// When the dates of the Entries were last worded, which decides what today is.
+  @State private var now = Date.now
+
   var body: some View {
     let isTagged = !picked.isEmpty
     let folders = results == nil && !isTagged ? library.folders(in: place) : []
@@ -83,39 +87,34 @@ struct PlaceScreen<Controls: View>: View {
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
                 FolderRow(folder: folder)
               }
-              .listRowBackground(Theme.raised)
-              .listRowSeparatorTint(Theme.line)
+              .onPage()
+              .listRowBackground(Theme.paper)
             }
           }
         }
         if !entries.isEmpty {
           Section {
             ForEach(entries) { entry in
-              row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: nil)) {
-                EntryRow(
-                  entry: entry, found: nil,
-                  folderName: isTagged ? library.folderName(of: entry.id) : nil,
-                  isOnWash: entry.id == highlighted)
-              }
-              .listRowBackground(entry.id == highlighted ? Theme.blueWash : Theme.raised)
-              .listRowSeparatorTint(Theme.line)
+              entryRow(
+                for: entry, found: nil,
+                folderName: isTagged ? library.folderName(of: entry.id) : nil, openingWords: nil)
             }
+          } header: {
+            Text("Recordings")
+              .foregroundStyle(Theme.ink2)
           }
         }
         if let results {
           ForEach(results.entries) { found in
             // One found by its name alone has nothing to search for in its
             // Transcript.
-            let words = found.spoken == nil ? nil : results.words.typed
-            row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
-              EntryRow(
-                entry: found.entry, found: found, folderName: found.folderName, isOnWash: false)
-            }
-            .listRowBackground(Theme.raised)
-            .listRowSeparatorTint(Theme.line)
+            entryRow(
+              for: found.entry, found: found, folderName: found.folderName,
+              openingWords: found.spoken == nil ? nil : results.words.typed)
           }
         }
       }
+      .listStyle(.plain)
       .scrollContentBackground(.hidden)
       .background(Theme.paper)
       .overlay {
@@ -144,6 +143,12 @@ struct PlaceScreen<Controls: View>: View {
       // Asked again on appearing, because a list that is off the screen may not
       // scroll, and the one with the Entry may only now have been opened.
       .onAppear { showHighlighted(in: list) }
+      // What was today is yesterday from midnight on. Sent on return to the app too, if
+      // the day has changed since it was left.
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.significantTimeChangeNotification)
+      ) { _ in now = .now }
     }
     .navigationTitle(library.title(of: place))
     // A large title would disappear behind the row of Tags.
@@ -203,6 +208,26 @@ struct PlaceScreen<Controls: View>: View {
     .inks()
   }
 
+  /// Show `entry` as a row, in a band of its own while its Transcription is running.
+  private func entryRow(
+    for entry: Entry, found: FoundEntry?, folderName: String?, openingWords: String?
+  ) -> some View {
+    let isHighlighted = entry.id == highlighted
+    let isRunning = entry.state == .transcribing
+    return row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: openingWords)) {
+      EntryRow(
+        entry: entry, found: found, folderName: folderName, now: now,
+        isOnWash: isHighlighted || isRunning)
+    }
+    .onPage()
+    // The end of the row is where its state is.
+    .navigationLinkIndicatorVisibility(.hidden)
+    .listRowBackground(
+      EntryBackground(progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
+    )
+    .listRowSeparator(isRunning ? .hidden : .automatic)
+  }
+
   /// Show `label` as the row of `content`, which opens `page` and offers what can be
   /// done to it or, while the person is selecting, adds it to the selection.
   @ViewBuilder private func row(
@@ -260,29 +285,64 @@ struct PlaceScreen<Controls: View>: View {
   }
 }
 
-/// Show one Folder in the list: its name, how many Entries it holds, and
-/// whether any of them is underway or needs attention.
+extension View {
+  /// Lay out a row of the plain list that lies on the page without a card.
+  fileprivate func onPage() -> some View {
+    listRowInsets(
+      EdgeInsets(
+        top: Theme.Distance.rowPadding, leading: Theme.Distance.pageMargin,
+        bottom: Theme.Distance.rowPadding, trailing: Theme.Distance.pageMargin)
+    )
+    .listRowSeparatorTint(Theme.line)
+  }
+}
+
+/// Show one Folder in the list: its name, how many Entries it holds, and in words
+/// whether any of them is running, waiting or needs attention.
 private struct FolderRow: View {
   let folder: Folder
 
   var body: some View {
-    HStack {
-      FolderLabel(name: folder.name)
-      Spacer()
-      if folder.hasProblem {
-        Image(systemName: "exclamationmark.triangle.fill")
-          .foregroundStyle(Theme.warning)
-          .accessibilityLabel("Needs attention")
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Theme.Distance.besideText) {
+        FolderLabel(name: folder.name)
+        Spacer(minLength: 0)
+        standing
+        count
       }
-      if folder.isUnderway {
-        Image(systemName: "hourglass")
-          .foregroundStyle(Theme.violet)
-          .accessibilityLabel("Transcribing")
+      // For a long name, much to say, or large text.
+      HStack(spacing: Theme.Distance.besideText) {
+        VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
+          FolderLabel(name: folder.name)
+          standing
+        }
+        Spacer(minLength: 0)
+        count
       }
-      Text(folder.entryCount, format: .number)
-        .foregroundStyle(Theme.ink2)
-        .accessibilityLabel(folder.recordingCountText)
     }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// What there is to say about the Entries inside, each part a text of its own.
+  private var standing: some View {
+    Group {
+      if let text = folder.runningText {
+        Text(text).foregroundStyle(Theme.violet)
+      }
+      if let text = folder.waitingText {
+        Text(text).foregroundStyle(Theme.ink2)
+      }
+      if let text = folder.attentionText {
+        Text(text).foregroundStyle(Theme.warning)
+      }
+    }
+    .font(Theme.Style.state)
+  }
+
+  private var count: some View {
+    Text(folder.entryCount, format: .number)
+      .foregroundStyle(Theme.ink2)
+      .accessibilityLabel(folder.recordingCountText)
   }
 }
 
@@ -294,20 +354,40 @@ extension Library {
   }
 }
 
-extension Folder {
-  /// How many Entries it holds, in words.
-  var recordingCountText: String { Tamlil.recordingCountText(entryCount) }
+/// Draw what is behind the row of an Entry: the page or, while its Transcription is
+/// running, a band with a line along its foot that grows as it goes. Both are blue
+/// for the Entry the person has just jumped to.
+private struct EntryBackground: View {
+  /// How far its Transcription is, or `nil` while it is not running.
+  let progress: Double?
+
+  let isHighlighted: Bool
+
+  var body: some View {
+    if let progress {
+      (isHighlighted ? Theme.blueWash : Theme.violetWash)
+        .overlay(alignment: .bottom) {
+          GeometryReader { foot in
+            Theme.violetFill
+              .frame(width: foot.size.width * min(max(progress, 0), 1))
+          }
+          .frame(height: Theme.Distance.bandFoot)
+        }
+        .clipShape(.rect(cornerRadius: Theme.Corner.band))
+        .padding(.horizontal, Theme.Distance.bandInset)
+        .background(Theme.paper)
+    } else {
+      isHighlighted ? Theme.blueWash : Theme.paper
+    }
+  }
 }
 
-/// Write out how many Entries there are, in words.
-func recordingCountText(_ count: Int) -> String {
-  count == 1 ? "1 recording" : "\(count) recordings"
-}
-
-/// Show one Entry in the list: its name, when it was added, and where its
-/// Transcription stands or, if a search found the words in its Transcript, the
-/// first line that has them and how often they occur. Below are its Tags, if any,
-/// and in a list from several places the name of its Folder.
+/// Show one Entry in the list: its name, and on the line below when it was added and
+/// its Tags. At its end is where its Transcription stands, unless it is finished.
+///
+/// If a search found the words in its Transcript, the first line that has them is
+/// between the two, and how often they occur is at the end of the lower one. In a
+/// list from several places the name of its Folder is below.
 private struct EntryRow: View {
   let entry: Entry
   let found: FoundEntry?
@@ -315,59 +395,103 @@ private struct EntryRow: View {
   /// The name of the Folder it is in, if that is to be shown.
   let folderName: String?
 
-  /// Whether the row has the blue wash behind it, on which the usual inks are too
-  /// faint.
+  /// The moment that decides whether it was added today.
+  let now: Date
+
+  /// Whether the row has a wash behind it, on which the usual inks are too faint.
   let isOnWash: Bool
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  /// Whether text is so large that what is side by side goes one below the other.
+  private var isStacked: Bool { typeSize.isAccessibilitySize }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
-      Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
-        .font(Theme.Style.entryName)
-        .foregroundStyle(Theme.ink)
-      if let spoken = found?.spoken {
-        Text(excerpt(of: spoken))
-          .font(Theme.Style.foundLine)
+    sideBySide(spacing: Theme.Distance.besideText) {
+      VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
+        Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
+          .font(Theme.Style.entryName)
           .foregroundStyle(Theme.ink)
-          .lineLimit(2)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          // The text is Hebrew, so it starts at the right edge whatever the
-          // language of the interface around it.
-          .environment(\.layoutDirection, .rightToLeft)
-      }
-      HStack {
-        Text(entry.dateAdded, format: .dateTime.day().month().year().hour().minute())
-          .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
-        Spacer()
-        if let count = found?.spoken?.count {
-          Text(count == 1 ? "1 match" : "\(count) matches")
-        } else {
-          Text(entry.state.label)
-            .foregroundStyle(entry.state.color ?? details)
+        if let spoken = found?.spoken {
+          Text(excerpt(of: spoken))
+            .font(Theme.Style.foundLine)
+            .foregroundStyle(Theme.ink)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The text is Hebrew, so it starts at the right edge whatever the
+            // language of the interface around it.
+            .environment(\.layoutDirection, .rightToLeft)
+        }
+        details
+        if let folderName {
+          Label(folderName, systemImage: "folder")
+            .font(Theme.Style.small)
+            .foregroundStyle(quiet)
         }
       }
-      .font(Theme.Style.small)
-      .foregroundStyle(details)
-      if !entry.tags.isEmpty {
-        TagLine(tags: entry.tags)
-          .font(Theme.Style.small)
-          .foregroundStyle(details)
-      }
-      if let folderName {
-        Label(folderName, systemImage: "folder")
-          .font(Theme.Style.small)
-          .foregroundStyle(details)
-      }
-      if entry.state == .transcribing {
-        ProgressView(value: entry.progress)
-          .tint(Theme.violetFill)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let text = entry.stateText {
+        state(text)
       }
     }
     // Otherwise the line below a row with a labelled icon starts further in.
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// The line of what is known about the Entry. Its Tags come last, because they are
+  /// what is cut off when it does not fit.
+  private var details: some View {
+    sideBySide(spacing: Theme.Distance.besideIcon) {
+      Text(dateText(entry.dateAdded, now: now))
+        .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
+        .lineLimit(isStacked ? nil : 1)
+        .layoutPriority(1)
+      if !entry.tags.isEmpty {
+        if !isStacked {
+          Text(verbatim: "·")
+            .accessibilityHidden(true)
+        }
+        TagLine(tags: entry.tags)
+      }
+      if let count = found?.spoken?.count {
+        if !isStacked { Spacer(minLength: Theme.Distance.close) }
+        Text(count == 1 ? "1 match" : "\(count) matches")
+          .layoutPriority(1)
+      }
+    }
+    .font(Theme.Style.small)
+    .foregroundStyle(quiet)
+  }
+
+  /// Show where the Transcription stands, which is `text`, beside its symbol.
+  private func state(_ text: String) -> some View {
+    HStack(spacing: Theme.Distance.besideIcon) {
+      if let symbol = entry.state.symbol {
+        Image(systemName: symbol)
+          .accessibilityHidden(true)
+      }
+      Text(text)
+        .lineLimit(isStacked ? nil : 1)
+    }
+    .font(Theme.Style.state)
+    .foregroundStyle(entry.state.color ?? quiet)
+    .layoutPriority(1)
+  }
+
+  /// Lay out `content` in a line, or at the largest text sizes in a column.
+  private func sideBySide(
+    spacing: CGFloat, @ViewBuilder content: () -> some View
+  ) -> some View {
+    let layout =
+      isStacked
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(spacing: spacing))
+    return layout { content() }
   }
 
   /// The colour of what is said about the Entry below its name.
-  private var details: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
+  private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
 
   /// Write out the line in which the first Match begins, leaving out words at
   /// its start if they would push the Match out of the two lines there are.
@@ -386,20 +510,21 @@ private struct EntryRow: View {
 }
 
 extension Entry.State {
-  /// The word or two that a row shows for this state.
-  fileprivate var label: String {
+  /// The symbol beside the words for this state, or `nil` for a finished Entry, which
+  /// has neither.
+  var symbol: String? {
     switch self {
-    case .waiting: "Waiting"
-    case .transcribing: "Transcribing…"
-    case .finished: "Finished"
-    case .failed: "Failed"
-    case .cancelled: "Cancelled"
-    case .interrupted: "Interrupted"
+    case .waiting: "clock"
+    case .transcribing: "waveform"
+    case .finished: nil
+    case .failed: "exclamationmark.octagon"
+    case .cancelled: "xmark.circle"
+    case .interrupted: "exclamationmark.triangle"
     }
   }
 
-  /// The colour of that word, or `nil` for a state that is nothing to look at.
-  fileprivate var color: Color? {
+  /// The colour of both, or `nil` for a state that is nothing to look at.
+  var color: Color? {
     switch self {
     case .waiting, .finished: nil
     case .transcribing: Theme.violet

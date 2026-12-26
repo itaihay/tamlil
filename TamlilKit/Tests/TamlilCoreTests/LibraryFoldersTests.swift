@@ -321,6 +321,41 @@ extension LibraryTests {
     try await wait { !closed.isUnderway }
   }
 
+  /// Guard the words of a Folder, which count at every depth. One that is running is
+  /// told apart from those that wait for it.
+  @Test func saysWhatStandsInsideAFolder() async throws {
+    defer { removeRoot() }
+    let held = FakeRecognizer(holdingFirstBlock: true)
+    let closed = openLibrary(hearing: held)
+    let outer = try closed.makeFolder(named: "Outer", in: nil)
+    let inner = try closed.makeFolder(named: "Inner", in: outer)
+    #expect(closed.folder(outer)?.recordingCountText == "0 recordings")
+    #expect(closed.folder(outer)?.runningText == nil)
+    #expect(closed.folder(outer)?.waitingText == nil)
+    #expect(closed.folder(outer)?.attentionText == nil)
+
+    _ = try await add(recording("one", level: 0.1), to: closed, in: inner)
+    for await _ in held.firstBlockHeld { break }
+    #expect(closed.folder(outer)?.recordingCountText == "1 recording")
+    #expect(closed.folder(outer)?.runningText == "1 running")
+    #expect(closed.folder(outer)?.waitingText == nil)
+    _ = try await add(recording("two", level: 0.2), to: closed, in: inner)
+    _ = try await add(recording("three", level: 0.3), to: closed, in: outer)
+    #expect(closed.folder(outer)?.recordingCountText == "3 recordings")
+    #expect(closed.folder(outer)?.runningText == "1 running")
+    #expect(closed.folder(outer)?.waitingText == "2 waiting")
+    #expect(closed.folder(inner)?.waitingText == "1 waiting")
+    #expect(closed.folder(outer)?.attentionText == nil)
+
+    // The one that was running is interrupted by the restart.
+    let library = openLibraryWithoutAModel()
+    #expect(library.folder(outer)?.runningText == nil)
+    #expect(library.folder(outer)?.waitingText == "2 waiting")
+    #expect(library.folder(outer)?.attentionText == "Needs attention")
+    held.letFirstBlockThrough()
+    try await wait { !closed.isUnderway }
+  }
+
   // MARK: Adding to a Folder
 
   /// Guard a file that is in the Library already: it is found in its Folder, and

@@ -160,7 +160,8 @@ enum Theme {
     static let small = Font.footnote
 
     /// How the Transcription of an Entry stands, in a list.
-    static let state = Font.footnote.weight(.semibold)
+    /// The digits of a percentage keep their place.
+    static let state = Font.footnote.weight(.semibold).monospacedDigit()
 
     /// The time of a Segment, with digits that keep their place.
     static let time = Font.footnote.monospacedDigit()
@@ -211,6 +212,9 @@ enum Theme {
 
     /// Between things that belong closely together.
     static let close: CGFloat = 8
+
+    /// Between a small symbol or a dot and the text beside it, in a row.
+    static let besideIcon: CGFloat = 4
 
     /// Above and below what is in a row.
     static let rowPadding: CGFloat = 12

@@ -633,6 +633,39 @@ extension Library {
     #expect(state(of: second, in: library) == .finished)
   }
 
+  /// Guard the words of the states there are to look at, and that a finished Entry
+  /// has none.
+  @Test func saysWhereATranscriptionStandsUntilItIsFinished() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(
+      holdingFirstBlock: true, holdingSecondBlock: true, failingFirstStream: true)
+    let library = openLibrary(hearing: recognizer)
+    func text(of entry: Entry) -> String? {
+      library.entries.first { $0.id == entry.id }?.stateText
+    }
+    let failing = try await add(recording("one", level: 0.1), to: library)
+    try await wait { text(of: failing) == "Failed" }
+
+    // Of two Blocks, so that it is held halfway.
+    let running = try await add(recording("two", level: 0.2, seconds: 2), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let last = try await add(recording("three", level: 0.3), to: library)
+    #expect(text(of: running) == "Running 0%")
+    #expect(text(of: last) == "Waiting")
+    recognizer.letFirstBlockThrough()
+    try await wait { text(of: running) == "Running 50%" }
+
+    library.cancel(last.id)
+    #expect(text(of: last) == "Cancelled")
+    let reopened = openLibraryWithoutAModel()
+    #expect(reopened.entries.map(\.stateText) == ["Cancelled", "Interrupted", "Failed"])
+
+    recognizer.letSecondBlockThrough()
+    try await wait { !library.isUnderway }
+    #expect(state(of: running, in: library) == .finished)
+    #expect(text(of: running) == nil)
+  }
+
   /// Guard Cancel on the running Entry: it shows at once, leaves no text, and
   /// lets the next one start.
   @Test func cancelsTheRunningEntryAndMovesOn() async throws {
