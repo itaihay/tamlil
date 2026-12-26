@@ -400,11 +400,16 @@ struct LibraryScreen: View {
       typed: whileOpen(place, $typed, otherwise: ""),
       isSearchPresented: whileOpen(place, $isSearchPresented, otherwise: false),
       isSelecting: $isSelecting, selection: $selection,
-      picked: whileOpen(place, $picked, otherwise: []), ask: { handle($0, in: place) }
+      picked: whileOpen(place, $picked, otherwise: []), canAddFile: checking == nil,
+      ask: { handle($0, in: place) }, openAbout: openAbout
     ) {
-      if library.searchResults == nil || hasNews { controls(for: place) }
+      if hasNews || isSelecting || isFirstSearchUnderway { controls(for: place) }
     }
   }
+
+  /// Open the About page from the menu at the top. It is `nil`, which leaves the menu
+  /// out, until there is such a page.
+  private var openAbout: (() -> Void)? { nil }
 
   /// Give the screen of `place` its hold on `state`, which all of them share,
   /// only while it is the one that is open.
@@ -424,14 +429,18 @@ struct LibraryScreen: View {
   }
 
   /// Whether there is anything to say about what the person did before, or about
-  /// files being added. During a search nothing else is shown below the list,
-  /// which leaves the room to what was found.
+  /// files being added.
   private var hasNews: Bool {
     !notices.isEmpty || checking != nil || additionsUnderway > 0
   }
 
-  /// Offer **Add File**, or **Move** and **Tags** while the person selects, unless
-  /// a search is on, below whatever there is to say about what they did before.
+  /// Whether a search is on that has found nothing yet, not even for the words before.
+  private var isFirstSearchUnderway: Bool {
+    library.isSearching && library.searchResults == nil
+  }
+
+  /// Offer **Move** and **Tags** while the person selects, below whatever there is to
+  /// say about what they did before.
   private func controls(for place: Folder.ID?) -> some View {
     VStack(spacing: Theme.Distance.besideText) {
       ForEach(notices) { notice in
@@ -462,16 +471,7 @@ struct LibraryScreen: View {
             .disabled(selectedEntries == nil)
         }
         .buttonStyle(ProminentButtonStyle())
-      } else if !library.isSearching {
-        Button("Add File") {
-          notices = []
-          onAddFile()
-          placeToAdd = place
-          isChoosing = true
-        }
-        .buttonStyle(ProminentButtonStyle())
-        .disabled(checking != nil)
-      } else if library.searchResults == nil {
+      } else if isFirstSearchUnderway {
         ProgressView("Searching…")
           .inks()
       }
@@ -486,6 +486,7 @@ struct LibraryScreen: View {
   /// Go on to what the person asked for in the list of `place`.
   private func handle(_ request: LibraryRequest, in place: Folder.ID?) {
     switch request {
+    case .addFile: chooseFile(for: place)
     case .newFolder: startNaming(.newFolder(in: place))
     // Each is looked up, since it may have changed after the menu was opened.
     case .rename(.folder(let id)):
@@ -501,6 +502,15 @@ struct LibraryScreen: View {
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
     }
+  }
+
+  /// Let the person pick a Recording from Files to add to `place`.
+  private func chooseFile(for place: Folder.ID?) {
+    guard !isListHidden, checking == nil else { return }
+    notices = []
+    onAddFile()
+    placeToAdd = place
+    isChoosing = true
   }
 
   /// The selected Entries, or `nil` if there are none or a Folder is selected too.

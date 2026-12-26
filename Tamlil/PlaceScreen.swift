@@ -19,6 +19,8 @@ enum OpenPage: Hashable {
 /// Something the person asks for in the list, which may take a dialog or another
 /// screen to settle.
 enum LibraryRequest {
+  /// Pick a Recording from Files.
+  case addFile
   case newFolder
   case rename(LibraryContent)
   case delete(LibraryContent)
@@ -63,9 +65,15 @@ struct PlaceScreen<Controls: View>: View {
   /// The Tags that are picked, which are none in a Folder.
   @Binding var picked: Set<Tag.ID>
 
+  /// Whether a file can be added now, which it cannot while the last one is looked up.
+  let canAddFile: Bool
+
   let ask: (LibraryRequest) -> Void
 
-  /// What is shown below the list.
+  /// Open the About page, or `nil` while there is none, which leaves out its menu.
+  let openAbout: (() -> Void)?
+
+  /// What is shown below the list, above the bar with search and Add.
   @ViewBuilder let controls: Controls
 
   var body: some View {
@@ -93,7 +101,7 @@ struct PlaceScreen<Controls: View>: View {
             ForEach(entries) { entry in
               row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: nil)) {
                 EntryRow(
-                  entry: entry, found: nil,
+                  entry: entry, nameRanges: [],
                   folderName: isTagged ? library.folderName(of: entry.id) : nil,
                   isOnWash: entry.id == highlighted)
               }
@@ -102,18 +110,8 @@ struct PlaceScreen<Controls: View>: View {
             }
           }
         }
-        if let results {
-          ForEach(results.entries) { found in
-            // One found by its name alone has nothing to search for in its
-            // Transcript.
-            let words = found.spoken == nil ? nil : results.words.typed
-            row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
-              EntryRow(
-                entry: found.entry, found: found, folderName: found.folderName, isOnWash: false)
-            }
-            .listRowBackground(Theme.raised)
-            .listRowSeparatorTint(Theme.line)
-          }
+        if let results, !results.entries.isEmpty {
+          foundSection(of: results)
         }
       }
       .scrollContentBackground(.hidden)
@@ -149,10 +147,9 @@ struct PlaceScreen<Controls: View>: View {
     // A large title would disappear behind the row of Tags.
     .navigationBarTitleDisplayMode(place == nil && library.tags.isEmpty ? .large : .inline)
     .navigationBarBackButtonHidden(isSelecting)
-    // Always in view above the list, because Add File takes the bottom.
+    // At the bottom, where `bottomBar` puts it.
     .searchable(
-      text: $typed, isPresented: $isSearchPresented,
-      placement: .navigationBarDrawer(displayMode: .always), prompt: "Names and Transcripts"
+      text: $typed, isPresented: $isSearchPresented, prompt: "Names and Transcripts"
     )
     .autocorrectionDisabled()
     .toolbar {
@@ -162,21 +159,92 @@ struct PlaceScreen<Controls: View>: View {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { withAnimation { isSelecting = false } }
         }
-      } else if results == nil {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-          // It would not be seen while the Folders are not.
-          if !isTagged {
-            Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
-          }
-          if !isEmpty {
+      } else {
+        if results == nil, !isEmpty {
+          ToolbarItem(placement: .topBarTrailing) {
             Button("Select") {
               selection = []
               withAnimation { isSelecting = true }
             }
           }
         }
+        if let openAbout {
+          // Keeps the two buttons apart.
+          ToolbarSpacer(.fixed, placement: .topBarTrailing)
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") {
+              Button("About Tamlil", systemImage: "info.circle", action: openAbout)
+            }
+          }
+        }
       }
     }
+    // New Folder would not be seen while the Folders are not.
+    .toolbar { bottomBar(offersFolder: results == nil && !isTagged) }
+  }
+
+  /// List what a search has found, below a line on how much that is.
+  private func foundSection(of results: SearchResults) -> some View {
+    Section {
+      ForEach(results.entries) { found in
+        // One found by its name alone has nothing to search for in its
+        // Transcript.
+        let words = found.spoken == nil ? nil : results.words.typed
+        row(of: .entry(found.id), opening: .entry(found.id, openingWords: words)) {
+          if let spoken = found.spoken {
+            FoundEntryRow(found: found, spoken: spoken)
+          } else {
+            EntryRow(
+              entry: found.entry, nameRanges: found.nameRanges,
+              folderName: found.folderName, isOnWash: false)
+          }
+        }
+        .listRowBackground(Theme.raised)
+        .listRowSeparatorTint(Theme.line)
+      }
+    } header: {
+      summary(of: results)
+    }
+  }
+
+  /// Put search and Add in the system's bar at the bottom.
+  @ToolbarContentBuilder
+  private func bottomBar(offersFolder: Bool) -> some ToolbarContent {
+    // Always there, since a field that is taken out of the bar would lose what is being
+    // typed. Without this item, the field would go to the top as soon as the bar has a
+    // button.
+    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+    if !isHidden, !isSelecting {
+      ToolbarSpacer(.flexible, placement: .bottomBar)
+      ToolbarItem(placement: .bottomBar) {
+        addMenu(offersFolder: offersFolder)
+      }
+    }
+  }
+
+  /// Offer what can be added to this place.
+  private func addMenu(offersFolder: Bool) -> some View {
+    Menu("Add", systemImage: "plus") {
+      Button("Add File", systemImage: "waveform.badge.plus") { ask(.addFile) }
+        .disabled(!canAddFile)
+      if offersFolder {
+        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+      }
+    }
+  }
+
+  /// Say how much a search has found, above the list of it.
+  private func summary(of results: SearchResults) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      Text(recordingCountText(results.entries.count))
+      Spacer()
+      if let matches = results.matchCountText {
+        Text(matches)
+      }
+    }
+    .font(Theme.Style.small)
+    .foregroundStyle(Theme.ink2)
+    .textCase(nil)
   }
 
   /// The Tags to pick from, or during a search only the picked ones, since any
@@ -197,8 +265,8 @@ struct PlaceScreen<Controls: View>: View {
       systemImage: place == nil ? "waveform" : "folder",
       description: Text(
         place == nil
-          ? "Tap Add File to transcribe a recording and keep it here."
-          : "Tap Add File to transcribe a recording and keep it in this folder.")
+          ? "Tap Add, then Add File, to transcribe a recording and keep it here."
+          : "Tap Add, then Add File, to transcribe a recording and keep it in this folder.")
     )
     .inks()
   }
@@ -305,12 +373,14 @@ func recordingCountText(_ count: Int) -> String {
 }
 
 /// Show one Entry in the list: its name, when it was added, and where its
-/// Transcription stands or, if a search found the words in its Transcript, the
-/// first line that has them and how often they occur. Below are its Tags, if any,
-/// and in a list from several places the name of its Folder.
+/// Transcription stands. Below are its Tags, if any, and in a list from several places
+/// the name of its Folder. One whose Transcript has the words of a search is a
+/// `FoundEntryRow` instead.
 private struct EntryRow: View {
   let entry: Entry
-  let found: FoundEntry?
+
+  /// Where a search found the words in its name.
+  let nameRanges: [Range<String.Index>]
 
   /// The name of the Folder it is in, if that is to be shown.
   let folderName: String?
@@ -321,29 +391,15 @@ private struct EntryRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
-      Text(AttributedString(entry.name, highlighting: found?.nameRanges ?? []))
+      Text(AttributedString(entry.name, highlighting: nameRanges))
         .font(Theme.Style.entryName)
         .foregroundStyle(Theme.ink)
-      if let spoken = found?.spoken {
-        Text(excerpt(of: spoken))
-          .font(Theme.Style.foundLine)
-          .foregroundStyle(Theme.ink)
-          .lineLimit(2)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          // The text is Hebrew, so it starts at the right edge whatever the
-          // language of the interface around it.
-          .environment(\.layoutDirection, .rightToLeft)
-      }
       HStack {
         Text(entry.dateAdded, format: .dateTime.day().month().year().hour().minute())
           .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
         Spacer()
-        if let count = found?.spoken?.count {
-          Text(count == 1 ? "1 match" : "\(count) matches")
-        } else {
-          Text(entry.state.label)
-            .foregroundStyle(entry.state.color ?? details)
-        }
+        Text(entry.state.label)
+          .foregroundStyle(entry.state.color ?? details)
       }
       .font(Theme.Style.small)
       .foregroundStyle(details)
@@ -368,21 +424,6 @@ private struct EntryRow: View {
 
   /// The colour of what is said about the Entry below its name.
   private var details: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
-
-  /// Write out the line in which the first Match begins, leaving out words at
-  /// its start if they would push the Match out of the two lines there are.
-  private func excerpt(of spoken: SpokenMatches) -> AttributedString {
-    let text = spoken.firstSegment.text
-    let match = spoken.range.lowerBound
-    var start = text.startIndex
-    if let earliest = text.index(match, offsetBy: -30, limitedBy: start), earliest > start {
-      let space = text[earliest..<match].firstIndex(of: " ")
-      start = space.map { text.index(after: $0) } ?? match
-    }
-    return AttributedString(time: spoken.firstSegment.prefix(includingTimestamp: true))
-      + AttributedString(start > text.startIndex ? "…" : "")
-      + AttributedString(text, from: start, highlighting: [spoken.range])
-  }
 }
 
 extension Entry.State {
