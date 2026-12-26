@@ -130,6 +130,9 @@ enum Theme {
     /// The heading of a page that has nothing to list or could not go on.
     static let emptyTitle = Font.title2.bold()
 
+    /// The symbol above that heading.
+    static let emptySymbol = Font.largeTitle
+
     /// The name of an Entry in a list, "Transcribing…", and the text of a wide
     /// button.
     static let entryName = Font.headline
