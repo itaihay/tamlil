@@ -71,7 +71,8 @@ private struct Following: ViewModifier {
         if text != nil, place.isFollowing { position.scrollTo(edge: .bottom) }
       }
       .onScrollPhaseChange { _, phase, context in
-        if phase == .interacting {
+        // The second is what a tap on the status bar does. What follows the text here jumps.
+        if phase == .interacting || phase == .animating {
           place.isFollowing = false
         } else if phase == .idle, context.geometry.isAtEnd {
           // Reached by a drag so short that it never left the end.

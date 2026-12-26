@@ -101,8 +101,7 @@ private struct EntryHeading: View {
   /// When the Recording was added, how long it is, and its Folder if it is in one.
   private var details: String {
     let added = entry.addedText(now: now)
-    // Isolated, or a Hebrew name would be mixed up with what is around it.
-    return library.folderName(of: entry.id).map { "\(added) · \u{2068}\($0)\u{2069}" } ?? added
+    return library.folderName(of: entry.id).map { "\(added) · \(isolated($0))" } ?? added
   }
 }
 

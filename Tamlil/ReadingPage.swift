@@ -51,6 +51,8 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
 
   @State private var isPlayerGone = false
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
     let headingEnd = headingHeight
     // With more than half of it, the button to pause is gone.
@@ -60,26 +62,31 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
       // Lazy, because a Transcript may run to hours. All of it in one, so that a Segment
       // can be scrolled to that was never in view.
       LazyVStack(alignment: .leading, spacing: Theme.Distance.segments) {
-        heading
-          .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.height
-          } action: { height in
-            headingHeight = height
-          }
-        player
-          .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.height
-          } action: { height in
-            playerHeight = height
-          }
-        underHeading
-        Divider()
-          .overlay(Theme.line)
-        content
+        Group {
+          heading
+            // Here and not around all of it: scrolling to an edge goes to what is inside the
+            // margins of a scroll target, and would leave the page off its place.
+            .padding(.top, Theme.Distance.close)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+              geometry.size.height
+            } action: { height in
+              headingHeight = height
+            }
+          player
+            .onGeometryChange(for: CGFloat.self) { geometry in
+              geometry.size.height
+            } action: { height in
+              playerHeight = height
+            }
+          underHeading
+          Divider()
+            .overlay(Theme.line)
+          content
+        }
+        .padding(.horizontal, Theme.Distance.pageMargin)
       }
       .scrollTargetLayout()
-      .padding(.horizontal, Theme.Distance.pageMargin)
-      .padding(.vertical, Theme.Distance.close)
+      .padding(.bottom, Theme.Distance.close)
     }
     .scrollPosition($position)
     .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -115,8 +122,30 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
       }
     )
     .navigationTitle(isHeadingGone ? name : pageTitle)
-    .navigationSubtitle(isHeadingGone ? subtitle : "")
+    .navigationSubtitle(isHeadingGone && !drawsBar ? subtitle : "")
+    .toolbar {
+      if isHeadingGone, drawsBar {
+        ToolbarItem(placement: .principal) {
+          VStack(spacing: 0) {
+            Text(name)
+              .font(Theme.Style.barName)
+              .foregroundStyle(Theme.ink)
+            Text(subtitle)
+              .font(Theme.Style.barDetail)
+              .foregroundStyle(Theme.ink2)
+              .layoutPriority(1)
+          }
+          .lineLimit(1)
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
+          .accessibilityElement(children: .combine)
+        }
+      }
+    }
   }
+
+  /// Whether the name and what is below it are drawn here in the bar, whose own second line
+  /// grows with the text until it is larger than the name and lies on the page.
+  private var drawsBar: Bool { !subtitle.isEmpty && typeSize.isAccessibilitySize }
 }
 
 /// Show the name of an open Recording as the heading of its page, with what else is
@@ -147,20 +176,14 @@ struct RecordingHeading: View {
         Menu {
           ChangeButtons(changes: changes)
         } label: {
-          HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.close) {
-            title
-            Image(systemName: "chevron.down")
-              .font(Theme.Style.small)
-              .foregroundStyle(Theme.faint)
-              .accessibilityHidden(true)
-          }
-          .contentShape(.rect)
+          title(opensMenu: true)
+            .contentShape(.rect)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
       } else {
-        title
+        title(opensMenu: false)
           .accessibilityAddTraits(.isHeader)
       }
       if let details {
@@ -176,11 +199,18 @@ struct RecordingHeading: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private var title: some View {
-    Text(name)
+  /// Write the name, with the mark of a menu right behind its last word if it opens one.
+  private func title(opensMenu: Bool) -> some View {
+    let mark = Text(Image(systemName: "chevron.down"))
+      .font(Theme.Style.small)
+      .foregroundStyle(Theme.faint)
+    // The space does not break, for the mark not to stand on a line of its own.
+    return (opensMenu ? Text("\(isolated(name))\u{00a0}\(mark)") : Text(name))
       .font(Theme.Style.openName)
       .foregroundStyle(Theme.ink)
       .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityLabel(name)
   }
 }
 
@@ -206,7 +236,7 @@ struct TagsButton: View {
         if tags.isEmpty {
           Label("Add Tags", systemImage: "tag")
         } else {
-          TagLine(tags: tags)
+          TagLine(tags: tags, wraps: true)
         }
       }
       .contentShape(.rect)

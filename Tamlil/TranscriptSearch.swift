@@ -128,6 +128,11 @@ struct TranscriptSearchBar: View {
           .glassEffect(.regular.interactive(), in: .capsule)
       }
     }
+    .padding(.horizontal, Theme.Distance.inset)
+    .padding(.vertical, Theme.Distance.close)
+    // The text would show in the gaps between two lines of glass, and be taken for part
+    // of them.
+    .background(isStacked ? Theme.paper : Color.clear)
   }
 
   /// What is typed, with the count at its end if there is room for both.

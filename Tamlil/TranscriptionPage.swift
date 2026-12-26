@@ -96,10 +96,9 @@ struct TranscriptionPage<Heading: View>: View {
         // One on each side, for the bar to stand in the middle.
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
-          Button(
-            "Cancel Transcription", systemImage: "xmark", role: .destructive, action: cancel
-          )
-          .labelStyle(.titleAndIcon)
+          Button(role: .destructive, action: cancel) {
+            BarButtonLabel(title: "Cancel Transcription", symbol: "xmark")
+          }
           .tint(Theme.danger)
         }
         ToolbarSpacer(.flexible, placement: .bottomBar)
