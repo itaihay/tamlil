@@ -44,6 +44,25 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// The Tags the person put on it, in order.
   public let tags: [Tag]
 
+  /// The words for where its Transcription stands, or `nil` once it is finished,
+  /// which is nothing to look at.
+  public var stateText: String? {
+    switch state {
+    case .waiting: "Waiting"
+    case .transcribing: "Running \(progressText)"
+    case .finished: nil
+    case .failed: "Failed"
+    case .cancelled: "Cancelled"
+    case .interrupted: "Interrupted"
+    }
+  }
+
+  /// Its `progress` as a percentage. It never says 100%, since what was heard last
+  /// has still to be made into Segments by then.
+  public var progressText: String {
+    "\(min(Int((progress * 100).rounded()), 99))%"
+  }
+
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
   public static func firstName(for recording: URL) -> String {

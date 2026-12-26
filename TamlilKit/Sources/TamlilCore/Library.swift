@@ -334,7 +334,8 @@ public final class Library<R: Recognizer & Sendable> {
       return Folder(
         id: node.id, name: node.name, entryCount: states.count,
         isEmpty: states.isEmpty && tree.folders(in: node.id).isEmpty,
-        isUnderway: states.contains { $0 == .waiting || $0 == .transcribing },
+        runningCount: states.count { $0 == .transcribing },
+        waitingCount: states.count { $0 == .waiting },
         hasProblem: states.contains { $0 == .failed || $0 == .interrupted })
     }
   }
