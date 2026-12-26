@@ -82,6 +82,37 @@ import TamlilCore
     #expect(lengthText(3590) == "1 hr")
   }
 
+  /// Guard the size of a file as Files tells it, in units of a thousand, with a decimal
+  /// only where it says something.
+  @Test func writesASizeInTheUnitsThatTellIt() {
+    #expect(sizeText(12) == "1 KB")
+    #expect(sizeText(847_300) == "847 KB")
+    #expect(sizeText(999_600) == "1 MB")
+    #expect(sizeText(19_640_000) == "19.6 MB")
+    #expect(sizeText(20_010_000) == "20 MB")
+    #expect(sizeText(999_960_000) == "1 GB")
+    #expect(sizeText(1_430_000_000) == "1.4 GB")
+  }
+
+  /// Guard what is said of the wait: how many come first, and not a word when none does.
+  @Test func saysHowManyRecordingsAreAhead() {
+    #expect(keepingText(ahead: 0) == "Tamlil keeps its own copy.")
+    #expect(
+      keepingText(ahead: 1) == "Tamlil keeps its own copy. 1 recording is ahead of this one.")
+    #expect(
+      keepingText(ahead: 2) == "Tamlil keeps its own copy. 2 recordings are ahead of this one.")
+  }
+
+  /// Guard the name its Entry goes by, which is told when it is not the file's, or the
+  /// person would look for it in vain.
+  @Test func saysUnderWhichNameAFileIsAlreadySaved() {
+    #expect(
+      alreadySavedText("memo", as: "memo") == "“memo” is already in the Library.")
+    #expect(
+      alreadySavedText("memo", as: "Team meeting")
+        == "“memo” is already in the Library, as “Team meeting”.")
+  }
+
   /// Guard the way on from a search that found nothing: what narrowed it is named only
   /// when something did, and with the way out of it.
   @Test func advisesOnASearchThatFoundNothing() {

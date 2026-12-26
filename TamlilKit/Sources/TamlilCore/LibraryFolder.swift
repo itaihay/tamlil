@@ -269,6 +269,11 @@ struct LibraryFolder: Sendable {
     try BlockReader(recording: recording, blockLength: Block.sampleRate).length
   }
 
+  /// Return how large `file` is in bytes, or `nil` if that cannot be found out.
+  func size(of file: URL) async -> Int? {
+    try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+  }
+
   /// Return the SHA-256 of `file` in hexadecimal, holding no more than a small
   /// part of it in memory. Like the copying, this keeps off the main actor.
   func digest(of file: URL) async throws -> String {

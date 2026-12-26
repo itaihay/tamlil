@@ -58,6 +58,10 @@ public final class Library<R: Recognizer & Sendable> {
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
 
+  /// How many Entries are waiting or being transcribed, all of them ahead of one that is
+  /// yet to be added.
+  public var underwayCount: Int { records.count { $0.entry.isUnderway } }
+
   /// The Entries, kept in the order of `entries`.
   private var records: [Record]
 
@@ -136,6 +140,35 @@ public final class Library<R: Recognizer & Sendable> {
     let digest = await withAccess(to: recording) { try? await folder.digest(of: recording) }
     guard let digest else { return nil }
     return record(holding: digest)?.entry
+  }
+
+  /// Find out what a person wants to know of `recording` before they add it: its length,
+  /// its size, and whether the Library holds the same audio already.
+  ///
+  /// This saves nothing. As with `entry(holding:)`, one still being added counts, and the
+  /// file may be one the person picked from outside the app's sandbox.
+  ///
+  /// - Throws: What adding it would fail with, as far as that can be told by now.
+  public func examine(_ recording: URL) async throws(AdditionFailure) -> ExaminedFile {
+    _ = await lastAddition?.value
+    let outcome: Result<ExaminedFile, AdditionFailure> = await withAccess(to: recording) {
+      guard let digest = try? await folder.digest(of: recording) else {
+        return .failure(.notSaved)
+      }
+      let size = await folder.size(of: recording)
+      do {
+        let length = try await folder.length(of: recording)
+        return .success(
+          ExaminedFile(length: length, size: size, existing: record(holding: digest)?.entry))
+      } catch {
+        // Adding one that is there already would not get as far as opening it.
+        guard let existing = record(holding: digest)?.entry else {
+          return .failure(.unreadableRecording)
+        }
+        return .success(ExaminedFile(length: nil, size: size, existing: existing))
+      }
+    }
+    return try outcome.get()
   }
 
   /// Save a copy of `recording` as a new Entry in `place` with these `options`

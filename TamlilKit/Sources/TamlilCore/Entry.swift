@@ -121,3 +121,20 @@ public enum AdditionFailure: Error, Equatable, Sendable {
     }
   }
 }
+
+/// Hold what there is to tell of a file before anything is asked about it or saved.
+public struct ExaminedFile: Equatable, Sendable {
+  /// How long its Recording is in seconds, or `nil` if the file does not tell.
+  public let length: TimeInterval?
+
+  /// How large it is in bytes, or `nil` if that cannot be found out.
+  public let size: Int?
+
+  /// The Entry that already holds the same audio, perhaps under another name.
+  public let existing: Entry?
+
+  /// Its length and its size, as far as they are known: "42 min · 19.6 MB".
+  public var detailsText: String {
+    [length.map(lengthText), size.map(sizeText)].compactMap(\.self).joined(separator: " · ")
+  }
+}
