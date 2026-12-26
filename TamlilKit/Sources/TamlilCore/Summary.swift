@@ -131,6 +131,12 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
   /// It could not be written to disk.
   case notSaved
 
+  /// A shortcut handed over no text to summarize.
+  case noText
+
+  /// The model is not on the phone.
+  case modelMissing
+
   /// The sentence shown to the person for this failure.
   public var message: String {
     switch self {
@@ -138,6 +144,9 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
     case .interrupted: "The summary was interrupted. Try again."
     case .notWritten: "The summary couldn't be written. Try again."
     case .notSaved: "The summary couldn't be saved. Check that there is enough free space."
+    case .noText: "There is no text to summarize."
+    case .modelMissing:
+      "The summary model isn't on this iPhone yet. Open Tamlil to download it, then try again."
     }
   }
 }

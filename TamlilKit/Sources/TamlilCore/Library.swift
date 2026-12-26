@@ -321,7 +321,8 @@ public final class Library<R: Recognizer & Sendable> {
     guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
       let transcript = transcript(of: id)
     else { return }
-    let request = SummaryRequest(summarizing: transcript, description: description)
+    let request = SummaryRequest(
+      summarizing: transcript.text(includingTimestamps: false), description: description)
     let work = line.summarize(request, with: writer, .atEnd, for: .screen)
     update(id) { $0.summaryStage = .waiting }
     follow(work, for: request, by: writer.model, of: id)
