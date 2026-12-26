@@ -1,4 +1,3 @@
-#if os(iOS)
 import Foundation
 import Testing
 
@@ -37,4 +36,3 @@ private func makeTemporaryDirectory() throws -> URL {
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory
 }
-#endif

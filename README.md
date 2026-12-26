@@ -237,11 +237,8 @@ thin app on top:
 # Core, on the Mac, no simulator needed
 (cd TamlilKit && swift test --no-parallel)
 
-# Engine, on the simulator
-(cd TamlilKit && xcodebuild test -scheme TamlilKit-Package \
-  -destination 'platform=iOS Simulator,name=iPhone 17')
-
-# App: proves the engine loads the model bundled into the app, and that the
+# Engine and app, on the simulator: proves that unusable model files are
+# refused, that the engine loads the model bundled into the app, and that the
 # reference Recording in `fixtures` is transcribed to within a word-error
 # tolerance of its expected Transcript. Fails unless the model has been
 # fetched.
