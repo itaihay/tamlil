@@ -19,55 +19,7 @@ struct LibraryScreen: View {
     /// It is empty when several things are concerned.
     let name: String
 
-    let reason: Reason
-  }
-
-  /// Why nothing was saved of a file the person added, or something was not
-  /// deleted, moved or changed.
-  private enum Reason {
-    /// This Entry already holds the file.
-    case alreadySaved(Entry.ID)
-    case notAdded(AdditionFailure)
-    /// This Entry could not be deleted.
-    case notDeleted(Entry.ID)
-    case folderNotDeleted(FolderFailure)
-    /// One Entry or Folder stayed where it was.
-    case notMoved(FolderFailure)
-    /// Several stayed where they were, or some of them did.
-    case notAllMoved(FolderFailure)
-    /// Several things were to be deleted, and some of them or all are still there.
-    case notAllDeleted(FolderFailure)
-    /// A Tag may still have its old name, or still be, on some Entries.
-    case tagNotRenamed
-    case tagNotRemoved
-
-    /// The Entry it is about, without which there is nothing left to say.
-    var entry: Entry.ID? {
-      switch self {
-      case .alreadySaved(let id), .notDeleted(let id): id
-      case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted,
-        .tagNotRenamed, .tagNotRemoved:
-        nil
-      }
-    }
-
-    /// Whether it tells how sorting into Folders went, which the next change to
-    /// them makes old news.
-    var isAboutFolders: Bool {
-      switch self {
-      case .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted: true
-      case .alreadySaved, .notAdded, .notDeleted, .tagNotRenamed, .tagNotRemoved: false
-      }
-    }
-
-    /// Whether it tells how changing a Tag went, which the next change to one makes
-    /// old news.
-    var isAboutTags: Bool {
-      switch self {
-      case .tagNotRenamed, .tagNotRemoved: true
-      default: false
-      }
-    }
+    let reason: NoticeReason
   }
 
   /// What the person is giving a name in the dialog, as it was when that opened.
@@ -455,7 +407,10 @@ struct LibraryScreen: View {
   private var shownNotices: [NoticeContent] {
     var shown = notices.map { notice in
       NoticeContent(
-        id: notice.id.uuidString, text: text(of: notice), remedy: jumpToEntry(from: notice),
+        id: notice.id.uuidString,
+        text: notice.reason.text(
+          about: notice.name, entryName: notice.reason.entry.flatMap(entry)?.name),
+        remedy: jumpToEntry(from: notice),
         dismiss: { dismiss(notice) })
     }
     if let text = loader.status.notice {
@@ -613,7 +568,7 @@ struct LibraryScreen: View {
   /// is to be kept, and say so if it could not all be done. `name` is that of one thing alone.
   private func delete(_ contents: Set<LibraryContent>, named name: String?, keepingContents: Bool) {
     guard let failure = failureToDelete(contents, keepingContents: keepingContents) else { return }
-    let reason: Reason
+    let reason: NoticeReason
     if contents.count > 1 {
       reason = .notAllDeleted(failure)
     } else if let id = contents.entries.first {
@@ -684,48 +639,6 @@ struct LibraryScreen: View {
 
   private func dismiss(_ notice: Notice) {
     notices.removeAll { $0.id == notice.id }
-  }
-
-  /// Say what `notice` is about, with the name its Entry has by now.
-  private func text(of notice: Notice) -> String {
-    let entry = library.entries.first { $0.id == notice.reason.entry }
-    let entryName = entry?.name ?? notice.name
-    switch notice.reason {
-    case .alreadySaved:
-      return alreadySavedText(notice.name, as: entryName)
-    case .notAdded(let failure):
-      return "\(quoted(notice.name)) wasn't added. \(failure.message)"
-    case .notDeleted:
-      return "\(quoted(entryName)) couldn't be deleted."
-    case .folderNotDeleted(.notWritten):
-      return "\(quoted(notice.name)) couldn't be deleted. What is left of it is still there."
-    case .folderNotDeleted(let failure):
-      return "\(quoted(notice.name)) wasn't deleted. \(failure.message)\(remedy(for: failure))"
-    case .notAllDeleted(.notWritten):
-      return "Not everything was deleted. What is left is still there."
-    case .notAllDeleted(let failure):
-      return "Nothing was deleted. \(failure.message)\(remedy(for: failure))"
-    case .notMoved(let failure):
-      return "\(quoted(notice.name)) wasn't moved. \(failure.message)"
-    case .notAllMoved(.notWritten):
-      return "Not everything was moved. \(FolderFailure.notWritten.message)"
-    case .notAllMoved(let failure):
-      return "Nothing was moved. \(failure.message)"
-    case .tagNotRenamed:
-      return "\(quoted(notice.name)) wasn't renamed on every recording. Check that there is enough "
-        + "free space, then rename it again."
-    case .tagNotRemoved:
-      return
-        "\(quoted(notice.name)) wasn't removed from every recording. Check that there is enough "
-        + "free space, then remove it again."
-    }
-  }
-
-  /// Say how to get past a `failure` to delete a Folder and keep what is in it, after a
-  /// space, or nothing if there is no more to say.
-  private func remedy(for failure: FolderFailure) -> String {
-    guard case .namesTaken(let names) = failure else { return "" }
-    return names.count == 1 ? " Rename one of the two first." : " Rename one of each two first."
   }
 
   /// Open the dialog that names `naming`, with its present name filled in, if the list it
