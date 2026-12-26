@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Say where in the Line a Transcription goes.
 public enum LinePosition: Sendable {
@@ -34,20 +35,21 @@ public enum TranscriptionAudience: Sendable {
 ///
 /// Make only one for the process, since two know nothing of each other.
 @MainActor
+@Observable
 public final class Line<R: Recognizer & Sendable> {
-  private let transcriber: @MainActor () async throws -> Transcriber<R>
-  private let continued: ContinuedTranscriptions?
+  @ObservationIgnored private let transcriber: @MainActor () async throws -> Transcriber<R>
+  @ObservationIgnored private let continued: ContinuedTranscriptions?
 
   /// Those whose turn has yet to come, in order, among them any that were
   /// cancelled since.
   private var waiting: [Transcription] = []
 
-  /// Whether the transcriber is at work, if only on the last Block of a
-  /// Transcription that was cancelled.
-  private var isRunning = false
+  /// The one the transcriber is at work on, if only on its last Block because it was
+  /// cancelled.
+  private var running: Transcription?
 
   /// The task that works through the Line, while there is anything in it.
-  private var worker: Task<Void, Never>?
+  @ObservationIgnored private var worker: Task<Void, Never>?
 
   /// Create a Line in which nothing is waiting.
   ///
@@ -65,7 +67,12 @@ public final class Line<R: Recognizer & Sendable> {
 
   /// Whether anything is waiting or running, which is true as soon as
   /// `transcribe(_:_:for:)` has returned.
-  public var isBusy: Bool { isRunning || waiting.contains { !$0.hasEnded } }
+  public var isBusy: Bool { running != nil || waiting.contains { !$0.hasEnded } }
+
+  /// How many Transcriptions are waiting or running, whoever asked for them.
+  public var underwayCount: Int {
+    waiting.count { !$0.hasEnded } + (running.map { !$0.hasEnded } == true ? 1 : 0)
+  }
 
   /// Put a Transcription of `recording` in the Line, and return it at once.
   ///
@@ -116,8 +123,8 @@ public final class Line<R: Recognizer & Sendable> {
   /// when the transcriber is free again.
   private func run(_ transcription: Transcription, with transcriber: Transcriber<R>) async {
     guard !transcription.hasEnded else { return }
-    isRunning = true
-    defer { isRunning = false }
+    running = transcription
+    defer { running = nil }
     transcription.onStart?()
     guard !transcription.hasEnded else { return }
 
