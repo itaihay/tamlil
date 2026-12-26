@@ -56,12 +56,12 @@ public struct SummaryRequest: Equatable, Sendable {
       wordLimit: template.length.limit(for: text))
   }
 
-  /// Ask for a Summary of `transcript`, helped by what the person wrote of it in
-  /// `description`, which may be blank.
-  init(summarizing transcript: Transcript, description: String?) {
+  /// Ask for a Summary of `text`, helped by what the person wrote of it in `description`,
+  /// which may be blank.
+  init(summarizing text: String, description: String?) {
     let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     self.init(
-      text: transcript.text(includingTimestamps: false), template: .current,
+      text: text, template: .current,
       description: description.isEmpty ? nil : description)
   }
 

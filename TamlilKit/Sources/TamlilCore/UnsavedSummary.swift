@@ -35,7 +35,8 @@ public final class UnsavedSummary {
   /// an Entry.
   public func summarize(description: String?) {
     guard making == nil else { return }
-    let request = SummaryRequest(summarizing: transcript, description: description)
+    let request = SummaryRequest(
+      summarizing: transcript.text(includingTimestamps: false), description: description)
     let work = ask(request)
     making = (work, request)
     stage = .waiting

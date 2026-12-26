@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Hold what is written to disk about one Entry, beside its audio.
@@ -316,20 +315,9 @@ struct LibraryFolder: Sendable {
     try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
   }
 
-  /// Return the SHA-256 of `file` in hexadecimal, holding no more than a small
-  /// part of it in memory. Like the copying, this keeps off the main actor.
+  /// Return the SHA-256 of `file` in hexadecimal. Like the copying, this keeps off the main actor.
   func digest(of file: URL) async throws -> String {
-    let handle = try FileHandle(forReadingFrom: file)
-    defer { try? handle.close() }
-    var hash = SHA256()
-    // Each part is released before the next is read, or a long Recording would
-    // pile up in memory until the whole of it had been hashed.
-    while try autoreleasepool(invoking: {
-      guard let part = try handle.read(upToCount: 1 << 20), !part.isEmpty else { return false }
-      hash.update(data: part)
-      return true
-    }) {}
-    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    try sha256(of: file)
   }
 
   private static func readTranscript(from file: URL) throws -> Transcript {
