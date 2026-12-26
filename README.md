@@ -59,14 +59,17 @@ whatever Folder they are in, and more can be added meanwhile.
 
 Tap an Entry to open it:
 
-- A finished one shows its Transcript: one line per Segment, each prefixed, if
-  timestamps were chosen, with the time at which it starts, such as `[0:03]`,
-  or `[1:02:45]` past an hour. **Hide Timestamps** and **Show Timestamps**
-  change that at any time, for this Entry alone. A Segment ends wherever the
-  engine detects a pause, and after 20 seconds of speech without one. **Copy**
-  puts the text on the clipboard exactly as it is shown, and **Share** hands
-  that same text to the system share sheet. A Recording with no speech in it
-  shows "No speech found."
+- A finished one is a page to read: its name, when it was added, how long it is,
+  its Folder and its Tags, and below them its Transcript, set in Frank Ruhl
+  Libre. Each Segment is a paragraph with the time at which it starts beside it,
+  such as `0:03`, or `1:02:45` past an hour. A Segment ends wherever the engine
+  detects a pause, and after 20 seconds of speech without one. In the bar at the
+  bottom, **Text Options** (the letters) shows or hides the timestamps, for this
+  Entry alone, and sets the **Text Size** of every Transcript, on top of the
+  phone's own. **Copy** puts the text on the clipboard, and **Share** hands it to
+  the system share sheet, with one Segment per line. With timestamps shown, each
+  line starts with its time in brackets, such as `[0:03]`. A Recording with no
+  speech in it shows "No speech found".
 - A running one shows its text as it is recognized. Finished Segments stay as
   they are, and the line still being spoken, shown dimmed, grows and may change
   until its Segment ends. The view follows new text until you scroll back, and
@@ -105,7 +108,8 @@ Both searches follow the same rules:
 - Only what was said is searched, and not the timestamps.
 
 To rename an Entry, touch and hold it in the list, or tap its name at the top
-of its own screen, and choose **Rename**. This works at any time, and does not
+of its own screen, and choose **Rename**. The menu at the top of a Transcript
+has it too. This works at any time, and does not
 disturb a Transcription that is waiting or running. Two Entries may have the
 same name.
 
@@ -155,7 +159,7 @@ is closed too, and what you had already tapped there stays.
 
 A shared Recording is not saved by itself (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
-transcribed, **Save to Library**, below **Copy** and **Share**, adds an Entry to
+transcribed, **Save to Library**, beside **Copy** and **Share**, adds an Entry to
 the main page with its audio and its Transcript, with timestamps shown or hidden
 as they are on the screen, and without transcribing it again. The button then
 says **Saved to Library**. A Recording with no speech in it can be saved too. If
@@ -177,7 +181,8 @@ loaded, a notice in the Library says so.
 
 **About**, in the menu at the top of the Library and of every Folder, credits the
 speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded.
+says whether it is loaded. It also credits Frank Ruhl Libre, the typeface of the
+Transcripts, which the app carries under the SIL Open Font License.
 
 ### Folders
 

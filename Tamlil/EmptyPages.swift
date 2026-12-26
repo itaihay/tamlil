@@ -236,6 +236,9 @@ struct EmptyPage: View {
   let symbol: String
   let advice: String
 
+  /// The colour of the symbol, for a page that tells of something gone wrong.
+  var symbolColor = Theme.ink2
+
   var body: some View {
     ViewThatFits(in: .vertical) {
       content
@@ -248,7 +251,7 @@ struct EmptyPage: View {
     VStack(spacing: Theme.Distance.besideText) {
       Image(systemName: symbol)
         .font(Theme.Style.emptySymbol)
-        .foregroundStyle(Theme.ink2)
+        .foregroundStyle(symbolColor)
         .accessibilityHidden(true)
       Text(title)
         .font(Theme.Style.emptyTitle)

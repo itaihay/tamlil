@@ -61,11 +61,8 @@ struct SharedRecordingScreen: View {
   var body: some View {
     NavigationStack {
       content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(Theme.Distance.inset)
         .background(Theme.paper)
         .noticesAtTop()
-        .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           if !isTranscribing {
@@ -90,13 +87,20 @@ struct SharedRecordingScreen: View {
         Button("Cancel", role: .cancel, action: close)
           .quietButtons()
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(Theme.Distance.inset)
+      .navigationTitle(name)
     case .finished(let transcript):
       TranscriptView(
-        transcript: transcript, includesTimestamps: options.current.includesTimestamps
+        name: name, transcript: transcript,
+        includesTimestamps: options.current.includesTimestamps,
+        includeTimestamps: {
+          options.current.includesTimestamps = $0
+          // During a save there is no Entry yet, and the save sees to it.
+          if case .saved(let entry) = place { library.includeTimestamps($0, in: entry) }
+        }
       ) {
-        options.current.includesTimestamps = $0
-        // During a save there is no Entry yet, and the save sees to it.
-        if case .saved(let entry) = place { library.includeTimestamps($0, in: entry) }
+        RecordingHeading(name: name)
       } actions: {
         libraryButton(for: transcript)
       }
@@ -104,6 +108,9 @@ struct SharedRecordingScreen: View {
       Text(failure.message)
         .foregroundStyle(Theme.ink)
         .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(Theme.Distance.inset)
+        .navigationTitle(name)
     }
   }
 

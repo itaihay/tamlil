@@ -1,6 +1,7 @@
 import SwiftUI
 import TamlilCore
 import TamlilEngine
+import UIKit
 
 /// Show one Entry: its Transcript, or where its Transcription stands, with the
 /// text recognized so far, and what can be done about it.
@@ -20,24 +21,31 @@ struct EntryScreen: View {
 
   var body: some View {
     if let entry = library.entries.first(where: { $0.id == id }) {
-      VStack(spacing: Theme.Distance.parts) {
-        tagsButton(for: entry)
-        content(of: entry)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      let changes = RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
+
+      Group {
+        if entry.state == .finished {
+          SavedTranscript(
+            library: library, entry: entry, openingWords: openingWords, changes: changes)
+        } else {
+          VStack(spacing: Theme.Distance.parts) {
+            TagsButton(tags: entry.tags, action: onTag)
+            content(of: entry)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+          .padding(Theme.Distance.inset)
+          .navigationTitle(entry.name)
+          // What tapping the name opens.
+          .toolbarTitleMenu { ChangeButtons(changes: changes) }
+        }
       }
-      .padding(Theme.Distance.inset)
       .background(Theme.paper)
       .noticesAtTop()
-      .navigationTitle(entry.name)
       .navigationBarTitleDisplayMode(.inline)
-      // What tapping the name opens.
-      .toolbarTitleMenu {
-        Button("Rename", systemImage: "pencil") { onRename(entry) }
-        Button("Tags", systemImage: "tag", action: onTag)
-      }
     }
   }
 
+  /// Show where a Transcription that has not finished stands.
   @ViewBuilder private func content(of entry: Entry) -> some View {
     switch entry.state {
     case .waiting:
@@ -56,7 +64,8 @@ struct EntryScreen: View {
         cancelButton
       }
     case .finished:
-      SavedTranscript(library: library, entry: entry, openingWords: openingWords)
+      // Has a page of its own.
+      EmptyView()
     case .failed:
       unfinished("The transcription failed.")
     case .cancelled:
@@ -64,19 +73,6 @@ struct EntryScreen: View {
     case .interrupted:
       unfinished("The transcription was interrupted.")
     }
-  }
-
-  /// Show the Tags of `entry`, or where to add the first.
-  private func tagsButton(for entry: Entry) -> some View {
-    Button(action: onTag) {
-      if entry.tags.isEmpty {
-        Label("Add Tags", systemImage: "tag")
-      } else {
-        TagLine(tags: entry.tags)
-      }
-    }
-    .font(Theme.Style.small)
-    .buttonStyle(.borderless)
   }
 
   private var cancelButton: some View {
@@ -96,29 +92,52 @@ struct EntryScreen: View {
   }
 }
 
-/// Show the Transcript of a finished Entry, reading it from disk once.
+/// Show the page of a finished Entry: its Transcript, which is read from disk once, below
+/// what is known of the Recording.
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
   let entry: Entry
   let openingWords: String?
+  let changes: RecordingHeading.Changes
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
+
+  /// When the date in the heading was last worded, which decides what today is.
+  @State private var now = Date.now
+
+  /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
+  @State private var position = ScrollPosition(idType: Int.self)
 
   var body: some View {
     Group {
       if let transcript {
         TranscriptView(
-          transcript: transcript, includesTimestamps: entry.options.includesTimestamps,
-          openingWords: openingWords
+          name: entry.name, transcript: transcript,
+          includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
+          includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
         ) {
-          library.includeTimestamps($0, in: entry.id)
+          heading
         }
-      } else if isUnreadable {
-        Text("The saved transcript couldn't be read.")
-          .foregroundStyle(Theme.ink)
       } else {
-        Color.clear
+        ReadingPage(name: entry.name, position: $position) {
+          heading
+        } underHeading: {
+          EmptyView()
+        } content: {
+          if isUnreadable {
+            EmptyPage(
+              title: "The saved transcript couldn't be read",
+              symbol: "exclamationmark.triangle",
+              advice: "The recording itself is still in the Library.", symbolColor: Theme.warning)
+          }
+        }
+      }
+    }
+    .toolbar {
+      // What tapping the name offers, for when it is scrolled away.
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu("More", systemImage: "ellipsis") { ChangeButtons(changes: changes) }
       }
     }
     .onAppear {
@@ -126,5 +145,22 @@ private struct SavedTranscript: View {
       transcript = library.transcript(of: entry.id)
       isUnreadable = transcript == nil
     }
+    // What was today is yesterday from midnight on.
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.significantTimeChangeNotification)
+    ) { _ in now = .now }
+  }
+
+  private var heading: some View {
+    RecordingHeading(
+      name: entry.name, details: Text(details), tags: entry.tags, changes: changes)
+  }
+
+  /// When the Recording was added, how long it is, and its Folder if it is in one.
+  private var details: String {
+    let added = entry.addedText(now: now)
+    // Isolated, or a Hebrew name would be mixed up with what is around it.
+    return library.folderName(of: entry.id).map { "\(added) · \u{2068}\($0)\u{2069}" } ?? added
   }
 }
