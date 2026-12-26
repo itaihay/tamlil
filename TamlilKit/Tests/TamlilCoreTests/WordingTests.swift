@@ -3,7 +3,7 @@ import Testing
 
 import TamlilCore
 
-/// Specify how dates are written out, whatever the phone is set to.
+/// Specify how dates and lengths are written out, whatever the phone is set to.
 @Suite struct WordingTests {
   /// A calendar whose days begin when they do in Jerusalem, whatever the machine
   /// that runs the test is set to.
@@ -58,5 +58,26 @@ import TamlilCore
   @Test func writesADateToComeAsADate() {
     #expect(
       text(date(2026, 12, 27), now: date(2026, 12, 26), locale: "en_US") == "Dec 27")
+  }
+
+  /// Guard the unit each length is told in: seconds only for what is shorter than a
+  /// minute, and hours as soon as there is one.
+  @Test func writesALengthInTheUnitsThatTellIt() {
+    #expect(lengthText(8) == "8 sec")
+    #expect(lengthText(180) == "3 min")
+    #expect(lengthText(2520) == "42 min")
+    #expect(lengthText(5280) == "1 hr 28 min")
+    #expect(lengthText(7200) == "2 hr")
+  }
+
+  /// Guard the edges, where rounding could write "60 sec", "60 min" or nothing at all.
+  @Test func roundsALengthToTheNearestUnit() {
+    #expect(lengthText(0.2) == "1 sec")
+    #expect(lengthText(59.4) == "59 sec")
+    #expect(lengthText(59.6) == "1 min")
+    #expect(lengthText(89) == "1 min")
+    #expect(lengthText(100) == "2 min")
+    #expect(lengthText(3569) == "59 min")
+    #expect(lengthText(3590) == "1 hr")
   }
 }
