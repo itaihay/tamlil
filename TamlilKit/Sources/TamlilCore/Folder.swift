@@ -34,6 +34,10 @@ public struct Folder: Identifiable, Equatable, Sendable {
   /// How many Entries it holds, in words.
   public var recordingCountText: String { TamlilCore.recordingCountText(entryCount) }
 
+  /// The same at the end of its row: the number alone, or a word where there is nothing in
+  /// it at all.
+  public var countText: String { isEmpty ? "Empty" : "\(entryCount)" }
+
   /// The words for what is running inside it, or `nil` if nothing is.
   public var runningText: String? { runningCount > 0 ? "\(runningCount) running" : nil }
 
@@ -69,10 +73,10 @@ public enum FolderFailure: Error, Equatable, Sendable {
     switch self {
     case .blankName: "A folder needs a name."
     case .namesTaken(let names) where names.count == 1:
-      "There is already a folder named “\(names[0])” in that place."
+      "There is already a folder named \(quoted(names[0])) in that place."
     case .namesTaken(let names):
       "There are already folders with these names in that place: "
-        + names.map { "“\($0)”" }.joined(separator: ", ") + "."
+        + names.map(quoted).joined(separator: ", ") + "."
     case .insideItself: "A folder can't be moved into itself."
     case .unreadableFolders:
       "The saved folders couldn't be read, so they can't be changed. Your recordings are all on "

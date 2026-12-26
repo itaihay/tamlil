@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify how dates and lengths are written out, whatever the phone is set to, and what
 /// a search that found nothing advises.
@@ -107,10 +106,21 @@ import TamlilCore
   /// person would look for it in vain.
   @Test func saysUnderWhichNameAFileIsAlreadySaved() {
     #expect(
-      alreadySavedText("memo", as: "memo") == "“memo” is already in the Library.")
+      alreadySavedText("memo", as: "memo") == "\(quoted("memo")) is already in the Library.")
     #expect(
       alreadySavedText("memo", as: "Team meeting")
-        == "“memo” is already in the Library, as “Team meeting”.")
+        == "\(quoted("memo")) is already in the Library, as \(quoted("Team meeting")).")
+  }
+
+  /// Guard a sentence that begins with a Hebrew name against being laid out from right to
+  /// left, and a name in two languages against being mixed up with the words around it. The
+  /// marks that keep it apart are not shown.
+  @Test func keepsANameApartFromItsSentence() {
+    #expect(quoted("ישיבה 3") == "“\u{2068}ישיבה 3\u{2069}”")
+    #expect(
+      FolderFailure.namesTaken(["א", "B"]).message
+        == "There are already folders with these names in that place: \(quoted("א")), "
+        + "\(quoted("B")).")
   }
 
   /// Guard the way on from a search that found nothing: what narrowed it is named only
