@@ -41,9 +41,9 @@ import TamlilCore
       ])
   }
 
-  /// Guard the promise that no word is lost or changed: whatever the spacing
-  /// and the punctuation, the words put together are the text.
-  @Test(arguments: [
+  /// The tokens of a Segment, and the words they make. The type is written out
+  /// because the compiler takes too long to work it out.
+  static let divisions: [([String], [String])] = [
     ([" שלום", " -", " מה", " שלומך?"], ["שלום -", " מה", " שלומך?"]),
     ([" -", " שלום", " לך"], ["- שלום", " לך"]),
     ([" \"", "שלום", "\"", " לך"], ["\"שלום\"", " לך"]),
@@ -51,7 +51,11 @@ import TamlilCore
     ([" ה", "-", "5", "%", " +", " 3"], ["ה-5%", " +", " 3"]),
     (["לום", "  לך", " "], ["לום", "  לך"]),
     ([" ", "ש", "לום לך", " ", "מה"], ["שלום", " לך", " מה"]),
-  ])
+  ]
+
+  /// Guard the promise that no word is lost or changed: whatever the spacing
+  /// and the punctuation, the words put together are the text.
+  @Test(arguments: divisions)
   func dividesTheTextIntoWords(tokens: [String], words: [String]) throws {
     let segment = try #require(
       Segment(
