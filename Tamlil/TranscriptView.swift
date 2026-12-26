@@ -20,6 +20,10 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// search that found them in this Transcript.
   var openingWords: String?
 
+  /// Where to open it otherwise, which is the top unless the person was reading its text
+  /// while it was being recognized.
+  var openingPlace = ReadingPlace()
+
   /// Called when the person shows or hides the timestamps, with whether they
   /// are to be included from then on.
   let includeTimestamps: (Bool) -> Void
@@ -88,7 +92,10 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         .onAppear {
           guard !hasOpened else { return }
           hasOpened = true
-          guard let openingWords else { return }
+          guard let openingWords else {
+            openingPlace.show(in: &position)
+            return
+          }
           search = TranscriptSearch(transcript, typed: openingWords)
           showCurrentMatch(animated: false)
         }
@@ -240,11 +247,13 @@ extension TranscriptView where Actions == EmptyView {
   /// is shown.
   init(
     name: String, transcript: Transcript, includesTimestamps: Bool, openingWords: String?,
-    includeTimestamps: @escaping (Bool) -> Void, @ViewBuilder heading: () -> Heading
+    openingPlace: ReadingPlace, includeTimestamps: @escaping (Bool) -> Void,
+    @ViewBuilder heading: () -> Heading
   ) {
     self.init(
       name: name, transcript: transcript, includesTimestamps: includesTimestamps,
-      openingWords: openingWords, includeTimestamps: includeTimestamps, heading: heading
+      openingWords: openingWords, openingPlace: openingPlace,
+      includeTimestamps: includeTimestamps, heading: heading
     ) {
       EmptyView()
     }

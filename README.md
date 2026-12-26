@@ -70,15 +70,19 @@ Tap an Entry to open it:
   the system share sheet, with one Segment per line. With timestamps shown, each
   line starts with its time in brackets, such as `[0:03]`. A Recording with no
   speech in it shows "No speech found".
-- A running one shows its text as it is recognized. Finished Segments stay as
-  they are, and the line still being spoken, shown dimmed, grows and may change
-  until its Segment ends. The view follows new text until you scroll back, and
-  follows again once you return to the end. The finished Transcript then
-  replaces the live text.
-- A waiting or running one offers **Cancel**, which discards whatever was
+- A running one has the same page. Below its name a percentage and a bar show how
+  far it is, and below them its text appears as it is recognized. Finished Segments
+  stay as they are, and the line still being spoken, shown dimmed, grows and may
+  change until its Segment ends. The page follows new text until you scroll back,
+  and follows again once you return to the end. The percentage is then also under
+  the name at the top of the screen. The finished Transcript takes the place of the
+  live text where you are reading.
+- A waiting one says that it is waiting its turn. It and a running one offer
+  **Cancel Transcription** in the bar at the bottom, which discards whatever was
   recognized so far.
-- One that failed, was cancelled or was interrupted offers **Try Again**,
-  which uses the saved audio and goes ahead of the Entries that are waiting.
+- One that failed, was cancelled or was interrupted says what happened, and that the
+  Recording is safe. **Try Again** uses the saved audio and goes ahead of the Entries
+  that are waiting.
 
 To find an Entry, type in the search field at the bottom. It looks through the
 names of all Entries in the Folder that is open and in its inner Folders, or in

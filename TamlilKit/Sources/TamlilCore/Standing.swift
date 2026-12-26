@@ -26,7 +26,8 @@ public struct Standing: Equatable, Sendable {
   /// Transcription is.
   public func spokenText(progress: Double? = nil) -> String {
     let title = progress.map { "\(title) \(percentageText($0))" } ?? title
-    return "\(title). \(explanation)"
+    // An ellipsis ends a sentence by itself.
+    return "\(title)\(title.hasSuffix("…") ? "" : ".") \(explanation)"
   }
 }
 

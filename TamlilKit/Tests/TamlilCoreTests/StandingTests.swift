@@ -53,6 +53,7 @@ import TamlilCore
     let waiting = Standing(title: "Waiting its turn", explanation: "You can leave.")
 
     #expect(running.spokenText(progress: 0.42) == "Transcribing… 42%. You can leave.")
+    #expect(running.spokenText() == "Transcribing… You can leave.")
     #expect(waiting.spokenText() == "Waiting its turn. You can leave.")
   }
 
