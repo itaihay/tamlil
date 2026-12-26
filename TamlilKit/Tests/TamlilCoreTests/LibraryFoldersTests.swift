@@ -61,6 +61,25 @@ extension LibraryTests {
     }
   }
 
+  /// Guard when a new person is welcomed: only while there is nothing at all, so not
+  /// with an empty Folder, nor when every Recording is inside one.
+  @Test func isEmptyOnlyWithoutEntriesAndFolders() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    #expect(library.isEmpty)
+
+    let work = try library.makeFolder(named: "Work", in: nil)
+    #expect(!library.isEmpty)
+
+    let entry = try await add(recording("one"), to: library, in: work)
+    try library.deleteFolderKeepingContents(work)
+    #expect(!library.isEmpty)
+    #expect(!openLibraryWithoutAModel().isEmpty)
+
+    try library.delete(entry.id)
+    #expect(library.isEmpty)
+  }
+
   /// Guard the order of Hebrew names among themselves.
   @Test func listsFoldersWithHebrewNamesByName() throws {
     defer { removeRoot() }

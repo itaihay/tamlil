@@ -3,7 +3,8 @@ import Testing
 
 import TamlilCore
 
-/// Specify how dates are written out, whatever the phone is set to.
+/// Specify how dates are written out, whatever the phone is set to, and what a search
+/// that found nothing advises.
 @Suite struct WordingTests {
   /// A calendar whose days begin when they do in Jerusalem, whatever the machine
   /// that runs the test is set to.
@@ -58,5 +59,20 @@ import TamlilCore
   @Test func writesADateToComeAsADate() {
     #expect(
       text(date(2026, 12, 27), now: date(2026, 12, 26), locale: "en_US") == "Dec 27")
+  }
+
+  /// Guard the way on from a search that found nothing: what narrowed it is named only
+  /// when something did, and with the way out of it.
+  @Test func advisesOnASearchThatFoundNothing() {
+    #expect(
+      SearchScope.library.nothingFoundAdvice == "Check the spelling, or try fewer words.")
+    #expect(
+      SearchScope.folder.nothingFoundAdvice
+        == "Check the spelling, or try fewer words. Only this folder was searched. To search "
+        + "everything, go back to the Library.")
+    #expect(
+      SearchScope.pickedTags.nothingFoundAdvice
+        == "Check the spelling, or try fewer words. Only recordings with the picked tags were "
+        + "searched. To search the others too, tap a picked tag to drop it.")
   }
 }
