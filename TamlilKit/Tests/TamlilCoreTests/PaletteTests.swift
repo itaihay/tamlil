@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify that what Tamlil writes can be read on what it is written on, in the
 /// light and in the dark.
@@ -64,6 +63,25 @@ import TamlilCore
   @Test(arguments: pairs) func textCanBeRead(_ pair: Pair) {
     #expect(contrast(pair.text.light, pair.background.light) >= 4.5)
     #expect(contrast(pair.text.dark, pair.background.dark) >= 4.5)
+  }
+
+  /// Guard the 7 to 1 of Increase Contrast, for the person who asked the phone for it.
+  @Test(arguments: pairs) func textCanBeReadMoreEasily(_ pair: Pair) {
+    #expect(contrast(pair.text.highLight, pair.background.highLight) >= 7)
+    #expect(contrast(pair.text.highDark, pair.background.highDark) >= 7)
+  }
+
+  /// Guard marks and lines, which are quiet otherwise, against staying faint for that person.
+  @Test func marksAndLinesAreClearWithIncreaseContrast() {
+    for (mark, background) in [
+      (Palette.faint, Palette.paper), (Palette.faint, Palette.cell),
+      (Palette.faint, Palette.blueWash), (Palette.line, Palette.paper),
+      (Palette.cellLine, Palette.cell), (Palette.violetFill, Palette.violetWash),
+      (Palette.violetFill, Palette.match), (Palette.blue, Palette.blueWash),
+    ] {
+      #expect(contrast(mark.highLight, background.highLight) >= 3)
+      #expect(contrast(mark.highDark, background.highDark) >= 3)
+    }
   }
 
   /// Guard the current Match against looking like the others to a person who
