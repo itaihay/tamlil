@@ -37,15 +37,15 @@ another app, and Shortcuts. **Add File** is then the large button at the bottom,
 and **New Folder** is in the menu at the top.
 
 Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3
-or wav Recording from Files. Tamlil shows its name and the options for its
-Transcription:
+or wav Recording from Files. A sheet over the Library shows its name, length and
+size, the Folder it will be saved in, how many Recordings are ahead of it, if any
+are, and the option for its Transcription:
 
-- **Include Timestamps** chooses whether each line of the Transcript starts
-  with its time.
+- **Timestamps** chooses whether each line of the Transcript starts with its time.
 
 The options start out as you chose them last, with timestamps on the first
-time. **Transcribe** saves the Recording and starts, and **Cancel** goes back
-without saving anything. Tamlil keeps its own copy, so the original can be
+time. **Transcribe** saves the Recording and starts, and **Cancel**, or swiping the
+sheet down, saves nothing. Tamlil keeps its own copy, so the original can be
 moved or deleted.
 
 Each Recording has one Entry in the list, named after its file until you rename
@@ -129,8 +129,8 @@ all, Transcriptions run while the app is open. Closing Tamlil in the app
 switcher stops them.
 
 A file whose audio is already in the Library is not saved again, whatever its
-name: instead of the options, **Jump to Entry** opens the Folder it is in and
-shows where it is. One that cannot be read as audio is refused with "This
+name: instead of the options, the sheet offers **Jump to Entry**, which opens the
+Folder it is in and shows where it is. One that cannot be read as audio is refused with "This
 recording's format isn't supported."
 
 The Library is still there after the app is closed, and is part of the

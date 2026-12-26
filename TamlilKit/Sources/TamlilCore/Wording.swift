@@ -37,3 +37,31 @@ public func lengthText(_ length: TimeInterval) -> String {
   let parts = [hours > 0 ? "\(hours) hr" : nil, minutes > 0 ? "\(minutes) min" : nil]
   return parts.compactMap(\.self).joined(separator: " ")
 }
+
+/// Write out how large a file is: "847 KB", "19.6 MB" or "1.4 GB".
+///
+/// A unit is a thousand of the one before, as in Files, where the person picked it. The
+/// unit is in English like the rest of the interface, whatever the phone is set to.
+public func sizeText(_ bytes: Int) -> String {
+  let kilobytes = (bytes + 500) / 1_000
+  guard kilobytes >= 1_000 else { return "\(max(kilobytes, 1)) KB" }
+  let tenthsOfMegabytes = (bytes + 50_000) / 100_000
+  let isLarge = tenthsOfMegabytes >= 10_000
+  let tenths = isLarge ? (bytes + 50_000_000) / 100_000_000 : tenthsOfMegabytes
+  let decimal = tenths % 10 == 0 ? "" : ".\(tenths % 10)"
+  return "\(tenths / 10)\(decimal) \(isLarge ? "GB" : "MB")"
+}
+
+/// Say what becomes of a file that is about to be added, and how many Entries are
+/// `ahead` of it in the Line, if any are.
+public func keepingText(ahead: Int) -> String {
+  let keeping = "Tamlil keeps its own copy."
+  guard ahead > 0 else { return keeping }
+  return "\(keeping) \(recordingCountText(ahead)) \(ahead == 1 ? "is" : "are") ahead of this one."
+}
+
+/// Say that the file called `name` is in the Library already, and `entryName`, under
+/// which it is there, if that is another.
+public func alreadySavedText(_ name: String, as entryName: String) -> String {
+  "“\(name)” is already in the Library" + (entryName == name ? "." : ", as “\(entryName)”.")
+}
