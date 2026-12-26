@@ -62,9 +62,9 @@ struct FoundEntryRow: View {
     var text = Text(found.entry.addedText(now: now))
     if let folderName = found.folderName {
       // Isolated, or a Hebrew name would be mixed up with what is around it.
-      text = Text("\(text) · \(Image(systemName: "folder")) \(isolated(folderName))")
+      text = Text("\(text)\(detailSeparator)\(Image(systemName: "folder")) \(isolated(folderName))")
     }
-    return Text("\(text) · \(spoken.countText)")
+    return Text("\(text)\(detailSeparator)\(spoken.countText)")
   }
 
   /// The text of that line, leaving out words at its start if they would push the

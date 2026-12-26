@@ -124,7 +124,7 @@ struct SharedRecordingScreen: View {
         .foregroundStyle(Theme.violet)
     }
     guard let known, let warning else { return known ?? warning }
-    return Text("\(known) · \(warning)")
+    return Text("\(known)\(detailSeparator)\(warning)")
   }
 
   /// Offer to save the Recording with its `transcript`, or say that it is
@@ -137,7 +137,8 @@ struct SharedRecordingScreen: View {
       case .unknown, .saving, .saved: break
       }
     } label: {
-      BarButtonLabel(title: place.buttonTitle, symbol: librarySymbol)
+      BarButtonLabel(
+        title: place.buttonTitle, symbol: librarySymbol, color: hasBeenSaved ? Theme.ink2 : nil)
     }
     .buttonStyle(ProminentButtonStyle())
     .disabled(!canUseLibraryButton)
@@ -149,6 +150,12 @@ struct SharedRecordingScreen: View {
     case .saved: "checkmark"
     case .alreadySaved: "arrow.right"
     }
+  }
+
+  /// Whether the button says that it is done, which has to be read although there is
+  /// nothing left to tap.
+  private var hasBeenSaved: Bool {
+    if case .saved = place { true } else { false }
   }
 
   /// Whether there is anything left to do. Saving is not offered while it may yet turn out
@@ -187,6 +194,7 @@ struct SharedRecordingScreen: View {
       switch await saving.value {
       case .added(let entry):
         place = .saved(entry.id)
+        AccessibilityNotification.Announcement(place.buttonTitle).post()
         // The timestamps may have been shown or hidden during the save.
         library.includeTimestamps(options.current.includesTimestamps, in: entry.id)
       case .alreadySaved(let entry):

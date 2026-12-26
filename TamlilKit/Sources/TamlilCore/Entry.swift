@@ -132,6 +132,7 @@ public struct ExaminedFile: Equatable, Sendable {
 
   /// Its length and its size, as far as they are known: "42 min · 19.6 MB".
   public var detailsText: String {
-    [length.map(lengthText), size.map(sizeText)].compactMap(\.self).joined(separator: " · ")
+    [length.map(lengthText), size.map(sizeText)].compactMap(\.self).joined(
+      separator: detailSeparator)
   }
 }

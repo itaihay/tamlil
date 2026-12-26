@@ -521,7 +521,19 @@ struct BarButtonLabel: View {
   let title: String
   let symbol: String
 
+  /// What it is written in, or `nil` for the colour of its button. It has to be said here,
+  /// because the bar gives a destructive button a red of its own.
+  var color: Color?
+
   var body: some View {
+    if let color {
+      words.foregroundStyle(color)
+    } else {
+      words
+    }
+  }
+
+  private var words: some View {
     HStack(spacing: Theme.Distance.besideIcon) {
       Image(systemName: symbol)
         .accessibilityHidden(true)

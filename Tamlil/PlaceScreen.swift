@@ -345,7 +345,8 @@ struct PlaceScreen<Controls: View>: View {
     Button(role: .destructive) {
       ask(.deleteSelection)
     } label: {
-      BarButtonLabel(title: "Delete", symbol: "trash")
+      BarButtonLabel(
+        title: "Delete", symbol: "trash", color: selection.isEmpty ? Theme.faint : Theme.danger)
     }
     .tint(Theme.danger)
     .disabled(selection.isEmpty)
@@ -533,22 +534,36 @@ private struct FolderRow: View {
   /// Whether the row has a wash behind it, on which the usual ink is too faint.
   let isOnWash: Bool
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: Theme.Distance.besideText) {
-        FolderLabel(name: folder.name)
-        Spacer(minLength: 0)
-        standing
-        count
-      }
-      // For a long name, much to say, or large text.
-      HStack(spacing: Theme.Distance.besideText) {
+    Group {
+      if typeSize.isAccessibilitySize {
+        // Beside the count, the name would be broken for want of width.
         VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
           FolderLabel(name: folder.name)
+          count
           standing
         }
-        Spacer(minLength: 0)
-        count
+        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: Theme.Distance.besideText) {
+            FolderLabel(name: folder.name)
+            Spacer(minLength: 0)
+            standing
+            count
+          }
+          // For a long name or much to say.
+          HStack(spacing: Theme.Distance.besideText) {
+            VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
+              FolderLabel(name: folder.name)
+              standing
+            }
+            Spacer(minLength: 0)
+            count
+          }
+        }
       }
     }
     .accessibilityElement(children: .combine)
@@ -756,7 +771,7 @@ extension Entry {
   /// side by side, so that it wraps when it is large.
   func addedText(now: Date) -> String {
     let date = dateText(dateAdded, now: now)
-    return length.map { "\(date) · \(lengthText($0))" } ?? date
+    return length.map { "\(date)\(detailSeparator)\(lengthText($0))" } ?? date
   }
 }
 
