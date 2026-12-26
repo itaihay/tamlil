@@ -57,6 +57,12 @@ public func addedText(
   return parts.compactMap(\.self).joined(separator: detailSeparator)
 }
 
+/// Write a line that is still being spoken with an ellipsis at its end, in place of a full
+/// stop that it may have already.
+public func unfinishedText(_ text: String) -> String {
+  (text.hasSuffix(".") ? String(text.dropLast()) : text) + "…"
+}
+
 /// Write out how far a Transcription is, from the `fraction` of the Recording that has been
 /// processed: "42%".
 ///
