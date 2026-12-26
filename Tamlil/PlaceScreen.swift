@@ -29,6 +29,8 @@ enum OpenPage: Hashable {
   case entry(Entry.ID, openingWords: String?)
   /// What Tamlil is made of, which can be opened from any place.
   case about
+  /// How to bring a Recording in from another app, which the empty Library explains.
+  case guide(Guide)
 }
 
 /// Something the person asks for in the list, which may take a dialog or another
@@ -55,7 +57,8 @@ enum LibraryRequest {
 /// List what is in one place of the Library, the main page or a Folder: its
 /// Folders, and below them its Entries, or what a search finds inside it. The
 /// main page has the Tags above them, and lists the Entries that have the picked
-/// ones instead once there are any.
+/// ones instead once there are any. While there is nothing in the whole Library, the
+/// main page is a welcome.
 struct PlaceScreen<Controls: View>: View {
   let library: Library<SpeechModel>
 
@@ -103,6 +106,43 @@ struct PlaceScreen<Controls: View>: View {
   @Environment(\.notices) private var sharedNotices
 
   var body: some View {
+    Group {
+      if place == nil, library.isEmpty, results == nil {
+        welcome
+      } else {
+        listing
+      }
+    }
+    // What was today is yesterday from midnight on. Sent on return to the app too, if
+    // the day has changed since it was left.
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.significantTimeChangeNotification)
+    ) { _ in now = .now }
+  }
+
+  /// Show how to begin, without search, which would have nothing to look through.
+  private var welcome: some View {
+    WelcomePage(canAddFile: canAddFile, addFile: { ask(.addFile) }) { controls }
+      .noticesAtTop(notices)
+      .navigationTitle(library.title(of: place))
+      .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
+      .toolbar {
+        if !isHidden {
+          ToolbarItem(placement: .topBarTrailing) { moreMenu(offersFolder: true) }
+        }
+      }
+      // What was going on in the list ended with its last row, and is not to go on
+      // when there is a list again.
+      .onAppear {
+        typed = ""
+        isSearchPresented = false
+        isSelecting = false
+      }
+  }
+
+  /// List what is here, or say that there is nothing.
+  @ViewBuilder private var listing: some View {
     let isTagged = !picked.isEmpty
     let folders = results == nil && !isTagged ? library.folders(in: place) : []
     let entries =
@@ -146,17 +186,20 @@ struct PlaceScreen<Controls: View>: View {
       .overlay {
         if let results {
           if results.entries.isEmpty {
-            ContentUnavailableView.search(text: results.words.typed)
-              .inks()
+            // Isolated, since the words may be Hebrew.
+            EmptyPage(
+              title: "Nothing found for “\u{2068}\(results.words.typed)\u{2069}”",
+              symbol: "magnifyingglass", advice: searchScope.nothingFoundAdvice)
           }
         } else if isEmpty, isTagged {
-          ContentUnavailableView(
-            "No Recordings", systemImage: "tag",
-            description: Text("None of your recordings has all of these tags.")
-          )
-          .inks()
+          EmptyPage(
+            title: "No recording has all of these tags", symbol: "tag",
+            advice: "Tap a picked tag above to drop it.")
         } else if isEmpty {
-          emptyPlace
+          EmptyPage(
+            title: "This folder is empty", symbol: "folder",
+            advice: "To save a new recording here, tap Add below, then Add File. To move one "
+              + "here, touch and hold it in its list, then choose Move.")
         }
       }
       .scrollDismissesKeyboard(.immediately)
@@ -170,12 +213,6 @@ struct PlaceScreen<Controls: View>: View {
       // Asked again on appearing, because a list that is off the screen may not
       // scroll, and the one with the Entry may only now have been opened.
       .onAppear { showHighlighted(in: list) }
-      // What was today is yesterday from midnight on. Sent on return to the app too, if
-      // the day has changed since it was left.
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: UIApplication.significantTimeChangeNotification)
-      ) { _ in now = .now }
     }
     .navigationTitle(isSelecting ? selectionText(selection.count) : library.title(of: place))
     .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
@@ -211,11 +248,7 @@ struct PlaceScreen<Controls: View>: View {
             }
           }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu("More", systemImage: "ellipsis") {
-            Button("About", systemImage: "info.circle") { ask(.about) }
-          }
-        }
+        ToolbarItem(placement: .topBarTrailing) { moreMenu(offersFolder: false) }
       }
     }
     // New Folder would not be seen while the Folders are not.
@@ -288,6 +321,17 @@ struct PlaceScreen<Controls: View>: View {
       .disabled(selection.isEmpty)
   }
 
+  /// Offer what is seldom needed. `offersFolder` is for the welcome, which has no other
+  /// place for New Folder.
+  private func moreMenu(offersFolder: Bool) -> some View {
+    Menu("More", systemImage: "ellipsis") {
+      if offersFolder {
+        Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+      }
+      Button("About", systemImage: "info.circle") { ask(.about) }
+    }
+  }
+
   /// Offer what can be added to this place.
   private func addMenu(offersFolder: Bool) -> some View {
     Menu("Add", systemImage: "plus") {
@@ -334,16 +378,9 @@ struct PlaceScreen<Controls: View>: View {
     }
   }
 
-  private var emptyPlace: some View {
-    ContentUnavailableView(
-      place == nil ? "No Recordings" : "Empty Folder",
-      systemImage: place == nil ? "waveform" : "folder",
-      description: Text(
-        place == nil
-          ? "Tap Add, then Add File, to transcribe a recording and keep it here."
-          : "Tap Add, then Add File, to transcribe a recording and keep it in this folder.")
-    )
-    .inks()
+  /// What a search from here looks through.
+  private var searchScope: SearchScope {
+    place != nil ? .folder : picked.isEmpty ? .library : .pickedTags
   }
 
   private func isSelected(_ content: LibraryContent) -> Bool {
@@ -432,7 +469,7 @@ struct PlaceScreen<Controls: View>: View {
 
 extension View {
   /// Lay out a row of the plain list that lies on the page without a card.
-  fileprivate func onPage() -> some View {
+  func onPage() -> some View {
     listRowInsets(
       EdgeInsets(
         top: Theme.Distance.rowPadding, leading: Theme.Distance.pageMargin,

@@ -3,8 +3,8 @@ import TamlilCore
 
 /// Show one Entry in whose Transcript a search found the words: its name, the first
 /// line that has them, set as a line of a Transcript is with its time beside it, and
-/// below that when it was added, how long it is, its Folder if there are several, and how many
-/// Matches there are.
+/// below that when it was added, how long it is, its Folder if there are several, and
+/// how many Matches there are.
 struct FoundEntryRow: View {
   let found: FoundEntry
 

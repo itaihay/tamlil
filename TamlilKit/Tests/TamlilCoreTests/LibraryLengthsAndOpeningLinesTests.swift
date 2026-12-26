@@ -237,4 +237,34 @@ extension LibraryTests {
     #expect(entry.openingLine == "מה שלומך?")
     #expect(openLibraryWithoutAModel().entries == [entry])
   }
+
+  /// Guard deleting several earlier Entries, one of them in a Folder that goes too, while
+  /// they are being looked at: none comes back, on screen or on disk, once those left have
+  /// got what they lacked.
+  @Test func bringsBackNoneOfSeveralEarlierEntriesDeletedMeanwhile() async throws {
+    defer { removeRoot() }
+    let audio = try recording("memo", seconds: 1.5)
+    let first = try saveEntryOfTheVersionBefore(
+      named: "one", addedAt: 800_000_004, audio: audio, spoken: "בוקר טוב")
+    let second = try saveEntryOfTheVersionBefore(
+      named: "two", addedAt: 800_000_003, audio: audio, spoken: "בוקר טוב")
+    let inner = try saveEntryOfTheVersionBefore(
+      named: "three", addedAt: 800_000_002, audio: audio, spoken: "בוקר טוב")
+    try saveEntryOfTheVersionBefore(
+      named: "four", addedAt: 800_000_001, audio: audio, spoken: "מה שלומך?")
+
+    let library = openLibraryWithoutAModel()
+    let work = try library.makeFolder(named: "Work", in: nil)
+    try library.move(entries: [inner], folders: [], to: work)
+    // The first is being looked at from here on.
+    await Task.yield()
+    try library.delete(entries: [first, second], folders: [work], keepingContents: false)
+    try await wait { library.entries.last?.openingLine != nil }
+
+    #expect(library.entries.map(\.name) == ["four"])
+    #expect(openLibraryWithoutAModel().entries == library.entries)
+    let kept = try FileManager.default.contentsOfDirectory(
+      atPath: root.appending(path: "Library/Entries").path)
+    #expect(kept.count == 1)
+  }
 }

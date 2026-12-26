@@ -22,6 +22,31 @@ private func matchesText(_ count: Int) -> String {
   count == 1 ? "1 match" : "\(count) matches"
 }
 
+/// Name what a search looks through.
+public enum SearchScope: Sendable {
+  /// Every Entry.
+  case library
+  /// The Entries in the Folder that is open, at any depth.
+  case folder
+  /// The Entries that have every picked Tag.
+  case pickedTags
+
+  /// What a person can try once nothing was found, and how to look further if only a
+  /// part of the Library was searched.
+  public var nothingFoundAdvice: String {
+    let advice = "Check the spelling, or try fewer words."
+    return switch self {
+    case .library:
+      advice
+    case .folder:
+      advice + " Only this folder was searched. To search everything, go back to the Library."
+    case .pickedTags:
+      advice + " Only recordings with the picked tags were searched. To search the others too, "
+        + "tap a picked tag to drop it."
+    }
+  }
+}
+
 /// Hold one Entry that a search of the Library has found, and why.
 public struct FoundEntry: Identifiable, Equatable, Sendable {
   public let entry: Entry

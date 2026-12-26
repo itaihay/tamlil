@@ -94,20 +94,12 @@ struct MoveScreen: View {
     }
     .noticesAtTop(isOnRaised: true)
     .safeAreaInset(edge: .bottom) {
-      Button {
-        move(place)
-      } label: {
-        // Isolated, or a Hebrew name with English in it would be mixed up with the rest.
-        Text("Move to \u{2068}\(placeName)\u{2069}")
-          .font(Theme.Style.entryName)
-          .frame(maxWidth: .infinity)
-      }
-      .accessibilityLabel("Move to \(placeName)")
-      .buttonStyle(ProminentButtonStyle())
-      .controlSize(.large)
-      .disabled(origins == [place])
-      .padding(Theme.Distance.inset)
-      .background(Theme.raised)
+      // Isolated, or a Hebrew name with English in it would be mixed up with the rest.
+      WideButton(title: "Move to \u{2068}\(placeName)\u{2069}") { move(place) }
+        .accessibilityLabel("Move to \(placeName)")
+        .disabled(origins == [place])
+        .padding(Theme.Distance.inset)
+        .background(Theme.raised)
     }
     .navigationTitle(
       moveText(entries: contents.entries.count, folders: contents.folders.count))

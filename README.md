@@ -31,9 +31,14 @@ with "The speech model couldn't be loaded." above it.
 The main page is the Library: the Recordings you added or saved, each with its
 Transcript. Your [Folders](#folders) come first, by name, and below them the
 Recordings that are in none, newest first. Once you use [Tags](#tags), they are
-in a row above both. Tap **Add** (the plus at the bottom), choose **Add File**,
-and pick an m4a, mp3 or wav Recording from Files. Tamlil shows its name and the
-options for its Transcription:
+in a row above both. While the Library is empty, the page says instead what Tamlil
+does and the three ways to bring a Recording in: a file, the share sheet of
+another app, and Shortcuts. **Add File** is then the large button at the bottom,
+and **New Folder** is in the menu at the top.
+
+Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3
+or wav Recording from Files. Tamlil shows its name and the options for its
+Transcription:
 
 - **Include Timestamps** chooses whether each line of the Transcript starts
   with its time.
@@ -44,13 +49,13 @@ without saving anything. Tamlil keeps its own copy, so the original can be
 moved or deleted.
 
 Each Recording has one Entry in the list, named after its file until you rename
-it, and shows when it was added, how long the Recording is, and its Tags. Once its
-Transcription is finished it also shows the first words of the Transcript, if there
-was any speech, and has no other mark. Any other says at its end that it is waiting, running, failed,
-cancelled or interrupted, and the running one stands out in a violet band, with a
-percentage and a line along its foot that grows. Entries are
-transcribed one at a time in the order they were added, whatever Folder they are
-in, and more can be added meanwhile.
+it, and shows when it was added, how long the Recording is, and its Tags. Once
+its Transcription is finished it also shows the first words of the Transcript,
+if there was any speech, and has no other mark. Any other says at its end that
+it is waiting, running, failed, cancelled or interrupted, and the running one
+stands out in a violet band, with a percentage and a line along its foot that
+grows. Entries are transcribed one at a time in the order they were added,
+whatever Folder they are in, and more can be added meanwhile.
 
 Tap an Entry to open it:
 

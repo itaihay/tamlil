@@ -83,7 +83,7 @@ struct AboutScreen: View {
 
   /// The Shortcuts app, by the address Apple documents for it. There is none for a
   /// single Action, so the row names the one to look for.
-  private static let shortcuts = URL(string: "shortcuts://")!
+  static let shortcuts = URL(string: "shortcuts://")!
 
   /// The mark of a row that opens another app.
   private var leavesTheApp: some View {

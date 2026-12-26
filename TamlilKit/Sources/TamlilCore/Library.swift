@@ -52,6 +52,9 @@ public final class Library<R: Recognizer & Sendable> {
   /// Every Entry, the most recently added first.
   public var entries: [Entry] { records.map(\.entry) }
 
+  /// Whether it holds nothing at all, neither an Entry nor a Folder.
+  public var isEmpty: Bool { records.isEmpty && tree.folders(in: nil).isEmpty }
+
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
 
