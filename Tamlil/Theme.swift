@@ -55,8 +55,9 @@ enum Theme {
   /// section headers and footers, Waiting, placeholders. Not for a wash.
   static let ink2 = Color(Palette.ink2)
 
-  /// The quietest text: a date and length in a row, the time of a Segment, the live
-  /// line that is still being spoken. Only for `paper` and `raised`.
+  /// The quietest text: a date and length in a row, the time of a Segment that cannot be
+  /// played from yet, the live line that is still being spoken. Only for `paper` and
+  /// `raised`.
   static let ink3 = Color(Palette.ink3)
 
   /// What would be `ink2` or `ink3`, on `blueWash` or `violetWash`.
@@ -158,6 +159,14 @@ enum Theme {
     /// button.
     static let entryName = Font.headline
 
+    /// What the system's bar at the bottom offers in words.
+    static let barButton = Font.body
+
+    /// The name of an open Recording in the bar at the top, and how its Transcription
+    /// stands below it, where the bar is drawn here.
+    static let barName = Font.headline
+    static let barDetail = Font.caption.monospacedDigit()
+
     /// The name of a Folder in a list.
     static let folderName = Font.body
 
@@ -167,10 +176,16 @@ enum Theme {
     /// A Transcript, also while it is being recognized, in the size the person chose
     /// for all of them, on top of `typeSize`, which is the phone's.
     ///
-    /// It is a font of UIKit, which draws the Transcript.
-    @MainActor static func transcript(_ size: TextSize, at typeSize: DynamicTypeSize) -> UIFont {
+    /// It is a font of UIKit, which draws the Transcript, and makes it bold only if told to:
+    /// `isBold` says whether the phone is set to Bold Text.
+    @MainActor static func transcript(
+      _ size: TextSize, at typeSize: DynamicTypeSize, isBold: Bool = false
+    ) -> UIFont {
       let points = CGFloat(20 * size.scale)
-      let face = UIFont(name: transcriptFace, size: points) ?? UIFont.systemFont(ofSize: points)
+      var face = UIFont(name: transcriptFace, size: points) ?? UIFont.systemFont(ofSize: points)
+      if isBold, let bold = face.fontDescriptor.withSymbolicTraits(.traitBold) {
+        face = UIFont(descriptor: bold, size: points)
+      }
       let traits = UITraitCollection {
         $0.preferredContentSizeCategory = UIContentSizeCategory(typeSize)
       }
@@ -236,6 +251,9 @@ enum Theme {
 
   // MARK: Distances
 
+  /// How much of a page its notices may take before they scroll by themselves.
+  static let noticesShare: CGFloat = 0.4
+
   /// Distances and sizes, in points. A height is the least there is, since text
   /// grows: give it to `frame(minHeight:)`.
   enum Distance {
@@ -269,6 +287,10 @@ enum Theme {
     /// Between a small symbol or a dot and the text beside it, in a row.
     static let besideIcon: CGFloat = 4
 
+    /// How wide the symbol at the start of a row is, for the names below each other to
+    /// begin at one line. It grows with the text.
+    static let iconColumn: CGFloat = 28
+
     /// Above and below what is in a row.
     static let rowPadding: CGFloat = 12
 
@@ -289,6 +311,9 @@ enum Theme {
 
     /// How high the chip of a Tag is.
     static let chipHeight: CGFloat = 34
+
+    /// Above the page that says that there is nothing to list.
+    static let aboveEmptyPage: CGFloat = 60
 
     /// From the ends of a chip or a text field to its text.
     static let chipInset: CGFloat = 14
@@ -328,8 +353,7 @@ enum Theme {
     /// How far the wash of the Segment being played goes beyond its words.
     static let washMargin: CGFloat = 4
 
-    /// How wide the bar beside that Segment is, for a person who asked the phone not to
-    /// tell things by colour alone.
+    /// How wide the bar beside that Segment is, which tells it apart without colour.
     static let heardBar: CGFloat = 3
   }
 
@@ -347,14 +371,17 @@ enum Theme {
 
 extension UIColor {
   /// Make the colour that is the light or the dark form of `shade`, as the phone is
-  /// set.
+  /// set, and in either the clearer one with Increase Contrast.
   ///
-  /// Every colour of the theme but the tint comes through here, so this is the place
-  /// to answer Increase Contrast too, with `traits.accessibilityContrast`. The tint
-  /// has its forms in `Assets.xcassets`.
+  /// Every colour of the theme but the tint comes through here. The tint has the same
+  /// four forms in `Assets.xcassets`.
   fileprivate convenience init(_ shade: Palette.Shade) {
     self.init(dynamicProvider: { traits in
-      let hex = traits.userInterfaceStyle == .dark ? shade.dark : shade.light
+      let isDark = traits.userInterfaceStyle == .dark
+      let isHigh = traits.accessibilityContrast == .high
+      let hex =
+        isHigh
+        ? (isDark ? shade.highDark : shade.highLight) : (isDark ? shade.dark : shade.light)
       return UIColor(
         red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
         blue: CGFloat(hex & 0xff) / 255, alpha: 1)
@@ -438,5 +465,79 @@ struct FolderLabel: View {
       Image(systemName: "folder")
         .foregroundStyle(Theme.blue)
     }
+    .labelStyle(RowLabelStyle())
   }
+}
+
+/// Show the symbol of a row beside its text, and above it in the largest text.
+///
+/// The system's own way of doing it in a list keeps the symbol in a column at the start of
+/// the first line alone, and in the largest text the lines after it run under the symbol,
+/// with words broken for want of width.
+struct RowLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    RowLabel(configuration: configuration)
+  }
+}
+
+/// A view of its own, because only a view is told how large the text is.
+private struct RowLabel: View {
+  let configuration: LabelStyleConfiguration
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .body) private var iconColumn = Theme.Distance.iconColumn
+
+  var body: some View {
+    let isStacked = typeSize.isAccessibilitySize
+    let layout =
+      isStacked
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    layout {
+      configuration.icon
+        .imageScale(.large)
+        .frame(minWidth: isStacked ? 0 : iconColumn)
+      configuration.title
+    }
+  }
+}
+
+/// Keep a small symbol close to its text, which a list would set far apart.
+struct CloseLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.besideIcon) {
+      configuration.icon
+      configuration.title
+    }
+  }
+}
+
+/// Show what a button in the bar at the bottom does in words, with its symbol before them.
+///
+/// The bar leaves out the words of a `Label`, whatever its style, and shows both parts only
+/// of what is not one. Like the system's own, it stops growing with the text and shows
+/// itself large when held instead.
+struct BarButtonLabel: View {
+  let title: String
+  let symbol: String
+
+  var body: some View {
+    HStack(spacing: Theme.Distance.besideIcon) {
+      Image(systemName: symbol)
+        .accessibilityHidden(true)
+      Text(title)
+    }
+    .font(Theme.Style.barButton)
+    .fixedSize()
+    .dynamicTypeSize(...DynamicTypeSize.large)
+    .accessibilityShowsLargeContentViewer {
+      Label(title, systemImage: symbol)
+    }
+  }
+}
+
+/// Make a change that the system then shows by moving things, such as the rows of a list, or
+/// at once with Reduce Motion.
+@MainActor func withSystemAnimation<Result>(_ change: () throws -> Result) rethrows -> Result {
+  try withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default, change)
 }
