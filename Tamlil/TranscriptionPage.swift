@@ -97,7 +97,7 @@ struct TranscriptionPage<Heading: View>: View {
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
           Button(role: .destructive, action: cancel) {
-            BarButtonLabel(title: "Cancel Transcription", symbol: "xmark")
+            BarButtonLabel(title: "Cancel Transcription", symbol: "xmark", color: Theme.danger)
           }
           .tint(Theme.danger)
         }
