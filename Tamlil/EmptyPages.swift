@@ -35,7 +35,6 @@ struct WelcomePage<Controls: View>: View {
       }
       .onPage()
       .listRowSeparator(.hidden)
-      .listRowBackground(Theme.paper)
       // Not the header of a section, which would stay above the rows as they scroll
       // and leave them little room when the text is large.
       Text("Three ways to bring a recording in")
@@ -44,7 +43,6 @@ struct WelcomePage<Controls: View>: View {
         .accessibilityAddTraits(.isHeader)
         .onPage()
         .listRowSeparator(.hidden)
-        .listRowBackground(Theme.paper)
       Button(action: addFile) {
         WayInLabel(
           title: "Add a file", detail: "m4a, mp3 or wav from Files", symbol: "waveform.badge.plus")
@@ -52,7 +50,6 @@ struct WelcomePage<Controls: View>: View {
       .disabled(!canAddFile)
       .onPage()
       .listRowSeparator(.hidden, edges: .top)
-      .listRowBackground(Theme.paper)
       NavigationLink(value: OpenPage.guide(.share)) {
         WayInLabel(
           title: "Share to Tamlil", detail: "From Voice Memos, Mail or any app",
@@ -60,7 +57,6 @@ struct WelcomePage<Controls: View>: View {
       }
       .navigationLinkIndicatorVisibility(.hidden)
       .onPage()
-      .listRowBackground(Theme.paper)
       NavigationLink(value: OpenPage.guide(.shortcuts)) {
         WayInLabel(
           title: "Use it in Shortcuts", detail: "The Transcribe Recording action",
@@ -69,7 +65,6 @@ struct WelcomePage<Controls: View>: View {
       .navigationLinkIndicatorVisibility(.hidden)
       .onPage()
       .listRowSeparator(.hidden, edges: .bottom)
-      .listRowBackground(Theme.paper)
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
