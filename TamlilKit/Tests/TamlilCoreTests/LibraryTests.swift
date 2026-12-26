@@ -258,14 +258,15 @@ extension Library {
     defer { removeRoot() }
     let original = try recording("memo", level: 0.1)
     let library = openLibraryWithoutAModel()
-    #expect(await library.entry(holding: original) == nil)
+    #expect(try await library.examine(original).existing == nil)
     #expect(library.entries.isEmpty)
 
     let entry = try await add(original, to: library)
     let renamed = try rename(original, to: "renamed.wav")
 
-    #expect(await library.entry(holding: renamed) == entry)
-    #expect(await library.entry(holding: try recording("other", level: 0.2)) == nil)
+    #expect(try await library.examine(renamed).existing == entry)
+    let other = try recording("other", level: 0.2)
+    #expect(try await library.examine(other).existing == nil)
     #expect(library.entries == [entry])
   }
 
@@ -276,9 +277,9 @@ extension Library {
     let file = try recording("memo")
     // Begun first, since both take their turns on the main actor.
     let addition = Task { await library.add(file) }
-    let lookup = Task { await library.entry(holding: file) }
+    let lookup = Task { try await library.examine(file) }
 
-    let found = await lookup.value
+    let found = try await lookup.value.existing
     _ = await addition.value
 
     #expect(found != nil)

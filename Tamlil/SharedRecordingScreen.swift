@@ -2,31 +2,10 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Follow the Transcription of one Recording shared from another app, and show its
-/// Transcript with the options chosen last and a button that saves both to the
-/// Library. Unless it is used nothing is saved (ADR 0003).
+/// Follow the Transcription of one Recording shared from another app on the page an Entry
+/// has, and show its Transcript there with the options chosen last and a button that saves
+/// both to the Library. Unless it is used nothing is saved (ADR 0003).
 struct SharedRecordingScreen: View {
-  /// Where the screen stands with the Recording.
-  private enum Stage {
-    /// The Transcription has got this far.
-    case transcribing(TranscriptionUpdate)
-    case finished(Transcript)
-    case failed(TranscriptionFailure)
-  }
-
-  /// What is known of the Recording's place in the Library, which decides the
-  /// button shown for it.
-  private enum Place: Equatable {
-    /// The Library has yet to be searched for it.
-    case unknown
-    case notSaved
-    case saving
-    /// The button on this screen made this Entry.
-    case saved(Entry.ID)
-    /// This Entry was found to hold the same audio.
-    case alreadySaved(Entry.ID)
-  }
-
   let recording: URL
   let transcription: Transcription
   let library: Library<SpeechModel>
@@ -43,20 +22,27 @@ struct SharedRecordingScreen: View {
   /// Recording, which takes the place of this screen.
   let jump: (Entry.ID) -> Void
 
-  @State private var stage = Stage.transcribing(
+  /// Where its Transcription stands while there is no `transcript`.
+  @State private var stage = TranscriptionStage.running(
     TranscriptionUpdate(fraction: 0, text: LiveText()))
+
+  @State private var transcript: Transcript?
+
+  /// Where the person was in the live text, for the Transcript to open there.
+  @State private var readingPlace = ReadingPlace()
 
   /// Taken from the last choice when the screen appears, and from then on this
   /// Recording's own.
   @State private var options = SharedRecordingOptions()
 
-  @State private var place = Place.unknown
+  @State private var place = PlaceInLibrary.unknown
 
-  private var isTranscribing: Bool {
-    if case .transcribing = stage { true } else { false }
-  }
+  /// How long the Recording is, once that is known.
+  @State private var length: TimeInterval?
 
   private var name: String { Entry.firstName(for: recording) }
+
+  private let pageTitle = "Shared Recording"
 
   var body: some View {
     NavigationStack {
@@ -65,7 +51,9 @@ struct SharedRecordingScreen: View {
         .noticesAtTop()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          if !isTranscribing {
+          // Until then the way out is to cancel, which says what becomes of the
+          // Transcription.
+          if transcript != nil || !stage.isUnderway {
             ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
           }
         }
@@ -77,71 +65,90 @@ struct SharedRecordingScreen: View {
   }
 
   @ViewBuilder private var content: some View {
-    switch stage {
-    case .transcribing(let update):
-      VStack(spacing: Theme.Distance.parts) {
-        ProgressView("Transcribing…", value: update.fraction)
-          .inks()
-          .tint(Theme.violetFill)
-        LiveTextView(text: update.text, includesTimestamps: options.current.includesTimestamps)
-        Button("Cancel", role: .cancel, action: close)
-          .quietButtons()
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .padding(Theme.Distance.inset)
-      .navigationTitle(name)
-    case .finished(let transcript):
+    if let transcript {
       TranscriptView(
-        name: name, transcript: transcript,
-        includesTimestamps: options.current.includesTimestamps,
+        name: name, pageTitle: pageTitle, subtitle: place.warning ?? "", transcript: transcript,
+        includesTimestamps: options.current.includesTimestamps, openingPlace: readingPlace,
         includeTimestamps: {
           options.current.includesTimestamps = $0
           // During a save there is no Entry yet, and the save sees to it.
           if case .saved(let entry) = place { library.includeTimestamps($0, in: entry) }
         }
       ) {
-        RecordingHeading(name: name)
+        heading
       } actions: {
         libraryButton(for: transcript)
       }
-    case .failed(let failure):
-      Text(failure.message)
-        .foregroundStyle(Theme.ink)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(Theme.Distance.inset)
-        .navigationTitle(name)
+    } else {
+      TranscriptionPage(
+        name: name, pageTitle: pageTitle, stage: stage,
+        includesTimestamps: options.current.includesTimestamps, place: $readingPlace,
+        cancel: close, tryAgain: nil
+      ) {
+        heading
+      }
     }
+  }
+
+  private var heading: some View {
+    RecordingHeading(name: name, details: details)
+  }
+
+  /// How long the Recording is, and in violet that it is not saved, as far as either is
+  /// so.
+  private var details: Text? {
+    let known: Text? = length.map { Text(lengthText($0)) }
+    let warning: Text? = place.warning.map {
+      Text($0)
+        .fontWeight(.semibold)
+        .foregroundStyle(Theme.violet)
+    }
+    guard let known, let warning else { return known ?? warning }
+    return Text("\(known) · \(warning)")
   }
 
   /// Offer to save the Recording with its `transcript`, or say that it is
   /// saved, or lead to the Entry that held it already.
-  @ViewBuilder private func libraryButton(for transcript: Transcript) -> some View {
+  private func libraryButton(for transcript: Transcript) -> some View {
+    Button(place.buttonTitle, systemImage: librarySymbol) {
+      switch place {
+      case .notSaved: save(transcript)
+      case .alreadySaved(let entry): jump(entry)
+      case .unknown, .saving, .saved: break
+      }
+    }
+    // A bar leaves out the words unless it is told.
+    .labelStyle(.titleAndIcon)
+    .buttonStyle(ProminentButtonStyle())
+    .disabled(!canUseLibraryButton)
+  }
+
+  private var librarySymbol: String {
     switch place {
-    case .unknown, .notSaved:
-      Button("Save to Library", systemImage: "square.and.arrow.down") { save(transcript) }
-        // Its place is kept, but it is not offered while it may yet turn out
-        // to be the wrong button.
-        .opacity(place == .notSaved ? 1 : 0)
-        .disabled(place != .notSaved)
-    case .saving:
-      Button("Saving…", systemImage: "square.and.arrow.down") {}
-        .disabled(true)
-    case .saved:
-      Button("Saved to Library", systemImage: "checkmark") {}
-        .disabled(true)
-    case .alreadySaved(let entry):
-      Button("Jump to Entry", systemImage: "arrow.right") { jump(entry) }
+    case .unknown, .notSaved, .saving: "square.and.arrow.down"
+    case .saved: "checkmark"
+    case .alreadySaved: "arrow.right"
     }
   }
 
-  /// Find out whether the Library holds the Recording by now.
+  /// Whether there is anything left to do. Saving is not offered while it may yet turn out
+  /// to be the wrong button.
+  private var canUseLibraryButton: Bool {
+    switch place {
+    case .notSaved, .alreadySaved: true
+    case .unknown, .saving, .saved: false
+    }
+  }
+
+  /// Find out how long the Recording is, and whether the Library holds it by now.
   private func lookUp() async {
-    let found = await library.entry(holding: recording)?.id
+    // One that cannot be read has neither, and its Transcription says why.
+    let file = try? await library.examine(recording)
+    if let known = file?.length { length = known }
     // Either the Entries have changed and are being searched again, or a save
     // has begun, which itself tells what came of it.
     guard !Task.isCancelled, place != .saving else { return }
-    if let found {
+    if let found = file?.existing?.id {
       if place != .saved(found) { place = .alreadySaved(found) }
     } else {
       place = .notSaved
@@ -175,13 +182,22 @@ struct SharedRecordingScreen: View {
   /// Show how far the Transcription has got and the text so far, and then how it
   /// ended.
   private func follow() async {
-    for await update in transcription.updates { stage = .transcribing(update) }
+    for await update in transcription.updates { stage = .running(update) }
     switch await transcription.ending {
-    case .finished(let transcript): stage = .finished(transcript)
-    case .failed(let failure): stage = .failed(failure)
+    case .finished(let transcript): self.transcript = transcript
+    case .failed(let failure):
+      stage = .unfinished(failure.standing, symbol: failure.symbol)
     // Only closing this screen cancels.
     case .cancelled: break
     }
+  }
+}
+
+extension TranscriptionFailure {
+  /// The symbol an Entry has that ended this way.
+  fileprivate var symbol: String {
+    let state: Entry.State = self == .interrupted ? .interrupted : .failed
+    return state.symbol ?? "exclamationmark.triangle"
   }
 }
 

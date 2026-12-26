@@ -40,6 +40,9 @@ struct TranscriptionPage<Heading: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
 
+  /// What the bar says until then, if anything.
+  var pageTitle = ""
+
   let stage: TranscriptionStage
 
   /// Whether each Segment has its time beside it, as it will in the Transcript.
@@ -60,7 +63,7 @@ struct TranscriptionPage<Heading: View>: View {
   @State private var position = ScrollPosition(edge: .top)
 
   var body: some View {
-    ReadingPage(name: name, subtitle: subtitle, position: $position) {
+    ReadingPage(name: name, pageTitle: pageTitle, subtitle: subtitle, position: $position) {
       heading
     } underHeading: {
       if stage.isUnderway {

@@ -129,24 +129,12 @@ public final class Library<R: Recognizer & Sendable> {
     completeEntries()
   }
 
-  /// Return the Entry that already holds the same audio as `recording`, perhaps
-  /// under another name, or `nil` if there is none or the file cannot be read.
-  ///
-  /// This saves nothing, so that a person can be told before they are asked
-  /// anything about the file. One still being added is waited for and counts.
-  /// The file may be one the person picked from outside the app's sandbox.
-  public func entry(holding recording: URL) async -> Entry? {
-    _ = await lastAddition?.value
-    let digest = await withAccess(to: recording) { try? await folder.digest(of: recording) }
-    guard let digest else { return nil }
-    return record(holding: digest)?.entry
-  }
-
   /// Find out what a person wants to know of `recording` before they add it: its length,
-  /// its size, and whether the Library holds the same audio already.
+  /// its size, and whether the Library holds the same audio already, perhaps under another
+  /// name.
   ///
-  /// This saves nothing. As with `entry(holding:)`, one still being added counts, and the
-  /// file may be one the person picked from outside the app's sandbox.
+  /// This saves nothing. An Entry still being added is waited for and counts. The file may
+  /// be one the person picked from outside the app's sandbox.
   ///
   /// - Throws: What adding it would fail with, as far as that can be told by now.
   public func examine(_ recording: URL) async throws(AdditionFailure) -> ExaminedFile {

@@ -100,8 +100,8 @@ the magnifying glass above it. The search opens at the bottom, in place of the
 bar with **Copy** and **Share**, and stays above the keyboard while you type. Every
 Match is marked in light violet and the current one in solid violet, with a count
 such as "2 of 7" and arrows to the previous and the next, which go around at either
-end. The cross closes the search and brings the bar back. There is no search in text
-that is still being recognized.
+end. The cross closes the search and brings the bar back, with **Save to Library** if the
+Recording is a shared one. There is no search in text that is still being recognized.
 
 Both searches follow the same rules:
 
@@ -156,20 +156,22 @@ Nothing is transcribed again.
 
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
-the Transcription at once, with the options you chose last for a file, on a
-screen of its own above the Library, where its text appears in the same way as
-it is recognized. Its timestamps can be shown or hidden there too. If you were
+the Transcription at once, with the options you chose last for a file. It opens
+above the Library on the same page as an Entry, called **Shared Recording**, with
+the same progress, live text and **Cancel Transcription**, which closes it. Below its
+name are its length and, in violet, **Not saved**. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
 or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
 is closed too, and what you had already tapped there stays.
 
 A shared Recording is not saved by itself (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
-transcribed, **Save to Library**, beside **Copy** and **Share**, adds an Entry to
+transcribed, **Save to Library**, the blue button beside **Copy**, **Share** and
+**Text Options** at the bottom, adds an Entry to
 the main page with its audio and its Transcript, with timestamps shown or hidden
 as they are on the screen, and without transcribing it again. The button then
-says **Saved to Library**. A Recording with no speech in it can be saved too. If
-the Library already holds the same audio, nothing is added, and the button is
+says **Saved to Library**, and "Not saved" is gone. A Recording with no
+speech in it can be saved too. If the Library already holds the same audio, nothing is added, and the button is
 **Jump to Entry** instead, which closes the screen and shows where it is. If you
 save nothing, the Transcript is gone once you tap **Done**, and so is the copy
 of the audio that Tamlil works on. A copy left behind because the app was closed

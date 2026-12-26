@@ -11,6 +11,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
   /// The name in the heading, for the bar.
   let name: String
 
+  /// What the bar says until the heading has been scrolled away, if the page has a name of
+  /// its own besides that of the Recording.
+  var pageTitle = ""
+
   /// What goes below the name in the bar, if anything has to stay in sight.
   var subtitle = ""
 
@@ -59,7 +63,7 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
     } action: { _, isGone in
       isHeadingGone = isGone
     }
-    .navigationTitle(isHeadingGone ? name : "")
+    .navigationTitle(isHeadingGone ? name : pageTitle)
     .navigationSubtitle(isHeadingGone ? subtitle : "")
   }
 }

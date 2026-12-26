@@ -13,6 +13,12 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
 
+  /// What the bar says until then, if anything.
+  var pageTitle = ""
+
+  /// What goes below the name in the bar, if anything has to stay in sight.
+  var subtitle = ""
+
   let transcript: Transcript
   let includesTimestamps: Bool
 
@@ -110,7 +116,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
 
   /// Lay out `content` below the heading.
   private func page(@ViewBuilder content: () -> some View) -> some View {
-    ReadingPage(name: name, position: $position) {
+    ReadingPage(name: name, pageTitle: pageTitle, subtitle: subtitle, position: $position) {
       heading
     } underHeading: {
       // MARK: The player goes here (#105)

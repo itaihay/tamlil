@@ -1,30 +1,6 @@
 import SwiftUI
 import TamlilCore
 
-/// Show the text of a Transcription while it is being recognized, keeping
-/// its latest line in view until the person scrolls back.
-struct LiveTextView: View {
-  let text: LiveText
-
-  /// Whether each Segment has its time beside it, as it will in the Transcript.
-  let includesTimestamps: Bool
-
-  @State private var position = ScrollPosition(edge: .bottom)
-  @State private var place = ReadingPlace(isFollowing: true)
-
-  var body: some View {
-    ScrollView {
-      // Lazy, and one view per line, because the text is updated many times
-      // a second and may run to hours: only the lines in view are laid out.
-      LazyVStack(alignment: .leading, spacing: Theme.Distance.segments) {
-        LiveParagraphs(text: text, includesTimestamps: includesTimestamps)
-      }
-    }
-    .scrollPosition($position)
-    .following(text, position: $position, place: $place)
-  }
-}
-
 /// Set the text of a Transcription that is running as the finished Transcript will be,
 /// with the line still being spoken dimmed. It goes into the lazy stack of a page.
 struct LiveParagraphs: View {
@@ -117,12 +93,4 @@ extension ScrollGeometry {
   fileprivate var isAtEnd: Bool {
     visibleRect.maxY >= contentSize.height - 20
   }
-}
-
-#Preview {
-  LiveTextView(
-    text: LiveText(
-      segments: [Segment(start: 0.5, end: 2, text: "בוקר טוב")],
-      unfinished: Segment(start: 4, end: 5, text: "מה")),
-    includesTimestamps: true)
 }
