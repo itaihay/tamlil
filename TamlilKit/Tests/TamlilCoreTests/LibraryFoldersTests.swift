@@ -6,6 +6,18 @@ import Testing
 ///
 /// They are part of `LibraryTests` so as to run one after another with the rest,
 /// and share what those tests are made with.
+extension Library {
+  /// Delete the Folder `id` alone, as a person does who keeps what is in it.
+  func deleteFolderKeepingContents(_ id: Folder.ID) throws(FolderFailure) {
+    try delete(entries: [], folders: [id], keepingContents: true)
+  }
+
+  /// Delete the Folder `id` with every Folder and Entry inside it.
+  func deleteFolderWithContents(_ id: Folder.ID) throws(FolderFailure) {
+    try delete(entries: [], folders: [id], keepingContents: false)
+  }
+}
+
 extension LibraryTests {
   /// Add a Recording to `place` and return its new Entry.
   func add(
@@ -234,7 +246,7 @@ extension LibraryTests {
     #expect(names(in: nil, of: library) == ["Work", "memo"])
   }
 
-  /// Guard the running Transcription and the queue against a move, and the move
+  /// Guard the running Transcription and the Line against a move, and the move
   /// against what they write when they end.
   @Test func movesEntriesWithoutDisturbingTheirTranscriptions() async throws {
     defer { removeRoot() }
@@ -490,7 +502,7 @@ extension LibraryTests {
   }
 
   /// Guard deleting everything in a Folder: nothing of it is left, its running
-  /// Transcription stops, and the queue goes on with what is elsewhere.
+  /// Transcription stops, and the Line goes on with what is elsewhere.
   @Test func deletesAFolderWithEverythingInside() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
