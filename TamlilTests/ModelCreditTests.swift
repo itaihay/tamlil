@@ -15,17 +15,16 @@ import Testing
     let parts = repository.split(separator: "/").map(String.init)
     try #require(parts.count == 2, "Expected an <owner>/<name> repository, got \(repository)")
 
-    // The notice separates owner from name with a space, where the
+    // The name separates owner from name with a space, where the
     // repository separates them with a slash, so the two are read apart.
-    #expect(parts.allSatisfy(ModelCredit.speechModel.notice.contains))
+    #expect(ModelCredit.speechModel.name == parts.joined(separator: " "))
     #expect(ModelCredit.speechModel.page.absoluteString == "https://huggingface.co/\(repository)")
   }
 
-  /// Guard the wording that issue #10 settled on, so that the licence, and
+  /// Guard the two lines of the About page that credit the model, so that the licence, and
   /// not only the model, stays named on the screen.
   @Test func readsAsTheLicenceRequires() {
-    #expect(
-      ModelCredit.speechModel.notice
-        == "Speech model: ivrit-ai zipformer2-66m-streaming-he, CC-BY-4.0")
+    #expect(ModelCredit.speechModel.name == "ivrit-ai zipformer2-66m-streaming-he")
+    #expect(ModelCredit.speechModel.licence == "CC-BY-4.0")
   }
 }
