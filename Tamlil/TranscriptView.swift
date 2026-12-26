@@ -2,17 +2,28 @@ import SwiftUI
 import TamlilCore
 import UIKit
 
-/// Show a Transcript, with or without timestamps, and the two ways of taking
-/// it out of the app, with room beside them for whatever else can be done.
+/// Show a Transcript as a page to read, with or without timestamps, and the two ways of
+/// taking it out of the app in the bar at the bottom, with room beside them for whatever
+/// else can be done.
 ///
-/// Copy and Share give the lines that are on screen, with or without timestamps
-/// as they are there, but without the highlights of a search.
+/// Copy and Share give the lines that are on screen, with or without timestamps as they
+/// are there, but with each time in brackets at the start of its line. While a search is on,
+/// its field and arrows are there instead of that bar.
 ///
 /// Playing can start from any line. While the Recording is playing or paused, the
 /// line being heard is marked, and while it plays the text follows it: it scrolls
 /// to keep that line in view. Scrolling by hand, searching and selecting text end
 /// that at once, and only the person's asking for it starts it again.
-struct TranscriptView<Actions: View>: View {
+struct TranscriptView<Heading: View, Actions: View>: View {
+  /// The name of the Recording, for the bar once the heading is scrolled away.
+  let name: String
+
+  /// What the bar says until then, if anything.
+  var pageTitle = ""
+
+  /// What goes below the name in the bar, if anything has to stay in sight.
+  var subtitle = ""
+
   let transcript: Transcript
   let player: Player
 
@@ -26,12 +37,20 @@ struct TranscriptView<Actions: View>: View {
   /// search that found them in this Transcript.
   var openingWords: String?
 
+  /// Where to open it otherwise, which is the top unless the person was reading its text
+  /// while it was being recognized.
+  var openingPlace = ReadingPlace()
+
   /// Called when the person shows or hides the timestamps, with whether they
   /// are to be included from then on.
   let includeTimestamps: (Bool) -> Void
 
-  /// What else can be done with it, which is offered even when no speech was
-  /// found and there is no text to take.
+  /// What the page begins with, most often a `RecordingHeading`.
+  @ViewBuilder let heading: Heading
+
+  /// What else can be done with it, before Copy and Share, which are symbols alone if
+  /// there is anything. It is offered even when no speech was found and there is no text
+  /// to take.
   @ViewBuilder let actions: Actions
 
   /// The search that is on, if any.
@@ -51,180 +70,176 @@ struct TranscriptView<Actions: View>: View {
 
   @FocusState private var isTyping: Bool
 
+  @Environment(TextSizeSetting.self) private var textSize: TextSizeSetting?
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+  /// Whether the text is set so large that a Segment may be taller than the page.
+  private var isLarge: Bool {
+    typeSize.isAccessibilitySize || (textSize?.size.scale ?? 1) > 1
+  }
 
   /// Where in the view the line being heard is put: near the top, to leave the lines
   /// that come next in view. Very large text starts at the very top, because one
   /// line may be taller than the view.
-  private var followingAnchor: UnitPoint {
-    typeSize.isAccessibilitySize ? .top : UnitPoint(x: 0.5, y: 0.25)
-  }
+  private var followingAnchor: UnitPoint { isLarge ? .top : UnitPoint(x: 0.5, y: 0.25) }
+
+  private var hasActions: Bool { Actions.self != EmptyView.self }
 
   var body: some View {
     if transcript.segments.isEmpty {
-      VStack(spacing: 16) {
-        Text("No speech found.")
-        actions
-          .buttonStyle(.bordered)
-      }
-    } else {
-      VStack(spacing: 16) {
-        if let current = search {
-          TranscriptSearchBar(
-            search: Binding {
-              search ?? current
-            } set: {
-              // The field may still report its text while the search closes.
-              if search != nil { search = $0 }
-            }, isTyping: $isTyping
-          ) { steps in
-            // Whoever steps through the Matches has done typing.
-            isTyping = false
-            isFollowing = false
-            search?.move(by: steps)
-            showCurrentMatch(animated: true)
-          } close: {
-            search = nil
-          }
-        }
-
-        lines
-
-        // Out of the way of the keyboard, which leaves little room for the
-        // lines as it is.
-        if !isTyping {
-          let buttons = Group {
-            Button(
-              includesTimestamps ? "Hide Timestamps" : "Show Timestamps", systemImage: "clock"
-            ) {
-              includeTimestamps(!includesTimestamps)
-            }
-            CopyAndShareButtons(transcript: transcript, includesTimestamps: includesTimestamps)
-            actions
-          }
-          .buttonStyle(.bordered)
-
-          if typeSize.isAccessibilitySize {
-            // Symbols on one line, since words this large would leave no room for
-            // the text.
-            HStack(spacing: 8) { buttons }
-              .labelStyle(.iconOnly)
-              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-          } else {
-            // Copy and Share between the others, because they do not all fit
-            // beside each other on every phone.
-            buttons
-          }
-        }
+      page {
+        EmptyPage(
+          title: "No speech found", symbol: "waveform.slash",
+          advice: "Tamlil heard no words in this recording.")
       }
       .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Button("Search", systemImage: "magnifyingglass") {
-            if search == nil {
-              search = TranscriptSearch(transcript, typed: "")
-            } else {
-              isTyping = true
+        if hasActions {
+          ToolbarSpacer(.flexible, placement: .bottomBar)
+          ToolbarItemGroup(placement: .bottomBar) { actions }
+          ToolbarSpacer(.flexible, placement: .bottomBar)
+        }
+      }
+    } else {
+      page { paragraphs }
+        .scrollDismissesKeyboard(.immediately)
+        // Only a finger does this. What scrolls to a line is in another phase.
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting { isFollowing = false }
+        }
+        .background {
+          HeardLineReader(player: player, recording: recording, segments: transcript.segments) {
+            heard.index = $0
+            followLineHeard()
+          }
+        }
+        // Not in the system's bar: only what is in the safe area moves up with the
+        // keyboard. The text also scrolls clear of it, as it does of the bar.
+        .safeAreaInset(edge: .bottom, spacing: 0) { searchBar }
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            Button("Search", systemImage: "magnifyingglass") {
+              if search == nil {
+                search = TranscriptSearch(transcript, typed: "")
+              } else {
+                isTyping = true
+              }
             }
           }
         }
-      }
-      .onAppear {
-        guard !hasOpened else {
-          // Come back to from a screen that was opened above it.
-          if search == nil, player.isPlaying(recording) {
-            isFollowing = true
-            followLineHeard(animated: false)
+        .toolbar {
+          // The search takes its place while it is on.
+          if search == nil {
+            // One on each side, for the bar to stand in the middle.
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItemGroup(placement: .bottomBar) { barButtons }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
           }
-          return
         }
-        hasOpened = true
-        heard.index = player.index(heardIn: transcript.segments, of: recording)
-        if let openingWords {
+        .onAppear(perform: open)
+        .onChange(of: search?.typed) { old, new in
+          // Only for what is typed here, and not when the search opens or closes.
+          guard old != nil, new != nil else { return }
           isFollowing = false
-          search = TranscriptSearch(transcript, typed: openingWords)
           showCurrentMatch(animated: false)
-        } else if player.isPlaying(recording) {
-          followLineHeard(animated: false)
         }
-      }
-      .onChange(of: search?.typed) { old, new in
-        // Only for what is typed here, and not when the search opens or closes.
-        guard old != nil, new != nil else { return }
+        .onChange(of: player.isPlaying(recording)) { _, isPlaying in
+          guard isPlaying else { return }
+          // It is at the button that was just pressed, which would be scrolled away.
+          if LineTextView.isReadByAssistant { isFollowing = false }
+          followLineHeard()
+        }
+    }
+  }
+
+  /// Lay out `content` below the heading.
+  private func page(@ViewBuilder content: () -> some View) -> some View {
+    ReadingPage(
+      name: name, pageTitle: pageTitle, subtitle: subtitle,
+      player: PlayerView(player: player, recording: recording, file: file),
+      followAlong: offersToFollow ? { follow() } : nil,
+      leaveText: { isFollowing = false }, position: $position
+    ) {
+      heading
+    } underHeading: {
+      EmptyView()
+    } content: {
+      content()
+    }
+  }
+
+  /// The Transcript, one paragraph per Segment.
+  private var paragraphs: some View {
+    ForEach(transcript.segments.indices, id: \.self) { index in
+      TranscriptLine(
+        segment: transcript.segments[index], index: index,
+        includesTimestamp: includesTimestamps,
+        latestTime: transcript.segments.last?.startText,
+        highlights: search?.highlights(in: index) ?? TranscriptSearch.Highlights(),
+        heard: heard
+      ) {
+        play(from: index)
+      } select: {
+        // The text must not move away from under the finger.
         isFollowing = false
-        showCurrentMatch(animated: false)
-      }
-      .onChange(of: player.isPlaying(recording)) { _, isPlaying in
-        if isPlaying { followLineHeard(animated: true) }
       }
     }
   }
 
-  /// The Transcript, one line per Segment.
-  private var lines: some View {
-    ScrollView {
-      // Lazy, and one view per line, because a Transcript may run to hours, and
-      // so that a line can be scrolled to.
-      LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(transcript.segments.indices, id: \.self) { index in
-          TranscriptLine(
-            segment: transcript.segments[index], index: index,
-            includesTimestamp: includesTimestamps,
-            highlights: search?.highlights(in: index) ?? TranscriptSearch.Highlights(),
-            heard: heard
-          ) {
-            play(from: index)
-          } select: {
-            // The text must not move away from under the finger.
-            isFollowing = false
-          }
-        }
-      }
-      .scrollTargetLayout()
+  /// Decide what is shown first, or what is on coming back from a screen that was opened
+  /// above this one.
+  private func open() {
+    heard.index = player.index(heardIn: transcript.segments, of: recording)
+    let isPlaying = player.isPlaying(recording)
+    guard !hasOpened else {
+      if search == nil, isPlaying { showLineHeard() }
+      return
     }
-    .scrollPosition($position)
-    .scrollDismissesKeyboard(.immediately)
-    // Only a finger does this. What scrolls to a line is in another phase.
-    .onScrollPhaseChange { _, phase in
-      if phase == .interacting { isFollowing = false }
+    hasOpened = true
+    if let openingWords {
+      isFollowing = false
+      search = TranscriptSearch(transcript, typed: openingWords)
+      showCurrentMatch(animated: false)
+    } else if openingPlace != ReadingPlace() {
+      // They were reading here, and may have been listening too.
+      isFollowing = false
+      openingPlace.show(in: &position)
+    } else if isPlaying {
+      showLineHeard()
     }
-    // The text is Hebrew, so it starts at the right edge whatever the
-    // language of the interface around it.
-    .environment(\.layoutDirection, .rightToLeft)
-    .background {
-      HeardLineReader(player: player, recording: recording, segments: transcript.segments) {
-        heard.index = $0
-        followLineHeard(animated: true)
-      }
-    }
-    // Over the text, so that it does not move when the button comes and goes, but
-    // with room below the last line, so that every line can be scrolled clear of it.
-    .safeAreaInset(edge: .bottom) {
-      if player.isPlaying(recording), !isFollowing {
-        Button("Follow Along", systemImage: "waveform") {
-          isFollowing = true
-          followLineHeard(animated: true)
-        }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .accessibilityHint("Goes to the line being heard and keeps it in view")
-        // Large enough, and beyond it there would be little left of the text.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-      }
-    }
+  }
+
+  // MARK: - Following what is heard
+
+  /// Whether to offer Follow Along, which is while the text could follow and does not.
+  private var offersToFollow: Bool {
+    !transcript.segments.isEmpty && !isFollowing && player.isPlaying(recording)
   }
 
   /// Play from the start of the line at `index`, whatever is playing now, and
   /// follow from there.
   private func play(from index: Int) {
     player.play(recording, in: file, from: transcript.segments[index].start)
+    follow()
+  }
+
+  /// Go to the line being heard and follow from there.
+  private func follow() {
     isFollowing = true
-    followLineHeard(animated: true)
+    followLineHeard()
+  }
+
+  /// Open the page at the line being heard, and follow from there.
+  private func showLineHeard() {
+    isFollowing = true
+    followLineHeard(animated: false)
+    // VoiceOver may be anywhere on the page, and would lose its place at the next line.
+    if LineTextView.isReadByAssistant { isFollowing = false }
   }
 
   /// Scroll to the line being heard, or to the first before any is, if the text is
   /// following and this Recording is the one that is playing or paused.
-  private func followLineHeard(animated: Bool) {
+  private func followLineHeard(animated: Bool = true) {
     guard isFollowing, player.current == recording else { return }
     if LineTextView.isInFocus {
       // VoiceOver would lose its place in the text and go elsewhere. The button
@@ -234,15 +249,105 @@ struct TranscriptView<Actions: View>: View {
     }
     let line = player.index(heardIn: transcript.segments, of: recording) ?? 0
     withAnimation(animated && !reducesMotion && isNear(line) ? .default : nil) {
-      position.scrollTo(id: line, anchor: followingAnchor)
+      if line == 0, !isLarge {
+        // Together with the heading and the player, which are right above it.
+        position.scrollTo(edge: .top)
+      } else {
+        position.scrollTo(id: line, anchor: followingAnchor)
+      }
     }
   }
 
   /// Whether the line at `index` is close enough to what is in view for the text to
   /// glide there. In hours of text, gliding past everything between takes seconds.
   private func isNear(_ index: Int) -> Bool {
-    guard let shown = position.viewID(type: Int.self) else { return false }
-    return abs(index - shown) <= 30
+    // Above the first line there is none to go by.
+    let start = position.edge == .bottom ? transcript.segments.count - 1 : 0
+    return abs(index - (position.viewID(type: Int.self) ?? start)) <= 30
+  }
+
+  // MARK: - The search and the bar
+
+  /// The field of the search that is on, at the bottom of the page.
+  @ViewBuilder private var searchBar: some View {
+    if let current = search {
+      TranscriptSearchBar(
+        search: Binding {
+          search ?? current
+        } set: {
+          // The field may still report its text while the search closes.
+          if search != nil { search = $0 }
+        }, isTyping: $isTyping
+      ) { steps in
+        // Whoever steps through the Matches has done typing.
+        isTyping = false
+        isFollowing = false
+        search?.move(by: steps)
+        showCurrentMatch(animated: true)
+      } close: {
+        isTyping = false
+        search = nil
+      }
+    }
+  }
+
+  /// What the bar offers, in words too where there is room.
+  @ViewBuilder private var barButtons: some View {
+    actions
+    Button {
+      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+    } label: {
+      barLabel("Copy", symbol: "document.on.document")
+    }
+    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+      barLabel("Share", symbol: "square.and.arrow.up")
+    }
+    textOptions
+  }
+
+  @ViewBuilder private func barLabel(_ title: String, symbol: String) -> some View {
+    if hasActions {
+      Label(title, systemImage: symbol)
+        .labelStyle(.iconOnly)
+    } else {
+      BarButtonLabel(title: title, symbol: symbol)
+    }
+  }
+
+  /// Offer how the text is shown: the timestamps of this Transcript, and the size of
+  /// every Transcript.
+  private var textOptions: some View {
+    Menu {
+      Toggle(
+        "Timestamps",
+        isOn: Binding {
+          includesTimestamps
+        } set: {
+          includeTimestamps($0)
+        })
+      if let textSize {
+        // A list of the sizes and not a smaller and a larger A, so that the one that is
+        // on is seen, and heard. Not a `Picker`, which leaves out what the list is of.
+        Section("Text Size") {
+          ForEach(TextSize.allCases, id: \.self) { size in
+            Toggle(
+              size.label,
+              isOn: Binding {
+                textSize.size == size
+              } set: { _ in
+                textSize.size = size
+              })
+          }
+        }
+      }
+    } label: {
+      Label("Text Options", systemImage: "textformat.size")
+        .labelStyle(.iconOnly)
+    }
+    // From the top down although it opens upwards, or the sizes would run backwards.
+    .menuOrder(.fixed)
+    // It stays open, for the person to see what each choice does to the text behind it.
+    .menuActionDismissBehavior(.disabled)
   }
 
   /// Scroll to the current Match, if there is one, and have VoiceOver read out
@@ -250,16 +355,50 @@ struct TranscriptView<Actions: View>: View {
   private func showCurrentMatch(animated: Bool) {
     guard let search, let summary = search.summary else { return }
     var announcement = AttributedString(summary)
-    if let segment = search.currentSegment {
-      withAnimation(animated && isNear(segment) ? .default : nil) {
-        position.scrollTo(id: segment, anchor: .center)
+    if let start = search.currentStart {
+      let text = transcript.segments[start.segment].text
+      let glides = animated && !reducesMotion && isNear(start.segment)
+      withAnimation(glides ? .default : nil) {
+        position.scrollTo(id: start.segment, anchor: anchor(for: start.index, in: text))
       }
-      announcement += AttributedString(". \(transcript.segments[segment].text)")
+      announcement += AttributedString(". \(text)")
     }
     // Behind the letters that VoiceOver reads out while the person types, and
     // otherwise ahead of what it says of a screen that has just opened.
     announcement.accessibilitySpeechAnnouncementPriority = isTyping ? .low : .high
     AccessibilityNotification.Announcement(announcement).post()
+  }
+
+  /// Return which point of a Segment with this `text` to bring to the same point of the
+  /// page, for the Match that begins at `index` to be in view.
+  ///
+  /// That is the middle, unless the text is set so large that a Segment may be taller
+  /// than the page and its middle far from the Match. Then it is as far down as the Match
+  /// is in the text, which is in view however tall the Segment is.
+  private func anchor(for index: String.Index, in text: String) -> UnitPoint {
+    guard isLarge, !text.isEmpty else { return .center }
+    let before = text.distance(from: text.startIndex, to: index)
+    return UnitPoint(x: 0.5, y: Double(before) / Double(text.count))
+  }
+}
+
+extension TranscriptView where Actions == EmptyView {
+  /// Show a Transcript with nothing to do but copy it, share it, and choose how its text
+  /// is shown.
+  init(
+    name: String, transcript: Transcript, player: Player, recording: PlayableRecording,
+    file: URL, includesTimestamps: Bool, openingWords: String?, openingPlace: ReadingPlace,
+    includeTimestamps: @escaping (Bool) -> Void,
+    @ViewBuilder heading: () -> Heading
+  ) {
+    self.init(
+      name: name, transcript: transcript, player: player, recording: recording, file: file,
+      includesTimestamps: includesTimestamps,
+      openingWords: openingWords, openingPlace: openingPlace,
+      includeTimestamps: includeTimestamps, heading: heading
+    ) {
+      EmptyView()
+    }
   }
 }
 
@@ -280,45 +419,5 @@ private struct HeardLineReader: View {
       .onChange(of: player.index(heardIn: segments, of: recording)) { _, line in
         change(line)
       }
-  }
-}
-
-/// Offer to copy a Transcript and to share it, as it is shown.
-///
-/// It is a view of its own because writing out hours of text takes a moment, and
-/// the screen around it changes whenever the text scrolls.
-private struct CopyAndShareButtons: View {
-  let transcript: Transcript
-  let includesTimestamps: Bool
-
-  @Environment(\.dynamicTypeSize) private var typeSize
-
-  var body: some View {
-    let shown = transcript.text(includingTimestamps: includesTimestamps)
-
-    HStack(spacing: typeSize.isAccessibilitySize ? 8 : 24) {
-      Button("Copy", systemImage: "document.on.document") {
-        UIPasteboard.general.string = shown
-      }
-      ShareLink(item: shown)
-    }
-  }
-}
-
-extension TranscriptView where Actions == EmptyView {
-  /// Show a Transcript with nothing to do but copy it, share it, and show or
-  /// hide its timestamps.
-  init(
-    transcript: Transcript, player: Player, recording: PlayableRecording, file: URL,
-    includesTimestamps: Bool, openingWords: String?,
-    includeTimestamps: @escaping (Bool) -> Void
-  ) {
-    self.init(
-      transcript: transcript, player: player, recording: recording, file: file,
-      includesTimestamps: includesTimestamps, openingWords: openingWords,
-      includeTimestamps: includeTimestamps
-    ) {
-      EmptyView()
-    }
   }
 }

@@ -259,14 +259,15 @@ extension Library {
     defer { removeRoot() }
     let original = try recording("memo", level: 0.1)
     let library = openLibraryWithoutAModel()
-    #expect(await library.entry(holding: original) == nil)
+    #expect(try await library.examine(original).existing == nil)
     #expect(library.entries.isEmpty)
 
     let entry = try await add(original, to: library)
     let renamed = try rename(original, to: "renamed.wav")
 
-    #expect(await library.entry(holding: renamed) == entry)
-    #expect(await library.entry(holding: try recording("other", level: 0.2)) == nil)
+    #expect(try await library.examine(renamed).existing == entry)
+    let other = try recording("other", level: 0.2)
+    #expect(try await library.examine(other).existing == nil)
     #expect(library.entries == [entry])
   }
 
@@ -277,9 +278,9 @@ extension Library {
     let file = try recording("memo")
     // Begun first, since both take their turns on the main actor.
     let addition = Task { await library.add(file) }
-    let lookup = Task { await library.entry(holding: file) }
+    let lookup = Task { try await library.examine(file) }
 
-    let found = await lookup.value
+    let found = try await lookup.value.existing
     _ = await addition.value
 
     #expect(found != nil)
@@ -634,6 +635,39 @@ extension Library {
     #expect(state(of: second, in: library) == .finished)
   }
 
+  /// Guard the words of the states there are to look at, and that a finished Entry
+  /// has none.
+  @Test func saysWhereATranscriptionStandsUntilItIsFinished() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(
+      holdingFirstBlock: true, holdingSecondBlock: true, failingFirstStream: true)
+    let library = openLibrary(hearing: recognizer)
+    func text(of entry: Entry) -> String? {
+      library.entries.first { $0.id == entry.id }?.stateText
+    }
+    let failing = try await add(recording("one", level: 0.1), to: library)
+    try await wait { text(of: failing) == "Failed" }
+
+    // Of two Blocks, so that it is held halfway.
+    let running = try await add(recording("two", level: 0.2, seconds: 2), to: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    let last = try await add(recording("three", level: 0.3), to: library)
+    #expect(text(of: running) == "Running 0%")
+    #expect(text(of: last) == "Waiting")
+    recognizer.letFirstBlockThrough()
+    try await wait { text(of: running) == "Running 50%" }
+
+    library.cancel(last.id)
+    #expect(text(of: last) == "Cancelled")
+    let reopened = openLibraryWithoutAModel()
+    #expect(reopened.entries.map(\.stateText) == ["Cancelled", "Interrupted", "Failed"])
+
+    recognizer.letSecondBlockThrough()
+    try await wait { !library.isUnderway }
+    #expect(state(of: running, in: library) == .finished)
+    #expect(text(of: running) == nil)
+  }
+
   /// Guard Cancel on the running Entry: it shows at once, leaves no text, and
   /// lets the next one start.
   @Test func cancelsTheRunningEntryAndMovesOn() async throws {
@@ -933,6 +967,33 @@ extension Library {
     #expect(found.map(\.entry.name) == ["Memo", "Call with Dana"])
     #expect(found.map(\.spoken?.count) == [1, nil])
     #expect(found.map { found in found.nameRanges.map { found.entry.name[$0] } } == [[], ["Dana"]])
+  }
+
+  /// Guard what is said about the Matches, of one Entry and above the list of all.
+  @Test func saysHowManyMatchesThereAre() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("one", saying: "דיברנו על הכסף", "ועל כספים", in: library)
+    try await save("כסף", saying: "שום דבר", in: library)
+    try await save("three", saying: "אין כסף", in: library)
+
+    let found = try await search(library, for: "כסף")
+
+    #expect(found.map(\.spoken?.countText) == ["1 match", nil, "2 matches"])
+    #expect(library.searchResults?.matchCountText == "3 matches")
+  }
+
+  /// Guard Entries that are found by their names alone, over which "0 matches" would
+  /// read as if nothing was found.
+  @Test func saysNothingOfMatchesWhenTheWordsWereNotSpoken() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שום דבר", in: library)
+
+    _ = try await search(library, for: "memo")
+
+    #expect(library.searchResults?.entries.count == 1)
+    #expect(library.searchResults?.matchCountText == nil)
   }
 
   /// Guard a sentence split by a pause: the line shown is where it begins.

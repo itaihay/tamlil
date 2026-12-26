@@ -55,8 +55,12 @@ public struct Segment: Equatable, Sendable {
   /// Return what comes before the text in that line, which is nothing without
   /// the timestamp.
   public func prefix(includingTimestamp: Bool) -> String {
-    includingTimestamp ? "[\(Self.timestamp(start))] " : ""
+    includingTimestamp ? "[\(startText)] " : ""
   }
+
+  /// When the Segment starts, as minutes and seconds, led by hours once there are
+  /// any. It is what stands beside the text on screen, without the brackets.
+  public var startText: String { Self.timestamp(start) }
 
   /// Write `time` as minutes and seconds, led by hours once there are any.
   public static func timestamp(_ time: TimeInterval) -> String {
@@ -81,6 +85,28 @@ public struct Transcript: Equatable, Sendable {
   /// Wrap Segments that are already in the order spoken.
   public init(segments: [Segment]) {
     self.segments = segments
+  }
+
+  /// The words it begins with, without a line break or a timestamp, or nothing if there
+  /// was no speech.
+  ///
+  /// The first Segment alone may be a single word, so those after it are taken too,
+  /// up to about twice what a phone shows on a line.
+  var openingLine: String {
+    let limit = 120
+    var line = ""
+    for segment in segments {
+      for word in segment.text.split(whereSeparator: \.isWhitespace) {
+        if line.isEmpty {
+          line = String(word.prefix(limit))
+        } else if line.count + 1 + word.count <= limit {
+          line += " \(word)"
+        } else {
+          return line
+        }
+      }
+    }
+    return line
   }
 
   /// Write the Transcript out with one Segment per line, each prefixed

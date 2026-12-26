@@ -17,13 +17,35 @@ public struct Folder: Identifiable, Equatable, Sendable {
   /// Whether it holds neither Entries nor other Folders.
   public let isEmpty: Bool
 
-  /// Whether an Entry anywhere inside it is waiting or being transcribed.
-  public let isUnderway: Bool
+  /// How many of its Entries, at any depth, are being transcribed.
+  public let runningCount: Int
+
+  /// How many of its Entries, at any depth, are waiting.
+  public let waitingCount: Int
 
   /// Whether the Transcription of an Entry anywhere inside it failed or was
   /// interrupted, and has not been tried again. One that the person cancelled
   /// does not count, since they know of it.
   public let hasProblem: Bool
+
+  /// Whether an Entry anywhere inside it is waiting or being transcribed.
+  public var isUnderway: Bool { runningCount > 0 || waitingCount > 0 }
+
+  /// How many Entries it holds, in words.
+  public var recordingCountText: String { TamlilCore.recordingCountText(entryCount) }
+
+  /// The same at the end of its row: the number alone, or a word where there is nothing in
+  /// it at all.
+  public var countText: String { isEmpty ? "Empty" : "\(entryCount)" }
+
+  /// The words for what is running inside it, or `nil` if nothing is.
+  public var runningText: String? { runningCount > 0 ? "\(runningCount) running" : nil }
+
+  /// The words for what is waiting inside it, or `nil` if nothing is.
+  public var waitingText: String? { waitingCount > 0 ? "\(waitingCount) waiting" : nil }
+
+  /// The words for `hasProblem`, or `nil` if there is nothing to look into.
+  public var attentionText: String? { hasProblem ? "Needs attention" : nil }
 }
 
 /// Why something could not be done to a Folder or moved into one, in the words
@@ -51,10 +73,10 @@ public enum FolderFailure: Error, Equatable, Sendable {
     switch self {
     case .blankName: "A folder needs a name."
     case .namesTaken(let names) where names.count == 1:
-      "There is already a folder named “\(names[0])” in that place."
+      "There is already a folder named \(quoted(names[0])) in that place."
     case .namesTaken(let names):
       "There are already folders with these names in that place: "
-        + names.map { "“\($0)”" }.joined(separator: ", ") + "."
+        + names.map(quoted).joined(separator: ", ") + "."
     case .insideItself: "A folder can't be moved into itself."
     case .unreadableFolders:
       "The saved folders couldn't be read, so they can't be changed. Your recordings are all on "

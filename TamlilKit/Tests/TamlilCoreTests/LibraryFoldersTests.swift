@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-
 import TamlilCore
+import Testing
 
 /// Specify how the Library is sorted into Folders.
 ///
@@ -9,7 +8,7 @@ import TamlilCore
 /// and share what those tests are made with.
 extension LibraryTests {
   /// Add a Recording to `place` and return its new Entry.
-  private func add(
+  func add(
     _ recording: URL, to library: Library<FakeRecognizer>, in place: Folder.ID?
   ) async throws -> Entry {
     let addition = await library.add(recording, to: place, options: TranscriptionOptions())
@@ -20,7 +19,7 @@ extension LibraryTests {
     return entry
   }
 
-  private func names(in place: Folder.ID?, of library: Library<FakeRecognizer>) -> [String] {
+  func names(in place: Folder.ID?, of library: Library<FakeRecognizer>) -> [String] {
     library.folders(in: place).map(\.name) + library.entries(in: place).map(\.name)
   }
 
@@ -59,6 +58,25 @@ extension LibraryTests {
       #expect(names(in: work, of: library) == ["Year 9", "Year 10", "four", "two"])
       #expect(library.entries.map(\.name) == ["four", "three", "two", "one"])
     }
+  }
+
+  /// Guard when a new person is welcomed: only while there is nothing at all, so not
+  /// with an empty Folder, nor when every Recording is inside one.
+  @Test func isEmptyOnlyWithoutEntriesAndFolders() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    #expect(library.isEmpty)
+
+    let work = try library.makeFolder(named: "Work", in: nil)
+    #expect(!library.isEmpty)
+
+    let entry = try await add(recording("one"), to: library, in: work)
+    try library.deleteFolderKeepingContents(work)
+    #expect(!library.isEmpty)
+    #expect(!openLibraryWithoutAModel().isEmpty)
+
+    try library.delete(entry.id)
+    #expect(library.isEmpty)
   }
 
   /// Guard the order of Hebrew names among themselves.
@@ -300,6 +318,7 @@ extension LibraryTests {
     try await wait { !library.isUnderway }
     #expect(library.folder(outer)?.hasProblem == false)
     #expect(library.folder(outer)?.entryCount == 2)
+    #expect(library.folder(outer)?.countText == "2")
     #expect(library.folder(inner)?.entryCount == 1)
   }
 
@@ -317,6 +336,41 @@ extension LibraryTests {
 
     #expect(library.folder(work)?.hasProblem == true)
     #expect(library.folder(work)?.isUnderway == false)
+    held.letFirstBlockThrough()
+    try await wait { !closed.isUnderway }
+  }
+
+  /// Guard the words of a Folder, which count at every depth. One that is running is
+  /// told apart from those that wait for it.
+  @Test func saysWhatStandsInsideAFolder() async throws {
+    defer { removeRoot() }
+    let held = FakeRecognizer(holdingFirstBlock: true)
+    let closed = openLibrary(hearing: held)
+    let outer = try closed.makeFolder(named: "Outer", in: nil)
+    let inner = try closed.makeFolder(named: "Inner", in: outer)
+    #expect(closed.folder(outer)?.recordingCountText == "0 recordings")
+    #expect(closed.folder(outer)?.runningText == nil)
+    #expect(closed.folder(outer)?.waitingText == nil)
+    #expect(closed.folder(outer)?.attentionText == nil)
+
+    _ = try await add(recording("one", level: 0.1), to: closed, in: inner)
+    for await _ in held.firstBlockHeld { break }
+    #expect(closed.folder(outer)?.recordingCountText == "1 recording")
+    #expect(closed.folder(outer)?.runningText == "1 running")
+    #expect(closed.folder(outer)?.waitingText == nil)
+    _ = try await add(recording("two", level: 0.2), to: closed, in: inner)
+    _ = try await add(recording("three", level: 0.3), to: closed, in: outer)
+    #expect(closed.folder(outer)?.recordingCountText == "3 recordings")
+    #expect(closed.folder(outer)?.runningText == "1 running")
+    #expect(closed.folder(outer)?.waitingText == "2 waiting")
+    #expect(closed.folder(inner)?.waitingText == "1 waiting")
+    #expect(closed.folder(outer)?.attentionText == nil)
+
+    // The one that was running is interrupted by the restart.
+    let library = openLibraryWithoutAModel()
+    #expect(library.folder(outer)?.runningText == nil)
+    #expect(library.folder(outer)?.waitingText == "2 waiting")
+    #expect(library.folder(outer)?.attentionText == "Needs attention")
     held.letFirstBlockThrough()
     try await wait { !closed.isUnderway }
   }
@@ -382,6 +436,7 @@ extension LibraryTests {
     let one = try library.makeFolder(named: "One", in: nil)
     let two = try library.makeFolder(named: "Two", in: nil)
     #expect(library.folders(in: nil).map(\.isEmpty) == [true, true])
+    #expect(library.folders(in: nil).map(\.countText) == ["Empty", "Empty"])
 
     try library.deleteFolderKeepingContents(one)
     try library.deleteFolderWithContents(two)

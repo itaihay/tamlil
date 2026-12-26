@@ -2,9 +2,8 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Show the Library, or above it a Recording shared from another app, and
-/// below either what is playing on another screen and whatever has to be seen on
-/// every one.
+/// Show the Library, or above it a Recording shared from another app, and hand
+/// either what has to be seen on every screen: the notices, and what is playing.
 struct MainScreen: View {
   /// A Recording shared from another app, with the Transcription asked for it.
   private struct Shared {
@@ -54,9 +53,6 @@ struct MainScreen: View {
   /// The Entry the Library is to open, for as long as it takes to do so.
   @State private var entryToOpen: Entry.ID?
 
-  /// The Entry whose screen is in view in the Library.
-  @State private var shownEntry: Entry.ID?
-
   /// Whether the person is asked if the shared Recording may be closed.
   @State private var isConfirmingClosing = false
 
@@ -65,48 +61,38 @@ struct MainScreen: View {
   @State private var closingQuestion: ClosingQuestion?
 
   var body: some View {
-    VStack(spacing: 0) {
-      // Laid over the Library rather than presented, because a presentation
-      // is lost when the files picker is still on its way out.
-      ZStack {
-        LibraryScreen(
-          library: library, player: player, isCovered: shared != nil,
-          renameFailure: $renameFailure, highlighted: $highlighted, entryToOpen: $entryToOpen,
-          shownEntry: $shownEntry
-        ) {
-          hasRefused = false
-        }
-        .accessibilityHidden(shared != nil)
-
-        if let shared {
-          SharedRecordingScreen(
-            recording: shared.recording, transcription: shared.transcription, library: library,
-            player: player, sharedRecordings: sharedRecordings, unsavedText: $unsavedText,
-            saveFailure: $saveFailure,
-            close: { closeShared() }
-          ) { entry in
-            closeShared()
-            highlighted = entry
-          }
-          // Another Recording gets a screen of its own.
-          .id(shared.recording)
-          .background(.background)
-        }
+    // Laid over the Library rather than presented, because a presentation
+    // is lost when the files picker is still on its way out.
+    ZStack {
+      LibraryScreen(
+        library: library, player: player, loader: loader, isCovered: shared != nil,
+        renameFailure: $renameFailure, highlighted: $highlighted, entryToOpen: $entryToOpen
+      ) {
+        hasRefused = false
       }
-      .frame(maxHeight: .infinity)
+      .accessibilityHidden(shared != nil)
 
-      // Below the screens and not over them, so that it covers nothing they show.
-      if let playing = player.current, playing != shownRecording {
-        PlayingBar(
-          player: player, recording: playing, name: name(of: playing), open: opening(playing)
-        )
-        .padding(.top, 8)
+      if let shared {
+        SharedRecordingScreen(
+          recording: shared.recording, transcription: shared.transcription, library: library,
+          player: player, sharedRecordings: sharedRecordings, unsavedText: $unsavedText,
+          saveFailure: $saveFailure,
+          close: { closeShared() }
+        ) { entry in
+          closeShared()
+          highlighted = entry
+        }
+        // Another Recording gets a screen of its own.
+        .id(shared.recording)
+        .background(Theme.paper)
       }
-
-      footer
     }
+    .background(Theme.paper)
+    .environment(\.notices, notices)
+    .environment(\.playing, Playing(player: player, name: name(of:), open: opening(_:)))
+    .announcing(notices)
     .alert(
-      "Close “\(closingQuestion?.name ?? "")”?", isPresented: $isConfirmingClosing,
+      "Close \(quoted(closingQuestion?.name ?? ""))?", isPresented: $isConfirmingClosing,
       presenting: closingQuestion
     ) { question in
       Button("Close", role: .destructive) { open(question.entry) }
@@ -121,43 +107,29 @@ struct MainScreen: View {
     .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }
 
-  /// Say what matters on every screen: a refused Recording, an Entry that
-  /// could not be renamed, a shared Recording that could not be saved, a speech
-  /// model that is not ready, and the credit its CC-BY-4.0 licence requires.
-  private var footer: some View {
-    VStack(spacing: 8) {
-      // A line rather than an alert, because an alert cannot appear while
-      // the screen is presenting something else, and a refusal that goes
-      // unseen looks like a Recording that was lost.
-      if hasRefused {
-        NoticeLine(text: TranscriptionFailure.alreadyTranscribing.message) { hasRefused = false }
-      }
-      if let renameFailure {
-        NoticeLine(text: renameFailure) { self.renameFailure = nil }
-      }
-      if let saveFailure {
-        NoticeLine(text: saveFailure) { self.saveFailure = nil }
-      }
-      if loader.status != .loaded {
-        Text(loader.status.message)
-          .font(.callout)
-          .foregroundStyle(loader.status == .failed ? .red : .secondary)
-      }
-      Link(ModelCredit.speechModel.notice, destination: ModelCredit.speechModel.page)
-        .font(.footnote)
-        // Beyond this it would take the room of the text above it.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+  /// Say what matters on every screen: a refused Recording, an Entry that could not
+  /// be renamed, and a shared Recording that could not be saved.
+  private var notices: [NoticeContent] {
+    var notices: [NoticeContent] = []
+    if hasRefused {
+      notices.append(
+        NoticeContent(
+          id: "refused", text: TranscriptionFailure.alreadyTranscribing.message,
+          dismiss: { hasRefused = false }))
     }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: .infinity)
-    .padding([.horizontal, .bottom])
-    .padding(.top, 8)
-  }
-
-  /// The Recording whose own screen is in view, which has its player.
-  private var shownRecording: PlayableRecording? {
-    if let shared { return .shared(shared.recording) }
-    return shownEntry.map { .entry($0) }
+    if let renameFailure {
+      notices.append(
+        NoticeContent(
+          id: "not renamed: \(renameFailure)", text: renameFailure,
+          dismiss: { self.renameFailure = nil }))
+    }
+    if let saveFailure {
+      notices.append(
+        NoticeContent(
+          id: "not saved: \(saveFailure)", text: saveFailure,
+          dismiss: { self.saveFailure = nil }))
+    }
+    return notices
   }
 
   private func name(of recording: PlayableRecording) -> String {
@@ -218,33 +190,5 @@ struct MainScreen: View {
     unsavedText = nil
     isConfirmingClosing = false
     saveFailure = nil
-  }
-}
-
-/// Tell the person something that stays until they dismiss it, with an
-/// optional way of acting on it.
-struct NoticeLine<Actions: View>: View {
-  let text: String
-  let dismiss: () -> Void
-  @ViewBuilder let actions: Actions
-
-  var body: some View {
-    HStack(spacing: 12) {
-      Text(text)
-        .foregroundStyle(.red)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      actions
-      Button("Dismiss", systemImage: "xmark", action: dismiss)
-        .labelStyle(.iconOnly)
-    }
-    .font(.callout)
-    .multilineTextAlignment(.leading)
-    .buttonStyle(.borderless)
-  }
-}
-
-extension NoticeLine where Actions == EmptyView {
-  init(text: String, dismiss: @escaping () -> Void) {
-    self.init(text: text, dismiss: dismiss) { EmptyView() }
   }
 }

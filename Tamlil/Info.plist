@@ -8,6 +8,12 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).transcription</string>
 	</array>
+	<!-- The face of the Transcript, from Tamlil/Fonts. Its files lie flat in the
+	     bundle. See Theme.Style. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>FrankRuhlLibre.ttf</string>
+	</array>
 	<!-- What other apps' share sheets offer Tamlil for. Voice Memos shares
 	     com.apple.m4a-audio, which has to be named in its own right. -->
 	<key>CFBundleDocumentTypes</key>
