@@ -6,8 +6,9 @@ import Foundation
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: Codable, Sendable {
-  /// 2 added `includesTimestamps`, 3 `folder`, and 4 `tags`.
-  static let currentFormat = 4
+  /// 2 added `includesTimestamps`, 3 `folder`, 4 `tags`, and 5 `length`
+  /// and `openingLine`.
+  static let currentFormat = 5
 
   fileprivate(set) var formatVersion = currentFormat
   var name: String
@@ -37,6 +38,13 @@ struct EntryDetails: Codable, Sendable {
 
   /// Its Tags in order, or `nil` in an Entry from before there were any.
   var tags: [Tag]?
+
+  /// How long the Recording is in seconds, or `nil` if that is not known.
+  var length: TimeInterval?
+
+  /// What `Transcript.openingLine` says, which is empty when there was no speech, or
+  /// `nil` if that is not known or there is no Transcript.
+  var openingLine: String?
 
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {
@@ -245,6 +253,20 @@ struct LibraryFolder: Sendable {
         at: preferred.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
     let candidates = [preferred] + others.sorted { $0.path < $1.path }
     return candidates.lazy.compactMap { try? Self.readTranscript(from: $0) }.first
+  }
+
+  /// Return the opening line of the Transcript that `transcript(of:preferring:)` reads,
+  /// or `nil` when there is none that can be read. This keeps off the main actor.
+  func openingLine(of id: UUID, preferring model: ModelID) async -> String? {
+    transcript(of: id, preferring: model)?.openingLine
+  }
+
+  /// Return how long `recording` is in seconds, or `nil` if it opens but does not tell.
+  /// This keeps off the main actor too.
+  ///
+  /// - Throws: When it cannot be opened the way a Transcription opens it.
+  func length(of recording: URL) async throws -> TimeInterval? {
+    try BlockReader(recording: recording, blockLength: Block.sampleRate).length
   }
 
   /// Return the SHA-256 of `file` in hexadecimal, holding no more than a small

@@ -84,6 +84,28 @@ public struct Transcript: Equatable, Sendable {
     self.segments = segments
   }
 
+  /// The words it begins with, without a line break or a timestamp, or nothing if there
+  /// was no speech.
+  ///
+  /// The first Segment alone may be a single word, so those after it are taken too,
+  /// up to about twice what a phone shows on a line.
+  var openingLine: String {
+    let limit = 120
+    var line = ""
+    for segment in segments {
+      for word in segment.text.split(whereSeparator: \.isWhitespace) {
+        if line.isEmpty {
+          line = String(word.prefix(limit))
+        } else if line.count + 1 + word.count <= limit {
+          line += " \(word)"
+        } else {
+          return line
+        }
+      }
+    }
+    return line
+  }
+
   /// Write the Transcript out with one Segment per line, each prefixed
   /// with its start time when `includingTimestamps` is set.
   public func text(includingTimestamps: Bool) -> String {

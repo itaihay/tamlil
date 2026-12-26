@@ -28,6 +28,15 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   public let dateAdded: Date
 
+  /// How long its Recording is in seconds, or `nil` if that is not known: the audio
+  /// could not be read, or has yet to be, in an Entry saved before lengths were kept.
+  public let length: TimeInterval?
+
+  /// The first words of its Transcript, more than fit on one line of a list, or `nil`
+  /// while it has none, when nothing was said in it, or until they have been read in
+  /// an Entry saved before they were kept.
+  public let openingLine: String?
+
   public let state: State
 
   /// The fraction of the Recording processed so far, from 0 to 1, which means

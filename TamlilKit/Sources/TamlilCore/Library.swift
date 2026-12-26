@@ -26,11 +26,22 @@ public final class Library<R: Recognizer & Sendable> {
 
     var entry: Entry {
       Entry(
-        id: id, name: details.name, dateAdded: details.dateAdded, state: details.state,
-        progress: progress, liveText: liveText, options: details.options, tags: tags)
+        id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
+        openingLine: openingLine, state: details.state, progress: progress,
+        liveText: liveText, options: details.options, tags: tags)
     }
 
     var tags: [Tag] { details.tags ?? [] }
+
+    /// Whether there is something to find out about it that is kept with every Entry now.
+    var isIncomplete: Bool {
+      details.length == nil || details.state == .finished && details.openingLine == nil
+    }
+
+    /// Its opening line, unless there was no speech.
+    private var openingLine: String? {
+      details.openingLine.flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     func has(_ tag: Tag.ID) -> Bool { tags.contains { $0.id == tag } }
 
@@ -108,6 +119,7 @@ public final class Library<R: Recognizer & Sendable> {
       move(record.id, to: .interrupted)
     }
     joinLine()
+    completeEntries()
   }
 
   /// Return the Entry that already holds the same audio as `recording`, perhaps
@@ -619,7 +631,12 @@ public final class Library<R: Recognizer & Sendable> {
       if let existing = record(holding: digest) {
         return .alreadySaved(existing.entry)
       }
-      guard await opensAsAudio(recording) else { return .failed(.unreadableRecording) }
+      let length: TimeInterval?
+      do {
+        length = try await folder.length(of: recording)
+      } catch {
+        return .failed(.unreadableRecording)
+      }
 
       let record = Record(
         id: UUID(),
@@ -631,7 +648,8 @@ public final class Library<R: Recognizer & Sendable> {
           state: transcript == nil ? .waiting : .finished,
           turn: transcript == nil ? (turns.max() ?? 0) + 1 : nil,
           includesTimestamps: options.includesTimestamps,
-          folder: tree.existing(place)))
+          folder: tree.existing(place),
+          length: length, openingLine: transcript?.openingLine))
       try await folder.add(
         recording, as: record.id, details: record.details, transcript: transcript, by: model)
 
@@ -659,12 +677,6 @@ public final class Library<R: Recognizer & Sendable> {
       if isScoped { recording.stopAccessingSecurityScopedResource() }
     }
     return await work()
-  }
-
-  /// Say whether `recording` can be opened the way a Transcription opens it,
-  /// finding out away from the main actor.
-  private nonisolated func opensAsAudio(_ recording: URL) async -> Bool {
-    (try? BlockReader(recording: recording, blockLength: Block.sampleRate)) != nil
   }
 
   // MARK: - The queue
@@ -721,6 +733,7 @@ public final class Library<R: Recognizer & Sendable> {
     case .finished(let transcript):
       do {
         try folder.write(transcript, by: model, of: id)
+        update(id) { $0.details.openingLine = transcript.openingLine }
         move(id, to: .finished)
         searchEntries()
       } catch {
@@ -732,6 +745,48 @@ public final class Library<R: Recognizer & Sendable> {
     case .failed(.modelUnavailable): break
     case .failed: move(id, to: .failed)
     }
+  }
+
+  // MARK: - Entries of earlier versions
+
+  /// Find out the length and the opening line of every Entry that lacks one, as those
+  /// saved before they were kept do, and keep them with it.
+  ///
+  /// The Entries can be shown meanwhile. One after another is looked at, the most
+  /// recently added first, and what takes long is done away from the main actor. What
+  /// cannot be read now is looked for again the next time the Library is opened, since
+  /// the file may only have been out of reach.
+  private func completeEntries() {
+    let incomplete = records.filter(\.isIncomplete).map(\.id)
+    guard !incomplete.isEmpty else { return }
+    // A Library that is let go of meanwhile must not write any more.
+    Task(priority: .utility) { [weak self, folder, model] in
+      for id in incomplete {
+        guard let details = self?.record(id)?.details else { continue }
+        var length: TimeInterval?
+        if details.length == nil {
+          length = try? await folder.length(of: folder.audio(of: id, details: details))
+        }
+        var openingLine: String?
+        if details.state == .finished, details.openingLine == nil {
+          openingLine = await folder.openingLine(of: id, preferring: model)
+        }
+        self?.complete(id, length: length, openingLine: openingLine)
+      }
+    }
+  }
+
+  /// Keep what was found out about the Entry `id`, unless it was deleted meanwhile or
+  /// has it by now. It is shown even if it cannot be written to disk, since it can be
+  /// found out again.
+  private func complete(_ id: UUID, length: TimeInterval?, openingLine: String?) {
+    guard length != nil || openingLine != nil else { return }
+    update(id) {
+      $0.details.length = $0.details.length ?? length
+      $0.details.openingLine = $0.details.openingLine ?? openingLine
+    }
+    guard let record = record(id) else { return }
+    try? folder.write(record.details, of: id)
   }
 
   // MARK: - Records

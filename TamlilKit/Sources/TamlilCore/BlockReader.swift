@@ -34,6 +34,12 @@ public final class BlockReader {
   /// How many samples have been handed out in Blocks so far.
   private var samplesRead = 0
 
+  /// How long the Recording is in seconds, or `nil` if the file does not tell.
+  var length: TimeInterval? {
+    let length = Double(file.length) / file.processingFormat.sampleRate
+    return length > 0 && length.isFinite ? length : nil
+  }
+
   /// The fraction of the Recording handed out in Blocks so far, from 0 to 1.
   ///
   /// It is what a Transcription reports as its progress. Short of the end it
