@@ -130,15 +130,15 @@ struct SharedRecordingScreen: View {
   /// Offer to save the Recording with its `transcript`, or say that it is
   /// saved, or lead to the Entry that held it already.
   private func libraryButton(for transcript: Transcript) -> some View {
-    Button(place.buttonTitle, systemImage: librarySymbol) {
+    Button {
       switch place {
       case .notSaved: save(transcript)
       case .alreadySaved(let entry): jump(entry)
       case .unknown, .saving, .saved: break
       }
+    } label: {
+      BarButtonLabel(title: place.buttonTitle, symbol: librarySymbol)
     }
-    // A bar leaves out the words unless it is told.
-    .labelStyle(.titleAndIcon)
     .buttonStyle(ProminentButtonStyle())
     .disabled(!canUseLibraryButton)
   }
@@ -193,7 +193,7 @@ struct SharedRecordingScreen: View {
         place = .alreadySaved(entry.id)
       case .failed(let failure):
         place = .notSaved
-        saveFailure = "“\(name)” wasn't saved. \(failure.message)"
+        saveFailure = "\(quoted(name)) wasn't saved. \(failure.message)"
       }
     }
   }
