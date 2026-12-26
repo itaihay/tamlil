@@ -239,11 +239,13 @@ private final class LineTextCoordinator: NSObject, UITextViewDelegate {
     // Not the natural one, which in a label is that of the interface's language.
     style.alignment = .right
     style.lineSpacing = content.lineSpacing
+    // In the light no colour is both clearly dimmer than the rest and still easy to read, so
+    // the line that is not finished says it with its last mark too.
     let text = NSMutableAttributedString(
-      string: content.text,
+      string: content.isUnfinished ? content.text + "…" : content.text,
       attributes: [
         .font: content.font,
-        .foregroundColor: content.isUnfinished ? Theme.Drawn.ink3 : Theme.Drawn.ink,
+        .foregroundColor: content.isUnfinished ? Theme.Drawn.unfinished : Theme.Drawn.ink,
         .paragraphStyle: style,
       ])
     text.highlight(

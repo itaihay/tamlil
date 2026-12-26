@@ -11,7 +11,10 @@ import UIKit
 /// Two colours carry the look. **Blue is what can be tapped. Violet is what was
 /// said**: a Transcription that is running, a Match, and a Recording that is not
 /// saved yet. Nothing else is violet. Both are flat: Tamlil draws no gradient, glow
-/// or shadow, and leaves glass to the system's bars.
+/// or shadow, and leaves glass to the system's bars. The one exception is the search in a
+/// Transcript, `TranscriptSearchBar`: it floats over the text in the place of the system's
+/// bar and has to look like it, and the system has no such bar that moves up with the
+/// keyboard.
 ///
 /// Text and what it stands on go together. Which pairs can be read is checked by
 /// `PaletteTests`, so a screen that needs another pair adds it there first.
@@ -123,7 +126,7 @@ enum Theme {
   /// The same colours for a Transcript, whose text UIKit draws.
   enum Drawn {
     static let ink = UIColor(Palette.ink)
-    static let ink3 = UIColor(Palette.ink3)
+    static let unfinished = UIColor(Palette.unfinished)
     static let blueWash = UIColor(Palette.blueWash)
     static let match = UIColor(Palette.match)
     static let currentMatch = UIColor(Palette.violetFill)
@@ -143,9 +146,6 @@ enum Theme {
     /// and say nothing, which `TranscriptFaceTests` guards against.
     static let transcriptFace = "FrankRuhlLibre-Regular"
 
-    /// The name of a page, where the system's bar does not show it.
-    static let pageTitle = Font.largeTitle.bold()
-
     /// The name of an open Recording, and "Tamlil" on the About page.
     static let openName = Font.title.bold()
 
@@ -159,13 +159,17 @@ enum Theme {
     /// button.
     static let entryName = Font.headline
 
+    /// How far a Transcription is, beside "Transcribing…" on its page, with digits that keep
+    /// their place.
+    static let progress = Font.headline.monospacedDigit()
+
     /// What the system's bar at the bottom offers in words.
     static let barButton = Font.body
 
-    /// The name of an open Recording in the bar at the top, and how its Transcription
-    /// stands below it, where the bar is drawn here.
+    /// The name of an open Recording in the bar at the top, and below it what has to stay in
+    /// sight, such as how far its Transcription is.
     static let barName = Font.headline
-    static let barDetail = Font.caption.monospacedDigit()
+    static let barDetail = Font.caption.weight(.semibold).monospacedDigit()
 
     /// The name of a Folder in a list.
     static let folderName = Font.body
@@ -200,6 +204,9 @@ enum Theme {
 
     /// An opening line, and the details and Tags under the name of an open Recording.
     static let detail = Font.subheadline
+
+    /// The words among them that must not be missed, such as "Not saved".
+    static let detailWarning = Font.subheadline.weight(.semibold)
 
     /// The name of a Tag that can be picked.
     static let chip = Font.subheadline
@@ -347,6 +354,19 @@ enum Theme {
     /// How far the wash of the Segment being played goes beyond its words.
     static let washMargin: CGFloat = 4
 
+    /// How much of the end of a text may be out of view for the page still to be at the end:
+    /// about a line.
+    static let nearEnd: CGFloat = 20
+
+    /// How far the first line of the name goes that a page begins with.
+    static let nameLine: CGFloat = 44
+
+    /// From the start of the small bar of what is playing to the name in it.
+    static let playingInset: CGFloat = 14
+
+    /// From the last button of that bar, which has room of its own, to the end.
+    static let playingEnd: CGFloat = 4
+
     /// How wide the bar beside that Segment is, which tells it apart without colour.
     static let heardBar: CGFloat = 3
   }
@@ -418,13 +438,6 @@ private struct ProminentButton: View {
 }
 
 extension View {
-  /// Make the buttons in this view the system's bordered ones in ink on grey, which
-  /// stand back behind the blue one.
-  func quietButtons() -> some View {
-    buttonStyle(.bordered)
-      .tint(Theme.ink)
-  }
-
   /// Write what the system writes in this view in the theme's inks, for its own views
   /// that take no colour, such as `ContentUnavailableView`. Not for a view with
   /// buttons, which would lose their blue.
