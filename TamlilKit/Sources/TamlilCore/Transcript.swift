@@ -59,7 +59,7 @@ public struct Segment: Equatable, Sendable {
   }
 
   /// Write `time` as minutes and seconds, led by hours once there are any.
-  private static func timestamp(_ time: TimeInterval) -> String {
+  public static func timestamp(_ time: TimeInterval) -> String {
     let seconds = Int(time)
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
     return hours > 0

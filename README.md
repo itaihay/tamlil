@@ -157,6 +157,32 @@ Open Tamlil to transcribe this recording."
 Every screen credits the speech model and links to its page, as the model's
 CC-BY-4.0 licence requires.
 
+### Playing
+
+Every Recording that Tamlil holds can be played, whether its Transcription is
+waiting, running, finished or ended without a Transcript, and a shared one for as
+long as it is on the screen. The player is above the text: a slider that moves to
+any point, the time played and the total length, buttons to skip 15 seconds back
+or forward, and one that shows the speed and offers 0.75×, 1×, 1.25×, 1.5× and 2×.
+The speed applies to every Recording and is remembered. Playing is heard with the
+phone on silent too, and does not disturb a Transcription. If a Recording can't be
+played, the player says so, and the text can still be read.
+
+One Recording plays at a time, and goes on when you leave its screen. On every
+other screen a small bar at the bottom shows its name, which opens it, a button to
+pause it or play on, and one that stops it and closes the bar. Opening another
+Recording changes nothing you hear until you press play there. If a shared
+Recording is on the screen and its text is not saved, tapping the name asks before
+closing it.
+
+Each Recording goes on from where you left it until Tamlil is closed, and then
+starts from the beginning. So does one that you play again after its end.
+
+Playing pauses when you lock the phone or switch to another app, when a call comes
+in, and when headphones are unplugged. It never starts again by itself. Deleting an
+Entry stops it. Closing a shared Recording stops it too, unless you saved it: then
+it plays on from its new Entry.
+
 ### Folders
 
 Tap **New Folder**, on the main page or in a Folder, to make one there. Folders
