@@ -1,0 +1,65 @@
+name: Capture (temporary)
+# TEMPORARY. Delete with capture/ before the pull request is ready. Set the branch.
+on: {push: {branches: [claude/project-thread-8f2xa4]}}
+permissions: {contents: read}
+concurrency: {group: "capture-${{ github.ref }}", cancel-in-progress: true}
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  DESTINATION: platform=iOS Simulator,name=iPhone 17
+jobs:
+  capture:
+    name: Capture (${{ matrix.part }})
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      # Each has a machine of its own and builds for itself. Every screen is in light, dark and xxxl.
+      matrix: {part: [light, dark, xxxl, contrast]}
+    steps:
+      - run: git clone --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .
+      - run: ./scripts/fetch-model.sh
+      - name: Prepare
+        run: |
+          mkdir -p /tmp/shots
+          afconvert -f WAVE -d LEI16@16000 -c 1 fixtures/reference.m4a /tmp/ref.wav
+          python3 capture/patch.py
+          python3 capture/seed.py /tmp/ref.wav /tmp/seed /tmp/shots
+          du -sh /tmp/seed /tmp/shots
+          curl -sSfL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xg.zip -d /tmp/xg
+          (cd capture && /tmp/xg/xcodegen/bin/xcodegen)
+      - name: Build the test
+        # First, since it takes a minute and the app takes seven.
+        run: |
+          xcrun simctl boot "iPhone 17" &
+          set -o pipefail
+          xcodebuild build-for-testing -project capture/Capture.xcodeproj -scheme Capture -destination "$DESTINATION" -derivedDataPath /tmp/ui | grep -E "error|BUILD" | sort -u | tail -60
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project Tamlil.xcodeproj -scheme Tamlil -destination "$DESTINATION" -derivedDataPath /tmp/dd | grep -E "error|warning: |BUILD" | sort -u | tail -60
+      - name: Capture
+        run: |
+          xcrun simctl bootstatus "iPhone 17"
+          for d in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn booted defaults write $d DidShowContinuousPathIntroduction -bool true; done
+          xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/Tamlil.app
+          t() {
+            echo "$1 from $(date +%T)"
+            (cd capture && xcodebuild test-without-building -project Capture.xcodeproj -scheme Capture -only-testing:UITests/$1 -destination "$DESTINATION" -derivedDataPath /tmp/ui -test-timeouts-enabled YES -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500) >> /tmp/shots/log.txt 2>&1 || true
+            echo "$1 until $(date +%T)"
+          }
+          case "${{ matrix.part }}" in
+            light) t Light ;;
+            checks) t Checks ;;
+            dark) xcrun simctl ui booted appearance dark; t Dark ;;
+            xxxl) t Largest ;;
+            contrast) xcrun simctl ui booted increase_contrast enabled; t Contrast ;;
+          esac
+          grep -aE "^(CHECK|NOTE|ISSUE)|error:|TEST " /tmp/shots/log.txt || true
+      - if: always()
+        name: Shots
+        run: |
+          cd /tmp/shots; mkdir -p out; cp log.txt dump-*.txt out/ 2>/dev/null || true
+          for f in *.png; do sips --resampleWidth 804 -s format jpeg -s formatOptions 80 "$f" --out "out/${f%.png}.jpg" >/dev/null; done
+          ls out; tar czf - -C out . | base64 -b 20000 | sed 's/^/SHOT /'
