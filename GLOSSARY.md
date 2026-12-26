@@ -25,11 +25,11 @@ A span of speech within a recording that has a start time and an end time and ca
 _Avoid_: Chunk, line, cue
 
 **Match**:
-One place in a **Transcript** where the words a person searched for were spoken, one after the other. It may run from one **Segment** into the next.
+One place in a **Transcript** where the words a person searched for were spoken, one after the other, or in a **Summary** where they were written. In a Transcript it may run from one **Segment** into the next.
 _Avoid_: Hit, result, occurrence
 
 **Action**:
-The ability Tamlil offers to Shortcuts: a shortcut hands it a **Recording** and receives the **Transcript** as text. Declared to the system as an App Intent, which is the framework's word for it and not the domain's.
+An ability Tamlil offers to Shortcuts. One takes a **Recording** from a shortcut and hands back its **Transcript** as text, and another takes text and hands back its **Summary**. Declared to the system as an App Intent, which is the framework's word for it and not the domain's.
 _Avoid_: Shortcut, command, integration
 
 **Library**:
@@ -37,8 +37,12 @@ The **Recordings** a person chose to keep in Tamlil, each held once however ofte
 _Avoid_: History, list, archive
 
 **Entry**:
-One **Recording**'s place in the **Library**: its name, the kept audio, its **Transcripts**, and where its **Transcription** stands.
+One **Recording**'s place in the **Library**: its name, the kept audio, its **Transcripts**, its **Summary** if it has one, and where its **Transcription** stands.
 _Avoid_: Item, row, record
+
+**Summary**:
+A short text Tamlil writes from a **Transcript**, or from text a shortcut hands to an **Action**, following a template, for a person who wants the gist without reading all of it. An **Entry** has at most one, and making it again replaces it.
+_Avoid_: Abstract, recap, digest, notes
 
 **Folder**:
 A named place in the **Library** that holds **Entries** and other Folders. An Entry or a Folder is in at most one Folder, and one that is in none is on the main page.
