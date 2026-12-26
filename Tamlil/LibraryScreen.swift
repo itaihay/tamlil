@@ -1,6 +1,7 @@
 import SwiftUI
 import TamlilCore
 import TamlilEngine
+import UIKit
 import UniformTypeIdentifiers
 
 /// Show the Library, place by place, and let a person add a Recording to it from
@@ -135,6 +136,14 @@ struct LibraryScreen: View {
     let origins: Set<Folder.ID?>
   }
 
+  /// A picked file whose options the person is choosing, or that turned out to be in the
+  /// Library already.
+  private struct Offer: Identifiable {
+    let id = UUID()
+    let picked: PickedRecording
+    let file: ExaminedFile
+  }
+
   let library: Library<SpeechModel>
 
   /// The speech model, without which nothing starts.
@@ -162,12 +171,12 @@ struct LibraryScreen: View {
   /// The place that was open when the person last went to add a file.
   @State private var placeToAdd: Folder.ID?
 
-  /// The picked file being looked up in the Library, until it is known whether
-  /// it is there already.
+  /// The picked file being looked at, until its sheet can be shown.
   @State private var checking: PickedRecording?
 
-  /// The picked file whose options the person is to choose.
-  @State private var chosen: PickedRecording?
+  /// The picked file whose sheet is on screen. Only `check(_:)` sets it, once nothing
+  /// else is.
+  @State private var offered: Offer?
 
   /// How many files are being copied into the Library.
   @State private var additionsUnderway = 0
@@ -231,17 +240,14 @@ struct LibraryScreen: View {
     }.last
   }
 
-  /// The picked file whose options are on screen. One that was looked up while
-  /// the person had a dialog open, or was moving or tagging something, waits for
-  /// them to be done, so that a name they are typing is not lost.
-  private var offered: PickedRecording? {
-    let isBusy =
-      isNaming || isNamingAgain || isConfirmingDeletion || isConfirmingJoining || moving != nil
-      || tagging != nil
-    return isBusy ? nil : chosen
+  /// Whether the files picker or anything else of this screen's is open above the list.
+  /// It is no longer once that begins to close.
+  private var isPresenting: Bool {
+    isChoosing || isNaming || isNamingAgain || isConfirmingDeletion || isConfirmingJoining
+      || moving != nil || tagging != nil
   }
 
-  /// Whether the options or another screen lie above the list, where a dialog
+  /// Whether the sheet of a picked file or another screen lies above the list, where a dialog
   /// about what is in it would have no place. A menu opened before that may
   /// still ask for one.
   private var isListHidden: Bool { isCovered || offered != nil }
@@ -269,19 +275,6 @@ struct LibraryScreen: View {
     .onChange(of: picked) { library.search(for: typed, in: openPlace, with: picked) }
     // A search is of the place it was started in.
     .onChange(of: openPlace) { endSearch() }
-    .accessibilityHidden(offered != nil)
-    // Laid over the list rather than presented, because a presentation is lost
-    // when the files picker is still on its way out.
-    .overlay {
-      if let offered {
-        TranscriptionOptionsScreen(name: offered.name) { options in
-          start(offered, options: options)
-        } cancel: {
-          chosen = nil
-        }
-        .background(Theme.raised)
-      }
-    }
     .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
       result in
       guard case .success(let recording) = result else { return }
@@ -331,8 +324,14 @@ struct LibraryScreen: View {
     .sheet(item: $tagging, onDismiss: { withAnimation { isSelecting = false } }) { tagging in
       TagsSheet(library: library, entries: tagging.entries) { self.tagging = nil }
     }
-    // Unlike the options, this can be a sheet: it takes a tap in the list to open, which
-    // is not to be had before the files picker has gone.
+    .sheet(item: $offered) { offer in
+      NewRecordingSheet(
+        library: library, picked: offer.picked, file: offer.file,
+        start: { start(offer, options: $0) },
+        jump: { jump(to: $0, from: offer) },
+        cancel: { offered = nil }
+      )
+    }
     .sheet(item: $moving) { moving in
       MoveScreen(
         library: library, contents: moving.contents, origins: moving.origins,
@@ -351,7 +350,7 @@ struct LibraryScreen: View {
       guard isCovered else { return }
       isChoosing = false
       checking = nil
-      chosen = nil
+      offered = nil
       isNaming = false
       isNamingAgain = false
       isConfirmingDeletion = false
@@ -419,7 +418,7 @@ struct LibraryScreen: View {
   /// List what is in `place`.
   private func placeScreen(for place: Folder.ID?) -> some View {
     PlaceScreen(
-      library: library, place: place, notices: shownNotices, isHidden: isListHidden,
+      library: library, place: place, notices: shownNotices, isHidden: isCovered,
       highlighted: highlighted,
       results: place == openPlace ? library.searchResults : nil,
       typed: whileOpen(place, $typed, otherwise: ""),
@@ -702,9 +701,7 @@ struct LibraryScreen: View {
     let entryName = entry?.name ?? notice.name
     switch notice.reason {
     case .alreadySaved:
-      return entryName == notice.name
-        ? "“\(notice.name)” is already in the Library."
-        : "“\(notice.name)” is already in the Library, as “\(entryName)”."
+      return alreadySavedText(notice.name, as: entryName)
     case .notAdded(let failure):
       return "“\(notice.name)” wasn't added. \(failure.message)"
     case .notDeleted:
@@ -787,25 +784,65 @@ struct LibraryScreen: View {
     }
   }
 
-  /// Go on to the options for `picked`, or say that the Library has it already.
+  /// Show the sheet for `picked`, or say why it cannot be added.
+  ///
+  /// The sheet must not be asked for too early. The files picker hands over the file as it
+  /// begins to close, and a sheet presented before it has gone is lost without a word, as
+  /// it is above a dialog or another sheet that is open or closing. So it comes last:
+  ///
+  /// 1. The picker hands over the file, and goes on closing.
+  /// 2. The Library looks at the file, which may take less time than that or more.
+  /// 3. This waits until the picker, and whatever the person opened meanwhile, has gone.
+  ///    A name they are typing is not lost that way either.
+  /// 4. Only then is `offered` set, which presents the sheet.
+  ///
+  /// `checking` stays set until the end, so that no other file can be picked meanwhile, and
+  /// is how a Recording shared from another app calls all of it off.
   private func check(_ picked: PickedRecording) async {
-    let existing = await library.entry(holding: picked.file)
-    // Dropped meanwhile, for a Recording shared from another app.
-    guard checking === picked else { return }
-    checking = nil
-    if let existing {
-      notices.append(Notice(name: picked.name, reason: .alreadySaved(existing.id)))
-    } else {
-      chosen = picked
+    do throws(AdditionFailure) {
+      let file = try await library.examine(picked.file)
+      await waitUntilNothingIsPresented(for: picked)
+      guard checking === picked else { return }
+      checking = nil
+      offered = Offer(picked: picked, file: file)
+    } catch {
+      guard checking === picked else { return }
+      checking = nil
+      notices.append(Notice(name: picked.name, reason: .notAdded(error)))
     }
   }
 
-  /// Add `picked` with the `options` the person settled on, which the next
+  /// Return once nothing is on screen above the Library, not even on its way out, or once
+  /// `picked` is no longer being looked at.
+  ///
+  /// SwiftUI tells of a sheet that has gone, but not of a files picker or an alert, so
+  /// UIKit is asked again and again. It has to say so twice in a row, since SwiftUI may
+  /// hear of it a moment later than UIKit, and presents what it is asked to a moment later
+  /// too.
+  private func waitUntilNothingIsPresented(for picked: PickedRecording) async {
+    var timesFree = 0
+    while timesFree < 2, checking === picked {
+      // Before the look and not after it, so that nothing can have opened since the last.
+      try? await Task.sleep(for: .milliseconds(50))
+      timesFree = isPresenting || UIApplication.shared.isPresenting ? 0 : timesFree + 1
+    }
+  }
+
+  /// Add the file of `offer` with the `options` the person settled on, which the next
   /// Recording starts out from.
-  private func start(_ picked: PickedRecording, options: TranscriptionOptions) {
+  private func start(_ offer: Offer, options: TranscriptionOptions) {
+    // The button can be tapped while the sheet closes, once more or for the first time.
+    guard offered?.id == offer.id else { return }
     TranscriptionOptions.lastChosen = options
-    chosen = nil
-    Task { await add(picked, options: options) }
+    offered = nil
+    Task { await add(offer.picked, options: options) }
+  }
+
+  /// Close the sheet of `offer` and show the Entry `existing` in the list.
+  private func jump(to existing: Entry.ID, from offer: Offer) {
+    guard offered?.id == offer.id else { return }
+    offered = nil
+    highlighted = existing
   }
 
   /// Add `picked` to the Library, and say so if nothing new was saved.
@@ -823,6 +860,21 @@ struct LibraryScreen: View {
       notices.append(Notice(name: picked.name, reason: .alreadySaved(entry.id)))
     case .failed(let failure):
       notices.append(Notice(name: picked.name, reason: .notAdded(failure)))
+    }
+  }
+}
+
+extension UIApplication {
+  /// Whether anything is presented above the app's own screen, also while it closes.
+  fileprivate var isPresenting: Bool {
+    let windows = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+    return windows.contains { window in
+      let presented = window.rootViewController?.presentedViewController
+      // A search field in use may count as one, and sheets go above it.
+      if let search = presented as? UISearchController {
+        return search.presentedViewController != nil
+      }
+      return presented != nil
     }
   }
 }
