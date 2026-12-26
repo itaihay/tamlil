@@ -157,7 +157,7 @@ struct TranscriptionStanding: View {
   /// What stands before its title while it is running.
   var symbol = "waveform"
 
-  /// The fraction of the Recording processed so far, or `nil` before its turn.
+  /// How much of the work is done, from 0 to 1, or `nil` before its turn.
   let progress: Double?
 
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -184,17 +184,10 @@ struct TranscriptionStanding: View {
   private var heading: some View {
     // In the largest text one below the other, where the words would be broken beside the
     // symbol.
-    let isStacked = typeSize.isAccessibilitySize
-    let stack = VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines)
-    let layout =
-      isStacked
-      ? AnyLayout(stack)
-      : AnyLayout(
-        HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideText))
-    let titleLayout =
-      isStacked
-      ? AnyLayout(stack)
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.close))
+    let layout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.besideText)
+    let titleLayout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.close)
     return layout {
       titleLayout {
         Image(systemName: progress == nil ? "clock" : symbol)
@@ -205,7 +198,7 @@ struct TranscriptionStanding: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       if let progress {
         Text(percentageText(progress))
-          .monospacedDigit()
+          .font(Theme.Style.progress)
           .foregroundStyle(Theme.violet)
       }
     }

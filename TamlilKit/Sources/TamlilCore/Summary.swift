@@ -27,7 +27,7 @@ public struct Summary: Equatable, Sendable {
   }
 
   /// One line of a Summary, without the mark that says what it is.
-  public enum Block: Equatable, Sendable {
+  public enum Element: Equatable, Sendable {
     case heading(String)
 
     /// One thing in a list.
@@ -38,10 +38,10 @@ public struct Summary: Equatable, Sendable {
 
   /// Its lines in order, as the template asks for them: a heading after `##`, and a thing
   /// in a list after `-`.
-  public var blocks: [Block] { Self.blocks(of: text) }
+  public var elements: [Element] { Self.elements(of: text) }
 
   /// Take apart `text`, which may be a Summary that is still being written.
-  public static func blocks(of text: String) -> [Block] {
+  public static func elements(of text: String) -> [Element] {
     text.split(whereSeparator: \.isNewline).compactMap { line in
       let line = line.trimmingCharacters(in: .whitespaces)
       guard !line.isEmpty else { return nil }
@@ -56,8 +56,8 @@ public struct Summary: Equatable, Sendable {
   /// All of it for another app, which would show the marks of a heading as they are.
   public var plainText: String {
     var lines: [String] = []
-    for block in blocks {
-      switch block {
+    for element in elements {
+      switch element {
       case .heading(let text):
         if !lines.isEmpty { lines.append("") }
         lines.append(text)

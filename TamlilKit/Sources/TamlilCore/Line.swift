@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Say where in the Line a piece of work goes.
 public enum LinePosition: Sendable {
@@ -35,6 +36,7 @@ public enum LineAudience: Sendable {
 ///
 /// Make only one for the process, since two know nothing of each other.
 @MainActor
+@Observable
 public final class Line<R: Recognizer & Sendable> {
   /// A piece of work that is waiting, with what it is to be made of.
   private enum Item {
@@ -49,18 +51,17 @@ public final class Line<R: Recognizer & Sendable> {
     }
   }
 
-  private let makeTranscriber: @MainActor () async throws -> Transcriber<R>
-  private let continued: ContinuedWork?
+  @ObservationIgnored private let makeTranscriber: @MainActor () async throws -> Transcriber<R>
+  @ObservationIgnored private let continued: ContinuedWork?
 
   /// What has yet to have its turn, in order, among it any that was cancelled since.
   private var waiting: [Item] = []
 
-  /// Whether an engine is at work, if only on the last bit of something that was
-  /// cancelled.
-  private var isRunning = false
+  /// What an engine is at work on, if only on the last bit of it because it was cancelled.
+  private var running: Item?
 
   /// The task that works through the Line, while there is anything in it.
-  private var worker: Task<Void, Never>?
+  @ObservationIgnored private var worker: Task<Void, Never>?
 
   /// Create a Line in which nothing is waiting.
   ///
@@ -77,7 +78,12 @@ public final class Line<R: Recognizer & Sendable> {
   }
 
   /// Whether anything is waiting or running, which is true as soon as it was asked for.
-  public var isBusy: Bool { isRunning || waiting.contains { !$0.hasEnded } }
+  public var isBusy: Bool { running != nil || waiting.contains { !$0.hasEnded } }
+
+  /// How many pieces of work are waiting or running, whoever asked for them.
+  public var underwayCount: Int {
+    waiting.count { !$0.hasEnded } + (running.map { !$0.hasEnded } == true ? 1 : 0)
+  }
 
   /// Put a Transcription of `recording` in the Line, and return it at once.
   ///
@@ -145,7 +151,7 @@ public final class Line<R: Recognizer & Sendable> {
         continue
       }
       waiting.removeFirst()
-      isRunning = true
+      running = first
       switch first {
       case .transcription(let work, let recording):
         if let transcriber { await run(work, of: recording, with: transcriber) }
@@ -154,7 +160,7 @@ public final class Line<R: Recognizer & Sendable> {
           try await writer.summary(for: request, following: report)
         }
       }
-      isRunning = false
+      running = nil
     }
   }
 

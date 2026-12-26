@@ -73,7 +73,7 @@ extension LibraryTests {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let library = openLibrary(hearing: recognizer)
-    #expect(library.underwayCount == 0)
+    #expect(library.aheadCount == 0)
 
     _ = try await add(recording("one", level: 0.1), to: library)
     for await _ in recognizer.firstBlockHeld { break }
@@ -81,12 +81,48 @@ extension LibraryTests {
     _ = await library.add(
       try recording("two", level: 0.2), to: folder, options: TranscriptionOptions())
     let third = try await add(recording("three", level: 0.3), to: library)
-    #expect(library.underwayCount == 3)
+    #expect(library.aheadCount == 3)
 
     library.cancel(third.id)
-    #expect(library.underwayCount == 2)
+    #expect(library.aheadCount == 2)
     recognizer.letFirstBlockThrough()
     try await wait { !library.isUnderway }
-    #expect(library.underwayCount == 0)
+    #expect(library.aheadCount == 0)
+  }
+
+  /// Guard against forgetting what is in the same Line for somebody else: a Transcription
+  /// that a shortcut asked for, or one of a shared Recording.
+  @Test func countsWhatIsAheadOfANewOneWithoutBeingAnEntry() async throws {
+    defer { removeRoot() }
+    let recognizer = FakeRecognizer(holdingFirstBlock: true)
+    let line = Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"), line: line)
+    let running = line.transcribe(
+      try recording("shortcut", level: 0.1), .next, for: .shortcut)
+    for await _ in recognizer.firstBlockHeld { break }
+    #expect(library.aheadCount == 1)
+
+    _ = try await add(recording("one", level: 0.2), to: library)
+    let waiting = line.transcribe(try recording("shared", level: 0.3), .next, for: .screen)
+    #expect(library.aheadCount == 3)
+
+    waiting.cancel()
+    #expect(library.aheadCount == 2)
+    running.cancel()
+    #expect(library.aheadCount == 1)
+    recognizer.letFirstBlockThrough()
+    try await wait { !library.isUnderway }
+    #expect(library.aheadCount == 0)
+  }
+
+  /// Guard the Entries that were left waiting because the speech model could not be loaded.
+  @Test func countsTheEntriesThatNoLineHas() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithoutAModel()
+    _ = try await add(recording("one", level: 0.1), to: library)
+    _ = try await add(recording("two", level: 0.2), to: library)
+
+    #expect(library.aheadCount == 2)
   }
 }

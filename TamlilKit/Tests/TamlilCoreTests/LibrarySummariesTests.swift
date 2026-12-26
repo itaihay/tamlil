@@ -293,7 +293,7 @@ extension LibraryTests {
     #expect(try entry(first.id, in: library).summaryStage == .waiting)
     #expect(try entry(first.id, in: library).summaryText == "Waiting to be summarized")
     #expect(writer.requests.isEmpty)
-    #expect(library.underwayCount == 3)
+    #expect(library.aheadCount == 3)
 
     recognizer.letFirstBlockThrough()
     for await _ in writer.held { break }
@@ -324,7 +324,7 @@ extension LibraryTests {
     writer.letThrough()
     for await _ in writer.held { break }
     writer.letThrough()
-    try await wait { library.underwayCount == 0 }
+    try await wait { library.aheadCount == 0 }
 
     #expect(writer.requests.map(\.description) == ["a", "c"])
     #expect(try ids.map { try entry($0, in: library).hasSummary } == [true, false, true])
@@ -368,7 +368,7 @@ extension LibraryTests {
     for await _ in writer.held { break }
     for await _ in writer.held { break }
     writer.letThrough()
-    try await wait { library.underwayCount == 0 }
+    try await wait { library.aheadCount == 0 }
     #expect(try entry(second.id, in: library).hasSummary)
   }
 

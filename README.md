@@ -194,6 +194,24 @@ speech model and links to its page, as the model's CC-BY-4.0 licence requires, a
 says whether it is loaded. It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
+### Summaries
+
+This is not in the app from TestFlight yet, only in a debug build, where a stand-in writes
+the same made-up text for every Recording. The model that will write them is still to be
+chosen.
+
+A finished Transcript with speech in it can be summarized in Hebrew: tap **Summary**, in
+the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a few words what
+the Recording was, which helps it to get names and terms right. A percentage and a
+bar show how far it is, and the Summary appears as it is written. **Cancel Summary** stops
+it.
+
+You can close the sheet meanwhile, or leave the app: a Summary waits its turn and is made
+in the background as a Transcription is, and its Entry says so in the list. One that is
+cut off by closing Tamlil is not taken up again. From then on **Summary** shows what was
+saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
+and replaces the Summary when the new one is ready.
+
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is

@@ -60,8 +60,8 @@ extension View {
   }
 }
 
-private struct Following<LiveText: Equatable>: ViewModifier {
-  let text: LiveText?
+private struct Following<Value: Equatable>: ViewModifier {
+  let text: Value?
   @Binding var position: ScrollPosition
   @Binding var place: ReadingPlace
 
@@ -92,6 +92,6 @@ private struct Following<LiveText: Equatable>: ViewModifier {
 extension ScrollGeometry {
   /// Whether the end of the content is in view, give or take a line.
   fileprivate var isAtEnd: Bool {
-    visibleRect.maxY >= contentSize.height - 20
+    visibleRect.maxY >= contentSize.height - Theme.Distance.nearEnd
   }
 }

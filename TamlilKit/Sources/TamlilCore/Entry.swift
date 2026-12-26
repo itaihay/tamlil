@@ -82,6 +82,12 @@ public struct Entry: Identifiable, Equatable, Sendable {
     }
   }
 
+  /// When it was added and, if that is known, how long it is, with `folderName` if that is to
+  /// be said too. `now` decides what today is.
+  public func addedText(in folderName: String? = nil, now: Date) -> String {
+    TamlilCore.addedText(dateAdded, length: length, folderName: folderName, now: now)
+  }
+
   /// Its `progress` as a percentage.
   public var progressText: String { percentageText(progress) }
 

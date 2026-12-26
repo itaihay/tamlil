@@ -35,7 +35,6 @@ struct WelcomePage<Controls: View>: View {
       }
       .onPage()
       .listRowSeparator(.hidden)
-      .listRowBackground(Theme.paper)
       // Not the header of a section, which would stay above the rows as they scroll
       // and leave them little room when the text is large.
       Text("Three ways to bring a recording in")
@@ -44,7 +43,6 @@ struct WelcomePage<Controls: View>: View {
         .accessibilityAddTraits(.isHeader)
         .onPage()
         .listRowSeparator(.hidden)
-        .listRowBackground(Theme.paper)
       Button(action: addFile) {
         WayInLabel(
           title: "Add a file", detail: "m4a, mp3 or wav from Files", symbol: "waveform.badge.plus")
@@ -52,7 +50,6 @@ struct WelcomePage<Controls: View>: View {
       .disabled(!canAddFile)
       .onPage()
       .listRowSeparator(.hidden, edges: .top)
-      .listRowBackground(Theme.paper)
       NavigationLink(value: OpenPage.guide(.share)) {
         WayInLabel(
           title: "Share to Tamlil", detail: "From Voice Memos, Mail or any app",
@@ -60,7 +57,6 @@ struct WelcomePage<Controls: View>: View {
       }
       .navigationLinkIndicatorVisibility(.hidden)
       .onPage()
-      .listRowBackground(Theme.paper)
       NavigationLink(value: OpenPage.guide(.shortcuts)) {
         WayInLabel(
           title: "Use it in Shortcuts", detail: "The Transcribe Recording action",
@@ -69,7 +65,6 @@ struct WelcomePage<Controls: View>: View {
       .navigationLinkIndicatorVisibility(.hidden)
       .onPage()
       .listRowSeparator(.hidden, edges: .bottom)
-      .listRowBackground(Theme.paper)
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
@@ -238,7 +233,8 @@ struct GuideScreen: View {
 ///
 /// In place of the system's page for this, which does not scroll and so is cut off when
 /// the text is large or the keyboard is up. This one is part of what scrolls: a page, or a
-/// list with `asRow()`.
+/// list with `asRow()`. It has no margins at its sides, since a page has its own and in the
+/// largest text a word such as "Transcription" takes all the width there is.
 struct EmptyPage: View {
   let title: String
   let symbol: String
@@ -263,11 +259,13 @@ struct EmptyPage: View {
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
-    .padding(Theme.Distance.pageMargin)
+    .padding(.vertical, Theme.Distance.pageMargin)
   }
+
   /// Show it as the one row of a list, below what else is at the top of that.
   func asRow() -> some View {
-    padding(.top, Theme.Distance.aboveEmptyPage)
+    padding(.horizontal, Theme.Distance.pageMargin)
+      .padding(.top, Theme.Distance.aboveEmptyPage)
       .listRowInsets(EdgeInsets())
       .listRowSeparator(.hidden)
       .listRowBackground(Color.clear)

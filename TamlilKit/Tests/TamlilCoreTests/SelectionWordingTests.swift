@@ -15,7 +15,7 @@ import TamlilCore
     #expect(moveText(entries: 1, folders: 0) == "Move 1 Recording")
     #expect(moveText(entries: 2, folders: 0) == "Move 2 Recordings")
     #expect(moveText(entries: 0, folders: 1) == "Move 1 Folder")
-    #expect(moveText(entries: 2, folders: 1) == "Move 3 Items")
+    #expect(moveText(entries: 2, folders: 1) == "Move Selection")
   }
 
   /// Guard the title of the Tags, which are of one Entry or of several.

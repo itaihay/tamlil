@@ -15,6 +15,16 @@ public struct SearchResults: Equatable, Sendable {
     let count = entries.reduce(0) { $0 + ($1.spoken?.count ?? 0) }
     return count > 0 ? matchesText(count) : nil
   }
+
+  /// What VoiceOver says of it all, since the list changes away from where it is.
+  public var spokenText: String {
+    guard !entries.isEmpty else { return nothingFoundText }
+    return [recordingCountText(entries.count), matchCountText].compactMap(\.self)
+      .joined(separator: ", ")
+  }
+
+  /// What is said in place of the list if there is nothing in it.
+  public var nothingFoundText: String { "Nothing found for \(quoted(words.typed))" }
 }
 
 /// Write out how many Matches there are, in words.

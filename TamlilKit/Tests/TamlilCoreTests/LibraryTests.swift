@@ -367,8 +367,8 @@ extension Library {
     #expect(library.entries.count == 1)
   }
 
-  /// Guard the queue: an Entry saved as finished takes no turn in it.
-  @Test func savesARecordingWithoutDisturbingTheQueue() async throws {
+  /// Guard the Line: an Entry saved as finished takes no turn in it.
+  @Test func savesARecordingWithoutDisturbingTheLine() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let library = openLibrary(hearing: recognizer)
@@ -428,7 +428,7 @@ extension Library {
     #expect(reopened.transcript(of: entry.id) == Transcript(segments: segments))
   }
 
-  /// Guard the queue: renaming the running Entry and a waiting one neither
+  /// Guard the Line: renaming the running Entry and a waiting one neither
   /// stops nor restarts either, and both names outlast their Transcriptions.
   @Test func renamesEntriesWithoutDisturbingTheirTranscriptions() async throws {
     defer { removeRoot() }
@@ -597,7 +597,7 @@ extension Library {
     #expect(openLibraryWithoutAModel().entries.first?.options.includesTimestamps == false)
   }
 
-  // MARK: The queue
+  // MARK: The Line
 
   /// Guard one at a time, in the order added, with only the running Entry
   /// shown as being transcribed.
@@ -620,7 +620,7 @@ extension Library {
     #expect(library.entries.allSatisfy { $0.state == .finished })
   }
 
-  /// Guard the queue against one bad Recording, which fails and is passed.
+  /// Guard the Line against one bad Recording, which fails and is passed.
   @Test func movesOnAfterAFailure() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(hearing: segments, failingFirstStream: true)
@@ -782,7 +782,7 @@ extension Library {
     #expect(openLibraryWithoutAModel().entries.isEmpty)
   }
 
-  /// Guard the queue against a deleted Entry that was waiting: its turn is
+  /// Guard the Line against a deleted Entry that was waiting: its turn is
   /// skipped, and the others are left as they are.
   @Test func skipsAnEntryDeletedWhileItWaits() async throws {
     defer { removeRoot() }
@@ -981,6 +981,18 @@ extension Library {
 
     #expect(found.map(\.spoken?.countText) == ["1 match", nil, "2 matches"])
     #expect(library.searchResults?.matchCountText == "3 matches")
+    #expect(library.searchResults?.spokenText == "3 recordings, 3 matches")
+  }
+
+  /// Guard that a person who does not see the list is told that there is none.
+  @Test func saysAloudThatNothingWasFound() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שום דבר", in: library)
+
+    _ = try await search(library, for: "אבטיח")
+
+    #expect(library.searchResults?.spokenText == "Nothing found for \(quoted("אבטיח"))")
   }
 
   /// Guard Entries that are found by their names alone, over which "0 matches" would
@@ -1189,9 +1201,9 @@ extension Library {
 
   // MARK: Leaving the app
 
-  /// Guard the queue in the background: one task lasts until every Entry has
+  /// Guard the Line in the background: one task lasts until every Entry has
   /// had its turn.
-  @Test func holdsOneBackgroundTaskUntilTheQueueIsEmpty() async throws {
+  @Test func holdsOneBackgroundTaskUntilTheLineIsEmpty() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let library = openLibrary(hearing: recognizer)

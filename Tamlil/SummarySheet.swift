@@ -176,9 +176,9 @@ private struct FailureLabel: View {
 
 /// Show a Summary while it is written, below how far it is. The page moves along with the
 /// text until the person scrolls back.
-private struct SummaryBeingMade<Standing: View>: View {
+private struct SummaryBeingMade<Status: View>: View {
   let text: String
-  @ViewBuilder let standing: Standing
+  @ViewBuilder let status: Status
 
   @State private var position = ScrollPosition(edge: .top)
   @State private var place = ReadingPlace(isFollowing: true)
@@ -186,8 +186,8 @@ private struct SummaryBeingMade<Standing: View>: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Theme.Distance.parts) {
-        standing
-        SummaryText(blocks: Summary.blocks(of: text))
+        status
+        SummaryText(elements: Summary.elements(of: text))
       }
       .padding(Theme.Distance.pageMargin)
     }
@@ -207,7 +207,7 @@ private struct SummaryPage<Status: View>: View {
     ScrollView {
       VStack(alignment: .leading, spacing: Theme.Distance.parts) {
         status
-        SummaryText(blocks: summary.blocks)
+        SummaryText(elements: summary.elements)
           .textSelection(.enabled)
       }
       .padding(Theme.Distance.pageMargin)
@@ -232,12 +232,12 @@ private struct SummaryPage<Status: View>: View {
 
 /// Set the lines of a Summary.
 private struct SummaryText: View {
-  let blocks: [Summary.Block]
+  let elements: [Summary.Element]
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Distance.close) {
-      ForEach(blocks.indices, id: \.self) { index in
-        line(blocks[index])
+      ForEach(elements.indices, id: \.self) { index in
+        line(elements[index])
           .padding(.top, startsPart(index) ? Theme.Distance.parts : 0)
       }
     }
@@ -247,8 +247,8 @@ private struct SummaryText: View {
     .environment(\.layoutDirection, .rightToLeft)
   }
 
-  @ViewBuilder private func line(_ block: Summary.Block) -> some View {
-    switch block {
+  @ViewBuilder private func line(_ element: Summary.Element) -> some View {
+    switch element {
     case .heading(let text):
       Text(text)
         .font(Theme.Style.entryName)
@@ -274,7 +274,7 @@ private struct SummaryText: View {
 
   /// Whether the block at `index` begins another part of the Summary than the first.
   private func startsPart(_ index: Int) -> Bool {
-    guard index > 0, case .heading = blocks[index] else { return false }
+    guard index > 0, case .heading = elements[index] else { return false }
     return true
   }
 }

@@ -58,7 +58,13 @@ struct SharedRecordingScreen: View {
 
   private var textAtRisk: UnsavedText? {
     if transcript == nil { return stage.isUnderway ? .beingRecognized : nil }
-    return place == .unknown || place == .notSaved ? .finished : nil
+    return place.wouldLoseText ? .finished : nil
+  }
+
+  /// That it is not saved, as long as there is or may be a Transcript to save. Without one
+  /// there is nothing to do about it.
+  private var warning: String? {
+    transcript != nil || stage.isUnderway ? place.warning : nil
   }
 
   var body: some View {
@@ -85,7 +91,7 @@ struct SharedRecordingScreen: View {
   @ViewBuilder private var content: some View {
     if let transcript {
       TranscriptView(
-        name: name, pageTitle: pageTitle, subtitle: place.warning ?? "", transcript: transcript,
+        name: name, pageTitle: pageTitle, subtitle: warning ?? "", transcript: transcript,
         player: player, recording: .shared(recording), file: recording,
         includesTimestamps: options.current.includesTimestamps, openingPlace: readingPlace,
         includeTimestamps: {
@@ -118,9 +124,9 @@ struct SharedRecordingScreen: View {
   /// so.
   private var details: Text? {
     let known: Text? = length.map { Text(lengthText($0)) }
-    let warning: Text? = place.warning.map {
+    let warning: Text? = self.warning.map {
       Text($0)
-        .fontWeight(.semibold)
+        .font(Theme.Style.detailWarning)
         .foregroundStyle(Theme.violet)
     }
     guard let known, let warning else { return known ?? warning }
@@ -138,10 +144,10 @@ struct SharedRecordingScreen: View {
       }
     } label: {
       BarButtonLabel(
-        title: place.buttonTitle, symbol: librarySymbol, color: hasBeenSaved ? Theme.ink2 : nil)
+        title: place.buttonTitle, symbol: librarySymbol, color: place.isDone ? Theme.ink2 : nil)
     }
     .buttonStyle(ProminentButtonStyle())
-    .disabled(!canUseLibraryButton)
+    .disabled(!place.canBeUsed)
   }
 
   private var librarySymbol: String {
@@ -149,21 +155,6 @@ struct SharedRecordingScreen: View {
     case .unknown, .notSaved, .saving: "square.and.arrow.down"
     case .saved: "checkmark"
     case .alreadySaved: "arrow.right"
-    }
-  }
-
-  /// Whether the button says that it is done, which has to be read although there is
-  /// nothing left to tap.
-  private var hasBeenSaved: Bool {
-    if case .saved = place { true } else { false }
-  }
-
-  /// Whether there is anything left to do. Saving is not offered while it may yet turn out
-  /// to be the wrong button.
-  private var canUseLibraryButton: Bool {
-    switch place {
-    case .notSaved, .alreadySaved: true
-    case .unknown, .saving, .saved: false
     }
   }
 

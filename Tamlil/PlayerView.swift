@@ -215,9 +215,9 @@ private struct SpeedMenu: View {
   }
 }
 
-/// Show what is playing or paused on every screen but its own: its name, which
-/// opens it, a button to play or pause, and one that stops it. Its background is flat and
-/// not of glass, which is for the system's own bars.
+/// Show what is playing or paused wherever its player is not in view: its name, which leads
+/// to it, a button to play or pause, and one that stops it. Its background is flat and not of
+/// glass, since it stands on the page and nothing scrolls behind it.
 struct PlayingBar: View {
   let player: Player
   let recording: PlayableRecording
@@ -226,8 +226,9 @@ struct PlayingBar: View {
   /// What tapping the name does, for VoiceOver.
   let hint: String
 
-  /// Called when the person taps the name, or `nil` for a shared Recording
-  /// that is closed and still being saved, which has none until it is.
+  /// Called when the person taps the name: opens the Recording or, on its own page, goes back
+  /// to the player. It is `nil` for a shared Recording that is closed and still being saved,
+  /// which has no page until it is.
   let open: (() -> Void)?
 
   var body: some View {
@@ -251,6 +252,8 @@ struct PlayingBar: View {
         }
         .buttonStyle(.plain)
         .disabled(open == nil)
+        // The buttons beside it say only what they do.
+        .accessibilityValue(player.isPlaying ? "Playing" : "Paused")
         .accessibilityHint(hint)
         PlayPauseButton(isPlaying: player.isPlaying, isFilled: false) {
           player.resume()
@@ -260,8 +263,8 @@ struct PlayingBar: View {
         PlayerButton(title: "Stop Playing", systemImage: "xmark") { player.stop() }
       }
     }
-    .padding(.leading, Theme.Distance.noticeInset)
-    .padding(.trailing, Theme.Distance.rowLines)
+    .padding(.leading, Theme.Distance.playingInset)
+    .padding(.trailing, Theme.Distance.playingEnd)
     .background(Theme.fill, in: .rect(cornerRadius: Theme.Corner.playing))
     // Large enough, and beyond it there would be little left of the name.
     .dynamicTypeSize(...DynamicTypeSize.accessibility2)

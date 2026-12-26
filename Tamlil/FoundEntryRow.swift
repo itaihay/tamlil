@@ -37,10 +37,8 @@ struct FoundEntryRow: View {
   /// time goes above it, where it does not take half of the width.
   private var line: some View {
     let isLarge = typeSize.isAccessibilitySize
-    let layout =
-      isLarge
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideTime))
+    let layout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.besideTime)
     return layout {
       Text(spoken.firstSegment.startText)
         .font(Theme.Style.time)

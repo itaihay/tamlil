@@ -16,6 +16,9 @@ struct TagsSheet: View {
   /// Whether the last change could not be written for every Entry.
   @State private var hasFailed = false
 
+  private let failureText =
+    "Not every recording was changed. Check that there is enough free space."
+
   @FocusState private var isTyping: Bool
 
   var body: some View {
@@ -44,7 +47,7 @@ struct TagsSheet: View {
           }
         } footer: {
           if hasFailed {
-            Text("Not every recording was changed. Check that there is enough free space.")
+            Text(failureText)
               .foregroundStyle(Theme.warning)
           } else if tags.isEmpty, newTag == nil {
             Text("Type a name to make your first tag.")
@@ -130,6 +133,7 @@ struct TagsSheet: View {
       // Nothing was typed, and so nothing is made.
     } catch {
       withSystemAnimation { hasFailed = true }
+      AccessibilityNotification.Announcement(failureText).post()
     }
   }
 }

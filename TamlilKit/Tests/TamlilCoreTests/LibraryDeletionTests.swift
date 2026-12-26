@@ -10,7 +10,7 @@ import TamlilCore
 extension LibraryTests {
   // MARK: Deleting several at once
 
-  /// Guard the queue when several Entries go at once: the running one stops, those
+  /// Guard the Line when several Entries go at once: the running one stops, those
   /// waiting among them never start, and the next one that is left does.
   @Test func deletesSeveralEntriesAndMovesOn() async throws {
     defer { removeRoot() }

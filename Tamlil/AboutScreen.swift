@@ -99,7 +99,7 @@ struct AboutScreen: View {
     }
     .sheetBackground()
     .noticesAtTop(isOnRaised: true)
-    .playingAtBottom()
+    .playingAtBottom(isOnRaised: true)
     .navigationTitle("About")
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -109,10 +109,7 @@ struct AboutScreen: View {
   /// Not with the system's `LabeledContent`, which makes the row far too high with a symbol
   /// in it.
   private var status: some View {
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+    let layout = typeSize.sideBySide(alignment: .firstTextBaseline)
     return layout {
       Text("Status")
         .foregroundStyle(Theme.ink)

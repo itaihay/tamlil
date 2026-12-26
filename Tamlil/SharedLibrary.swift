@@ -14,5 +14,13 @@ enum SharedLibrary {
   static let library = Library(
     directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled,
     line: SharedLine.line, player: SharedPlayer.player,
-    writer: StandInWriter())
+    writer: writer)
+
+  /// What writes Summaries. Until there is a model for it (#93) that is a stand-in, which
+  /// only someone building the app gets to see.
+  #if DEBUG
+    private static let writer: (any SummaryWriter)? = StandInWriter()
+  #else
+    private static let writer: (any SummaryWriter)? = nil
+  #endif
 }

@@ -15,7 +15,7 @@ struct SummaryTests {
     let summary = summary("## תקציר\nנקבע תאריך.\n\n## משימות\n- דנה: להזמין אולם.\n* יואב: לאשר.")
 
     #expect(
-      summary.blocks == [
+      summary.elements == [
         .heading("תקציר"), .paragraph("נקבע תאריך."), .heading("משימות"),
         .item("דנה: להזמין אולם."), .item("יואב: לאשר."),
       ])
@@ -25,7 +25,7 @@ struct SummaryTests {
   /// has no space after it.
   @Test func leavesMarksInSentencesAlone() {
     #expect(
-      summary("#5 בתור\n-10 מעלות\nא - ב").blocks
+      summary("#5 בתור\n-10 מעלות\nא - ב").elements
         == [.paragraph("#5 בתור"), .paragraph("-10 מעלות"), .paragraph("א - ב")])
   }
 

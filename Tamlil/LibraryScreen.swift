@@ -19,55 +19,7 @@ struct LibraryScreen: View {
     /// It is empty when several things are concerned.
     let name: String
 
-    let reason: Reason
-  }
-
-  /// Why nothing was saved of a file the person added, or something was not
-  /// deleted, moved or changed.
-  private enum Reason {
-    /// This Entry already holds the file.
-    case alreadySaved(Entry.ID)
-    case notAdded(AdditionFailure)
-    /// This Entry could not be deleted.
-    case notDeleted(Entry.ID)
-    case folderNotDeleted(FolderFailure)
-    /// One Entry or Folder stayed where it was.
-    case notMoved(FolderFailure)
-    /// Several stayed where they were, or some of them did.
-    case notAllMoved(FolderFailure)
-    /// Several things were to be deleted, and some of them or all are still there.
-    case notAllDeleted(FolderFailure)
-    /// A Tag may still have its old name, or still be, on some Entries.
-    case tagNotRenamed
-    case tagNotRemoved
-
-    /// The Entry it is about, without which there is nothing left to say.
-    var entry: Entry.ID? {
-      switch self {
-      case .alreadySaved(let id), .notDeleted(let id): id
-      case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted,
-        .tagNotRenamed, .tagNotRemoved:
-        nil
-      }
-    }
-
-    /// Whether it tells how sorting into Folders went, which the next change to
-    /// them makes old news.
-    var isAboutFolders: Bool {
-      switch self {
-      case .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted: true
-      case .alreadySaved, .notAdded, .notDeleted, .tagNotRenamed, .tagNotRemoved: false
-      }
-    }
-
-    /// Whether it tells how changing a Tag went, which the next change to one makes
-    /// old news.
-    var isAboutTags: Bool {
-      switch self {
-      case .tagNotRenamed, .tagNotRemoved: true
-      default: false
-      }
-    }
+    let reason: NoticeReason
   }
 
   /// What the person is giving a name in the dialog, as it was when that opened.
@@ -97,19 +49,16 @@ struct LibraryScreen: View {
 
   /// What the person is asked about deleting, as it was when they were.
   private enum DeletionCandidate {
-    case entry(Entry)
-    case folder(Folder)
+    /// Entries and Folders, and what deleting them comes to. One thing alone is asked about
+    /// by its name.
+    case contents(Set<LibraryContent>, Deletion, name: String?)
     /// A Tag, which goes from every Entry and takes none with it.
     case tag(Tag)
-    /// Several things at once, and what that comes to.
-    case several(Set<LibraryContent>, Deletion)
 
     var question: String {
       switch self {
-      case .entry(let entry): "Delete \(quoted(entry.name))?"
-      case .folder(let folder): "Delete \(quoted(folder.name))?"
+      case .contents(_, let deletion, let name): deletion.question(naming: name)
       case .tag(let tag): "Remove \(quoted(tag.name))?"
-      case .several(_, let deletion): deletion.question
       }
     }
   }
@@ -294,23 +243,16 @@ struct LibraryScreen: View {
       presenting: deletionCandidate
     ) { candidate in
       switch candidate {
-      case .entry(let entry):
-        Button("Delete", role: .destructive) { delete(entry) }
-      case .folder(let folder) where folder.isEmpty:
-        Button("Delete", role: .destructive) { delete(folder, withContents: false) }
-      case .folder(let folder):
-        let contents = folder.entryCount > 0 ? "Recordings" : "Folders"
-        Button("Keep \(contents)") { delete(folder, withContents: false) }
-        Button("Delete \(contents)", role: .destructive) { delete(folder, withContents: true) }
-      case .tag(let tag):
-        Button("Remove", role: .destructive) { remove(tag) }
-      case .several(let contents, let deletion):
+      case .contents(let contents, let deletion, let name):
         if deletion.offersToKeep {
-          Button(deletion.keepText) { delete(contents, keepingContents: true) }
+          Button(deletion.keepText) { delete(contents, named: name, keepingContents: true) }
         }
         Button(deletion.deleteText, role: .destructive) {
-          delete(contents, keepingContents: false)
+          // What has nothing in it as far as the person knows takes nothing with it.
+          delete(contents, named: name, keepingContents: !deletion.offersToKeep)
         }
+      case .tag(let tag):
+        Button("Remove", role: .destructive) { remove(tag) }
       }
       Button("Cancel", role: .cancel) {}
     } message: { candidate in
@@ -389,12 +331,7 @@ struct LibraryScreen: View {
       }
       // A file may have been added to the Folder since the person was told how
       // many Entries they would delete with it.
-      if case .folder(let folder) = deletionCandidate,
-        library.folder(folder.id)?.entryCount != folder.entryCount
-      {
-        isConfirmingDeletion = false
-      }
-      if case .several(let contents, let deletion) = deletionCandidate,
+      if case .contents(let contents, let deletion, _) = deletionCandidate,
         library.deletion(entries: contents.entries, folders: contents.folders) != deletion
       {
         isConfirmingDeletion = false
@@ -470,7 +407,10 @@ struct LibraryScreen: View {
   private var shownNotices: [NoticeContent] {
     var shown = notices.map { notice in
       NoticeContent(
-        id: notice.id.uuidString, text: text(of: notice), action: action(for: notice),
+        id: notice.id.uuidString,
+        text: notice.reason.text(
+          about: notice.name, entryName: notice.reason.entry.flatMap(entry)?.name),
+        remedy: jumpToEntry(from: notice),
         dismiss: { dismiss(notice) })
     }
     if let text = loader.status.notice {
@@ -482,9 +422,9 @@ struct LibraryScreen: View {
 
   /// Offer to show the Entry that already holds the file `notice` is about, if it is
   /// about one.
-  private func action(for notice: Notice) -> NoticeContent.Action? {
+  private func jumpToEntry(from notice: Notice) -> NoticeContent.Remedy? {
     guard case .alreadySaved(let existing) = notice.reason else { return nil }
-    return NoticeContent.Action(title: "Jump to Entry") {
+    return NoticeContent.Remedy(title: "Jump to Entry") {
       dismiss(notice)
       highlighted = existing
     }
@@ -544,24 +484,15 @@ struct LibraryScreen: View {
       if let folder = library.folder(id) { startNaming(.folder(folder)) }
     case .rename(.entry(let id)):
       if let entry = entry(id) { startNaming(.entry(entry)) }
-    case .delete(.folder(let id)):
-      if let folder = library.folder(id) { confirmDeletion(of: .folder(folder)) }
-    case .delete(.entry(let id)):
-      if let entry = entry(id) { confirmDeletion(of: .entry(entry)) }
+    case .delete(let content):
+      if name(of: content) != nil { confirmDeletion(of: [content]) }
     case .move(let content): startMoving([content], from: place)
     case .tag(let id): startTagging([id])
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
     case .moveSelection: startMoving(selection, from: place)
     case .tagSelection: startTagging(selection.entries)
-    case .deleteSelection:
-      // One thing alone is asked about by its name.
-      if selection.count == 1, let only = selection.first {
-        handle(.delete(only), in: place)
-      } else {
-        let deletion = library.deletion(entries: selection.entries, folders: selection.folders)
-        confirmDeletion(of: .several(selection, deletion))
-      }
+    case .deleteSelection: confirmDeletion(of: selection)
     }
   }
 
@@ -612,22 +543,19 @@ struct LibraryScreen: View {
   /// Say what deleting `candidate` would do.
   private func deletionExplanation(for candidate: DeletionCandidate) -> String {
     switch candidate {
-    case .entry:
-      "Its audio and transcript will be removed from Tamlil. This can't be undone."
-    case .folder(let folder) where folder.isEmpty:
-      "The folder is empty."
-    case .folder(let folder) where folder.entryCount == 0:
-      "It holds no recordings, only other folders. If you keep them, they move up one level."
-    case .folder(let folder):
-      "It holds \(folder.recordingCountText). If you keep what is in it, that moves up one level. "
-        + "If you delete it, the audio and transcripts are removed from Tamlil, which can't be "
-        + "undone."
+    case .contents(_, let deletion, _):
+      deletion.explanation
     case .tag(let tag):
       "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
         + "recording is deleted."
-    case .several(_, let deletion):
-      deletion.explanation
     }
+  }
+
+  private func confirmDeletion(of contents: Set<LibraryContent>) {
+    confirmDeletion(
+      of: .contents(
+        contents, library.deletion(entries: contents.entries, folders: contents.folders),
+        name: onlyName(of: contents)))
   }
 
   private func confirmDeletion(of candidate: DeletionCandidate) {
@@ -636,33 +564,19 @@ struct LibraryScreen: View {
     isConfirmingDeletion = true
   }
 
-  /// Delete `entry` from the Library, and say so if it could not be. Selecting ends
-  /// with it, if that is how it was chosen.
-  private func delete(_ entry: Entry) {
-    do {
-      try withSystemAnimation {
-        isSelecting = false
-        try library.delete(entry.id)
-      }
-    } catch {
-      notices.append(Notice(name: entry.name, reason: .notDeleted(entry.id)))
-    }
-  }
-
-  /// Delete `folder`, moving what is in it up one level unless that is to be
-  /// deleted too, and say so if it could not be done.
-  private func delete(_ folder: Folder, withContents: Bool) {
-    if let failure = failureToDelete([.folder(folder.id)], keepingContents: !withContents) {
-      notices.append(Notice(name: folder.name, reason: .folderNotDeleted(failure)))
-    }
-  }
-
   /// Delete everything in `contents`, moving what is in its Folders up one level if that
-  /// is to be kept, and say so if it could not all be done.
-  private func delete(_ contents: Set<LibraryContent>, keepingContents: Bool) {
-    if let failure = failureToDelete(contents, keepingContents: keepingContents) {
-      notices.append(Notice(name: "", reason: .notAllDeleted(failure)))
+  /// is to be kept, and say so if it could not all be done. `name` is that of one thing alone.
+  private func delete(_ contents: Set<LibraryContent>, named name: String?, keepingContents: Bool) {
+    guard let failure = failureToDelete(contents, keepingContents: keepingContents) else { return }
+    let reason: NoticeReason
+    if contents.count > 1 {
+      reason = .notAllDeleted(failure)
+    } else if let id = contents.entries.first {
+      reason = .notDeleted(id)
+    } else {
+      reason = .folderNotDeleted(failure)
     }
+    notices.append(Notice(name: name ?? "", reason: reason))
   }
 
   /// Delete everything in `contents`, end selecting, and return why it was not all done,
@@ -698,7 +612,7 @@ struct LibraryScreen: View {
   /// be.
   private func move(_ moving: Moving, to place: Folder.ID?) {
     // Asked for now, while each is where it was.
-    let name = moving.contents.count == 1 ? moving.contents.first.flatMap(name(of:)) : nil
+    let name = onlyName(of: moving.contents)
     self.moving = nil
     isSelecting = false
     notices.removeAll { $0.reason.isAboutFolders }
@@ -711,6 +625,11 @@ struct LibraryScreen: View {
     }
   }
 
+  /// Return the name of the one thing in `contents`, or `nil` if there are several.
+  private func onlyName(of contents: Set<LibraryContent>) -> String? {
+    contents.count == 1 ? contents.first.flatMap(name(of:)) : nil
+  }
+
   private func name(of content: LibraryContent) -> String? {
     switch content {
     case .entry(let id): entry(id)?.name
@@ -720,48 +639,6 @@ struct LibraryScreen: View {
 
   private func dismiss(_ notice: Notice) {
     notices.removeAll { $0.id == notice.id }
-  }
-
-  /// Say what `notice` is about, with the name its Entry has by now.
-  private func text(of notice: Notice) -> String {
-    let entry = library.entries.first { $0.id == notice.reason.entry }
-    let entryName = entry?.name ?? notice.name
-    switch notice.reason {
-    case .alreadySaved:
-      return alreadySavedText(notice.name, as: entryName)
-    case .notAdded(let failure):
-      return "\(quoted(notice.name)) wasn't added. \(failure.message)"
-    case .notDeleted:
-      return "\(quoted(entryName)) couldn't be deleted."
-    case .folderNotDeleted(.notWritten):
-      return "\(quoted(notice.name)) couldn't be deleted. What is left of it is still there."
-    case .folderNotDeleted(let failure):
-      return "\(quoted(notice.name)) wasn't deleted. \(failure.message)\(remedy(for: failure))"
-    case .notAllDeleted(.notWritten):
-      return "Not everything was deleted. What is left is still there."
-    case .notAllDeleted(let failure):
-      return "Nothing was deleted. \(failure.message)\(remedy(for: failure))"
-    case .notMoved(let failure):
-      return "\(quoted(notice.name)) wasn't moved. \(failure.message)"
-    case .notAllMoved(.notWritten):
-      return "Not everything was moved. \(FolderFailure.notWritten.message)"
-    case .notAllMoved(let failure):
-      return "Nothing was moved. \(failure.message)"
-    case .tagNotRenamed:
-      return "\(quoted(notice.name)) wasn't renamed on every recording. Check that there is enough "
-        + "free space, then rename it again."
-    case .tagNotRemoved:
-      return
-        "\(quoted(notice.name)) wasn't removed from every recording. Check that there is enough "
-        + "free space, then remove it again."
-    }
-  }
-
-  /// Say how to get past a `failure` to delete a Folder and keep what is in it, after a
-  /// space, or nothing if there is no more to say.
-  private func remedy(for failure: FolderFailure) -> String {
-    guard case .namesTaken(let names) = failure else { return "" }
-    return names.count == 1 ? " Rename one of the two first." : " Rename one of each two first."
   }
 
   /// Open the dialog that names `naming`, with its present name filled in, if the list it
