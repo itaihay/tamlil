@@ -1,10 +1,10 @@
 import Foundation
+import TamlilCore
 import Testing
 
 @testable import Tamlil
 
-/// Specify the credit that the speech model's CC-BY-4.0 licence requires the
-/// app to carry.
+/// Specify the credits that the licences of the models require the app to carry.
 @Suite struct ModelCreditTests {
   /// Guard the credit against naming a model other than the one that ships.
   ///
@@ -19,6 +19,15 @@ import Testing
     // repository separates them with a slash, so the two are read apart.
     #expect(ModelCredit.speechModel.name == parts.joined(separator: " "))
     #expect(ModelCredit.speechModel.page.absoluteString == "https://huggingface.co/\(repository)")
+  }
+
+  /// Guard the credit of the summary model against naming another than the one that is
+  /// downloaded.
+  @Test func namesTheSummaryModelThatIsDownloaded() {
+    let repository = PinnedModel.summary.id.repository
+    #expect(
+      ModelCredit.summaryModel.page.absoluteString == "https://huggingface.co/\(repository)")
+    #expect(ModelCredit.summaryModel.name == repository.replacing("/", with: " "))
   }
 
   /// Guard the two lines of the About page that credit the model, so that the licence, and

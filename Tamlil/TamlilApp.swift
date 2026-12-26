@@ -28,11 +28,17 @@ struct TamlilApp: App {
       )
       .tint(Theme.blue)
       .environment(textSize)
+      .environment(SharedSummaryModel.download)
       .task { await SharedLine.loader.load() }
+      .task {
+        if SharedLibrary.library.canSummarize { SharedSummaryModel.download.start() }
+      }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {
         switch scenePhase {
-        case .active: SharedLine.line.returnedToForeground()
+        case .active:
+          SharedLine.line.returnedToForeground()
+          SharedSummaryModel.download.returnedToForeground()
         // Not when it is only inactive, as it is while Control Center is open or
         // a notification is pulled down.
         case .background: SharedPlayer.player.pause()

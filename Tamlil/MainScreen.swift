@@ -22,6 +22,8 @@ struct MainScreen: View {
     let text: UnsavedText
   }
 
+  @Environment(ModelDownload.self) private var summaryModel
+
   let library: Library<SpeechModel>
   let line: Line<SpeechModel>
   let loader: ModelLoader<Transcriber<SpeechModel>>
@@ -103,6 +105,7 @@ struct MainScreen: View {
           ? "It is still being transcribed. Its text will be lost."
           : "Its transcript isn't saved to the Library, and will be lost.")
     }
+    .askingForCellular(summaryModel)
     // Asked on appearing too, for a Recording whose sharing launched the app.
     .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }

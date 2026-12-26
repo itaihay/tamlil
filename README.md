@@ -219,6 +219,13 @@ A shared Recording can be summarized before it is saved. **Save to Library** kee
 Summary with it, also one that is still being made, and closing it without saving loses
 both.
 
+The model that writes them is not part of the app
+([ADR 0007](docs/adr/0007-download-the-summary-model.md)). It is downloaded
+once, by itself when Tamlil is first open on Wi-Fi. On cellular Tamlil says how large it is
+and waits for a yes or for Wi-Fi. Keep the app open meanwhile. If the download is cut off,
+it goes on from there the next time. Until the model is there, **Summary** shows how far the
+download is, or offers to start it or try again. After that no internet is needed.
+
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is
@@ -340,7 +347,7 @@ and you are told. Doing the same again finishes it.
 
 ## Use from Shortcuts
 
-Tamlil offers Shortcuts one Action, **Transcribe Recording**: a shortcut
+Tamlil offers Shortcuts two Actions. With **Transcribe Recording**, a shortcut
 hands it a Recording and receives the Transcript as text. **Include
 Timestamps**, on by default, chooses between the timestamped lines the screen
 shows and the same lines without the prefix. It does not follow the options
@@ -363,6 +370,12 @@ The Action saves nothing to the Library. Both are transcribed through the one
 Line, so their Transcriptions never run at the same time: a shortcut run while
 the app is already transcribing is next once that is done, and an Entry waits
 for a shortcut's in the same way.
+
+With **Summarize Text**, a shortcut hands Tamlil any text, such as what
+**Transcribe Recording** returned, and receives its Summary as text. **What It Is**, which
+can be left empty, is what the app asks for before it summarizes. It runs in the same way,
+waits in the same Line and saves nothing either. It fails if there is no text, and if the
+summary model is not on the phone, which it does not download: open Tamlil for that.
 
 ## Build and run
 
