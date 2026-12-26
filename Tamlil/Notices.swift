@@ -14,8 +14,8 @@ struct NoticeContent: Identifiable {
     case underway
   }
 
-  /// A way of acting on it.
-  struct Action {
+  /// What the person can do about it.
+  struct Remedy {
     let title: String
     let perform: () -> Void
   }
@@ -25,7 +25,7 @@ struct NoticeContent: Identifiable {
 
   let text: String
   var kind = Kind.problem
-  var action: Action?
+  var remedy: Remedy?
 
   /// Called when the person dismisses it, or `nil` for one that goes away by itself.
   var dismiss: (() -> Void)?
@@ -184,8 +184,8 @@ private struct NoticeBox: View {
       Text(notice.text)
         .foregroundStyle(Theme.ink)
         .fixedSize(horizontal: false, vertical: true)
-      if let action = notice.action {
-        Button(action.title, action: action.perform)
+      if let remedy = notice.remedy {
+        Button(remedy.title, action: remedy.perform)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

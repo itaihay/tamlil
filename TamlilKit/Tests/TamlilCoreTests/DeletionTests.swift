@@ -1,7 +1,7 @@
 import TamlilCore
 import Testing
 
-/// Specify what a person is asked before several things are deleted at once.
+/// Specify what a person is asked before anything is deleted.
 @Suite struct DeletionTests {
   private func deletion(
     entries: Int = 0, folders: Int = 0, innerEntries: Int = 0, innerFolders: Int = 0
@@ -11,11 +11,28 @@ import Testing
       innerFolderCount: innerFolders)
   }
 
+  /// Guard one thing alone, which is asked about by its name, whichever way that is read.
+  @Test func asksAboutOneThingByItsName() {
+    let entry = deletion(entries: 1)
+    #expect(entry.question(naming: "פגישה") == "Delete “\u{2068}פגישה\u{2069}”?")
+    #expect(
+      entry.explanation
+        == "Its audio and transcript will be removed from Tamlil. This can't be undone.")
+
+    let folder = deletion(folders: 1, innerEntries: 1)
+    #expect(folder.question(naming: "Work") == "Delete “\u{2068}Work\u{2069}”?")
+    #expect(
+      folder.explanation
+        == "It holds 1 recording. If you keep what is in it, that moves up one level. If you "
+        + "delete it, the audio and transcripts are removed from Tamlil, which can't be undone.")
+    #expect(deletion(folders: 1).explanation == "The folder is empty.")
+  }
+
   /// Guard Entries alone: one question, with how many are gone for good.
   @Test func asksAboutEntries() {
     let deletion = deletion(entries: 3)
 
-    #expect(deletion.question == "Delete 3 Recordings?")
+    #expect(deletion.question() == "Delete 3 Recordings?")
     #expect(
       deletion.explanation
         == "Their audio and transcripts will be removed from Tamlil. This can't be undone.")
@@ -26,12 +43,12 @@ import Testing
   /// Guard Folders with nothing in them, about which there is nothing to choose.
   @Test func asksAboutEmptyFolders() {
     let alone = deletion(folders: 2)
-    #expect(alone.question == "Delete 2 Folders?")
+    #expect(alone.question() == "Delete 2 Folders?")
     #expect(alone.explanation == "The folders are empty.")
     #expect(!alone.offersToKeep)
 
     let besideEntries = deletion(entries: 2, folders: 1)
-    #expect(besideEntries.question == "Delete 2 Recordings and 1 Folder?")
+    #expect(besideEntries.question() == "Delete 2 Recordings and 1 Folder?")
     #expect(
       besideEntries.explanation
         == "The folder is empty. The audio and transcripts of the 2 recordings will be removed "
@@ -65,7 +82,7 @@ import Testing
   /// lines at a time. Both numbers are said.
   @Test func saysWhatIsGoneEitherWay() {
     let several = deletion(entries: 2, folders: 2, innerEntries: 5)
-    #expect(several.question == "Delete 2 Recordings and 2 Folders?")
+    #expect(several.question() == "Delete 2 Recordings and 2 Folders?")
     #expect(
       several.explanation
         == "2 recordings go for good either way. The rest moves up one level if you keep it. "
