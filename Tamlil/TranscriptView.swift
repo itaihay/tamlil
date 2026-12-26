@@ -33,6 +33,8 @@ struct TranscriptView<Actions: View>: View {
 
   @FocusState private var isTyping: Bool
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
     if transcript.segments.isEmpty {
       VStack(spacing: 16) {
@@ -67,25 +69,33 @@ struct TranscriptView<Actions: View>: View {
         // Out of the way of the keyboard, which leaves little room for the
         // lines as it is.
         if !isTyping {
-          // On lines of their own above and below Copy and Share, because they
-          // do not all fit beside each other on every phone.
-          Button(
-            includesTimestamps ? "Hide Timestamps" : "Show Timestamps", systemImage: "clock"
-          ) {
-            includeTimestamps(!includesTimestamps)
-          }
-          .buttonStyle(.bordered)
-
-          HStack(spacing: 24) {
-            Button("Copy", systemImage: "document.on.document") {
-              UIPasteboard.general.string = shown
+          let buttons = Group {
+            Button(
+              includesTimestamps ? "Hide Timestamps" : "Show Timestamps", systemImage: "clock"
+            ) {
+              includeTimestamps(!includesTimestamps)
             }
-            ShareLink(item: shown)
+            HStack(spacing: typeSize.isAccessibilitySize ? 8 : 24) {
+              Button("Copy", systemImage: "document.on.document") {
+                UIPasteboard.general.string = shown
+              }
+              ShareLink(item: shown)
+            }
+            actions
           }
           .buttonStyle(.bordered)
 
-          actions
-            .buttonStyle(.bordered)
+          if typeSize.isAccessibilitySize {
+            // Symbols on one line, since words this large would leave no room for
+            // the text.
+            HStack(spacing: 8) { buttons }
+              .labelStyle(.iconOnly)
+              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+          } else {
+            // Copy and Share between the others, because they do not all fit
+            // beside each other on every phone.
+            buttons
+          }
         }
       }
       .toolbar {

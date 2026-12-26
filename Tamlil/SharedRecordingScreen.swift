@@ -2,9 +2,17 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
+/// The text of a shared Recording that is not in the Library, and is lost when its
+/// screen closes.
+enum UnsavedText {
+  case beingRecognized
+  case finished
+}
+
 /// Follow the Transcription of one Recording shared from another app, and show its
 /// Transcript with the options chosen last and a button that saves both to the
-/// Library. Unless it is used nothing is saved (ADR 0003).
+/// Library. Unless it is used nothing is saved (ADR 0003). Meanwhile and after, the
+/// Recording can be played.
 struct SharedRecordingScreen: View {
   /// Where the screen stands with the Recording.
   private enum Stage {
@@ -30,7 +38,11 @@ struct SharedRecordingScreen: View {
   let recording: URL
   let transcription: Transcription
   let library: Library<SpeechModel>
+  let player: Player
   let sharedRecordings: SharedRecordings
+
+  /// Kept up to the text that closing the screen would lose, if any.
+  @Binding var unsavedText: UnsavedText?
 
   /// What the person has to be told when the Recording could not be saved, for
   /// the main screen to show, since this one may be closed by then.
@@ -58,19 +70,31 @@ struct SharedRecordingScreen: View {
 
   private var name: String { Entry.firstName(for: recording) }
 
+  private var textAtRisk: UnsavedText? {
+    switch stage {
+    case .transcribing: .beingRecognized
+    case .finished: place == .unknown || place == .notSaved ? .finished : nil
+    case .failed: nil
+    }
+  }
+
   var body: some View {
     NavigationStack {
-      content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .navigationTitle(name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          if !isTranscribing {
-            ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
-          }
+      VStack(spacing: 16) {
+        PlayerView(player: player, recording: .shared(recording), file: recording)
+        content
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .padding()
+      .navigationTitle(name)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if !isTranscribing {
+          ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
         }
+      }
     }
+    .onChange(of: textAtRisk, initial: true) { unsavedText = textAtRisk }
     .task { await follow() }
     // Begun beside the Transcription, to be over before it, and repeated
     // whenever an Entry is added or deleted.
@@ -142,9 +166,8 @@ struct SharedRecordingScreen: View {
     guard place == .notSaved else { return }
     place = .saving
     saveFailure = nil
-    let saving = sharedRecordings.hold(recording) { [library, recording, options] in
-      await library.save(recording, with: transcript, options: options.current)
-    }
+    let saving = sharedRecordings.save(
+      recording, with: transcript, options: options.current, to: library)
     Task { [library, options] in
       switch await saving.value {
       case .added(let entry):

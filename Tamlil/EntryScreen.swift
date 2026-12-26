@@ -2,10 +2,12 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Show one Entry: its Transcript, or where its Transcription stands, with the
-/// text recognized so far, and what can be done about it.
+/// Show one Entry: the player of its Recording, and below it its Transcript, or
+/// where its Transcription stands, with the text recognized so far, and what can be
+/// done about it.
 struct EntryScreen: View {
   let library: Library<SpeechModel>
+  let player: Player
   let id: Entry.ID
 
   /// The words to search its Transcript for from the start, if the person came
@@ -22,6 +24,9 @@ struct EntryScreen: View {
     if let entry = library.entries.first(where: { $0.id == id }) {
       VStack(spacing: 16) {
         tagsButton(for: entry)
+        if let audio = library.audio(of: id) {
+          PlayerView(player: player, recording: .entry(id), file: audio)
+        }
         content(of: entry)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
