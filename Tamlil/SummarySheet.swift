@@ -43,7 +43,8 @@ struct SummaryButton: View {
 }
 
 /// Show the Summary of a finished Recording. Without one, or to make it again, ask first, and
-/// then show how far it is and the text as it is written.
+/// then show how far it is and the text as it is written. While there is no model to write it,
+/// show how the download of that is getting on.
 ///
 /// Closing the sheet leaves a Summary that is being made to go on.
 struct SummarySheet: View {
@@ -62,6 +63,7 @@ struct SummarySheet: View {
   @State private var isAskingAgain = false
 
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(ModelDownload.self) private var model
 
   var body: some View {
     NavigationStack {
@@ -121,9 +123,20 @@ struct SummarySheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
       }
+    } else if model.downloaded == nil {
+      ModelDownloadView(download: model)
+        .navigationTitle("Summary")
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Close", action: backOut) }
+        }
     } else {
       question
     }
+  }
+
+  /// Go back to the Summary there is, or close the sheet without one.
+  private func backOut() {
+    if isAskingAgain { isAskingAgain = false } else { close() }
   }
 
   /// Ask whether to summarize the Recording, and what it was.
@@ -164,9 +177,7 @@ struct SummarySheet: View {
     .navigationTitle(isAskingAgain ? "Summarize Again?" : "Summarize Recording?")
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
-        Button("Cancel") {
-          if isAskingAgain { isAskingAgain = false } else { close() }
-        }
+        Button("Cancel", action: backOut)
       }
     }
   }
