@@ -107,10 +107,8 @@ struct SegmentParagraph: View {
     let font = Theme.Style.transcript(size, at: typeSize, isBold: weight == .bold)
 
     // In the largest text the time goes above, where it does not take half of the width.
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Distance.besideTime))
+    let layout = typeSize.sideBySide(
+      alignment: .firstTextBaseline, spacing: Theme.Distance.besideTime)
     layout {
       if let time {
         timeMark(time)

@@ -132,10 +132,7 @@ struct MoveScreen: View {
 
   /// Show one Folder with how many Entries it holds.
   private func row(for folder: Folder) -> some View {
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    let layout = typeSize.sideBySide(spacing: Theme.Distance.besideText)
     return layout {
       FolderLabel(name: folder.name)
         .frame(maxWidth: .infinity, alignment: .leading)

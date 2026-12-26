@@ -108,10 +108,7 @@ struct NewRecordingSheet: View {
   }
 
   private var placeRow: some View {
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
-      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    let layout = typeSize.sideBySide(spacing: Theme.Distance.besideText)
     return layout {
       settingLabel("Saved in", symbol: "folder")
         .frame(maxWidth: .infinity, alignment: .leading)
