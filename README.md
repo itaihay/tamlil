@@ -28,62 +28,87 @@ with "The speech model couldn't be loaded." above it.
 
 ## Use
 
+| The Library | In the dark | A Transcript | In the dark |
+| --- | --- | --- | --- |
+| <img src="docs/images/library.jpg" alt="The Library: Tags, Folders, and Recordings, one of them being transcribed" width="200"> | <img src="docs/images/library-dark.jpg" alt="The Library in the dark" width="200"> | <img src="docs/images/transcript.jpg" alt="A Transcript below the player, with the line being heard marked" width="200"> | <img src="docs/images/transcript-dark.jpg" alt="The Transcript in the dark" width="200"> |
+
+Two colours have a job each. Blue is what can be tapped. Violet is what was said: a
+Transcription that is running, a Match of a search, and a Recording that is not saved
+yet.
+
+### The Library
+
 The main page is the Library: the Recordings you added or saved, each with its
-Transcript. Your [Folders](#folders) come first, by name, and below them the
-Recordings that are in none, newest first. Once you use [Tags](#tags), they are
-in a row above both. While the Library is empty, the page says instead what Tamlil
-does and the three ways to bring a Recording in: a file, the share sheet of
-another app, and Shortcuts. **Add File** is then the large button at the bottom,
-and **New Folder** is in the menu at the top.
+Transcript. At the top is a row with your [Tags](#tags), once you use them. Below it
+come your [Folders](#folders), by name, and then the Recordings that are in none, newest
+first. Search and **Add** are at the bottom, and **Select** and a menu at the top.
+
+While the Library is empty, the page says instead what Tamlil does and the three ways to
+bring a Recording in: a file, the share sheet of another app, and Shortcuts. **Add File**
+is then the large button at the bottom, and **New Folder** is in the menu at the top.
+
+Each Recording has one Entry, named after its file until you rename it. It shows the
+first words of its Transcript, when it was added, how long it is, and its Tags. A
+finished one has no other mark. Any other says so at its end: **Waiting**, **Failed**,
+**Cancelled**, **Interrupted**, or how far it is if it is running, in a violet band with
+a line along its foot that grows. Entries are transcribed one at a time in the order they
+were added, whatever Folder they are in, and more can be added meanwhile.
+
+What could not be done is said in a notice at the top of the list, or of whatever page is
+open, and stays until you dismiss it. While the speech model is loading, or if it could
+not be loaded, a notice in the Library says so.
+
+### Adding a file
 
 Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3
 or wav Recording from Files. A sheet over the Library shows its name, length and
 size, the Folder it will be saved in, how many Recordings are ahead of it, if any
 are, and the option for its Transcription:
 
-- **Timestamps** chooses whether each line of the Transcript starts with its time.
+- **Timestamps** chooses whether each line of the Transcript has its time.
 
-The options start out as you chose them last, with timestamps on the first
-time. **Transcribe** saves the Recording and starts, and **Cancel**, or swiping the
-sheet down, saves nothing. Tamlil keeps its own copy, so the original can be
-moved or deleted.
+It starts out as you chose it last, and on the first time. **Transcribe** saves the
+Recording and starts. **Cancel**, or swiping the sheet down, saves nothing. Tamlil keeps
+its own copy, so the original can be moved or deleted.
 
-Each Recording has one Entry in the list, named after its file until you rename
-it, and shows when it was added, how long the Recording is, and its Tags. Once
-its Transcription is finished it also shows the first words of the Transcript,
-if there was any speech, and has no other mark. Any other says at its end that
-it is waiting, running, failed, cancelled or interrupted, and the running one
-stands out in a violet band, with a percentage and a line along its foot that
-grows. Entries are transcribed one at a time in the order they were added,
-whatever Folder they are in, and more can be added meanwhile.
+A file whose audio is already in the Library is not saved again, whatever its
+name: instead of the options, the sheet offers **Jump to Entry**, which opens the
+Folder it is in and shows where it is. One that cannot be read as audio is refused with
+"This recording's format isn't supported."
 
-Tap an Entry to open it:
+### Reading
 
-- A finished one is a page to read: its name, when it was added, how long it is,
-  its Folder and its Tags, and below them its Transcript, set in Frank Ruhl
-  Libre. Each Segment is a paragraph with the time at which it starts beside it,
-  such as `0:03`, or `1:02:45` past an hour. A Segment ends wherever the engine
-  detects a pause, and after 20 seconds of speech without one. In the bar at the
-  bottom, **Text Options** (the letters) shows or hides the timestamps, for this
-  Entry alone, and sets the **Text Size** of every Transcript, on top of the
-  phone's own. Touch and hold a Segment to select part of it and copy that as plain
-  text. Playing can start [from any of them](#playing-from-a-line). **Copy** puts the text on the clipboard, and **Share** hands it to
-  the system share sheet, with one Segment per line. With timestamps shown, each
-  line starts with its time in brackets, such as `[0:03]`. A Recording with no
-  speech in it shows "No speech found".
-- A running one has the same page. Below its name a percentage and a bar show how
-  far it is, and below them its text appears as it is recognized. Finished Segments
-  stay as they are, and the line still being spoken, shown dimmed, grows and may
-  change until its Segment ends. The page follows new text until you scroll back,
-  and follows again once you return to the end. The percentage is then also under
-  the name at the top of the screen. The finished Transcript takes the place of the
-  live text where you are reading.
-- A waiting one says that it is waiting its turn. It and a running one offer
-  **Cancel Transcription** in the bar at the bottom, which discards whatever was
-  recognized so far.
-- One that failed, was cancelled or was interrupted says what happened, and that the
+Tap an Entry to open it. Its name is the heading, with when it was added, how long it is,
+its Folder and its Tags. Tap the name to rename it, and the Tags to change them. Below is
+the [player](#playing), and then the text:
+
+- **A finished one** has its Transcript, set in Frank Ruhl Libre. Each Segment is a
+  paragraph with the time at which it starts beside it, such as `0:03`, or `1:02:45`
+  past an hour. Tap the time to [play from there](#playing-from-a-line). A Segment ends
+  wherever the engine detects a pause, and after 20 seconds of speech without one. Touch
+  and hold it to select part of it and copy that as plain text. A Recording with no
+  speech in it says "No speech found".
+- **A running one** shows how far it is as a percentage and a bar, and below them the
+  text as it is recognized. Finished Segments stay as they are, and the line still being
+  spoken, dimmed and with an ellipsis at its end, may change until its Segment ends. The page follows new text
+  until you scroll back, and follows again once you return to the end. The percentage is
+  then also under the name at the top of the screen. The finished Transcript takes the
+  place of the live text where you are reading.
+- **A waiting one** says that it is waiting its turn. It and a running one have **Cancel
+  Transcription** at the bottom, which discards whatever was recognized so far.
+- **One that failed, was cancelled or was interrupted** says what happened, and that the
   Recording is safe. **Try Again** uses the saved audio and goes ahead of the Entries
   that are waiting.
+
+A bar at the bottom of a Transcript has what can be done with it:
+
+- **Copy** puts the text on the clipboard, and **Share** hands it to the system share
+  sheet, with one Segment per line. With timestamps shown, each line starts with its
+  time in brackets, such as `[0:03]`.
+- **Text Options** (the letters) shows or hides the timestamps, for this Entry alone,
+  and sets the **Text Size** of every Transcript, on top of the phone's own.
+
+### Searching
 
 To find an Entry, type in the search field at the bottom. It looks through the
 names of all Entries in the Folder that is open and in its inner Folders, or in
@@ -101,25 +126,25 @@ the magnifying glass above it. The search opens at the bottom, in place of the
 bar with **Copy** and **Share**, and stays above the keyboard while you type. Every
 Match is marked in light violet and the current one in solid violet, with a count
 such as "2 of 7" and arrows to the previous and the next, which go around at either
-end. The cross closes the search and brings the bar back, with **Save to Library** if the
-Recording is a shared one. While the Recording plays, the line being heard is marked in
-blue, and the text stays with the search. There is no search in text that is still being recognized.
+end. The cross closes the search and brings the bar back. While the Recording plays, the
+line being heard stays marked in blue, and the text stays with the search. There is no
+search in text that is still being recognized.
 
 Both searches follow the same rules:
 
-- Letters are found anywhere in a word, so "שלום" finds "השלום", and also
-  "תשלום".
-- Several words are found only as one phrase, in the order typed, even if a pause
-  split it across lines.
-- Punctuation, vowel points and upper or lower case make no difference, a hyphen
-  is the same as a space, and a final letter is the same as its ordinary form.
+- Letters are found anywhere in a word, so "שלום" finds "השלום", and also "תשלום".
+- Several words are found only as one phrase, in the order typed, even if a pause split
+  it across lines.
+- Punctuation, vowel points and upper or lower case make no difference, a hyphen is the
+  same as a space, and a final letter is the same as its ordinary form.
 - Only what was said is searched, and not the timestamps.
 
-To rename an Entry, touch and hold it in the list, or tap its name at the top
-of its own screen, and choose **Rename**. The menu at the top of a Transcript
-has it too. This works at any time, and does not
-disturb a Transcription that is waiting or running. Two Entries may have the
-same name.
+### Renaming, deleting and doing several at once
+
+To rename an Entry, touch and hold it in the list, or tap its name on its own page, and
+choose **Rename**. The menu at the top of that page has it too. This works at any time,
+and does not disturb a Transcription that is waiting or running. Two Entries may have
+the same name.
 
 To delete an Entry, swipe its row to the left, or touch and hold it, and choose
 **Delete**. Once you confirm, its audio and Transcripts are removed for good. If
@@ -131,6 +156,8 @@ you want or **Select All**, and choose **Move**, **Tags** or **Delete** at the b
 **Delete** asks once for everything, and says how many Recordings will be gone for
 good. If a Folder among them holds anything, you choose whether to keep that.
 
+### In the background
+
 Transcriptions carry on when you switch to another app or lock the phone, until
 every Entry has had its turn. The system shows their progress meanwhile, with a
 way to cancel. It may also end them early, for instance when resources run
@@ -139,11 +166,6 @@ being transcribed is marked as interrupted, and those waiting continue when you
 open Tamlil again. If the system declines to run Tamlil in the background at
 all, Transcriptions run while the app is open. Closing Tamlil in the app
 switcher stops them.
-
-A file whose audio is already in the Library is not saved again, whatever its
-name: instead of the options, the sheet offers **Jump to Entry**, which opens the
-Folder it is in and shows where it is. One that cannot be read as audio is refused with "This
-recording's format isn't supported."
 
 The Library is still there after the app is closed, and is part of the
 phone's backup. Entries that were waiting continue at the next launch. One
@@ -156,28 +178,30 @@ After an update from a version that did not show them, the lengths and first wor
 the Recordings you already have appear by themselves shortly after Tamlil is opened.
 Nothing is transcribed again.
 
+### Sharing a Recording to Tamlil
+
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
 the Transcription at once, with the options you chose last for a file. It opens
 above the Library on the same page as an Entry, called **Shared Recording**, with
 the same progress, live text and **Cancel Transcription**, which closes it. Below its
-name are its length and, in violet, **Not saved**. If you were
+name are its length and, in violet, **Not saved**. If it cannot be transcribed, the page
+says why, and there is nothing to save. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
 or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
 is closed too, and what you had already tapped there stays.
 
 A shared Recording is not saved by itself (see [ADR
-0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is
-transcribed, **Save to Library**, the blue button beside **Copy**, **Share** and
-**Text Options** at the bottom, adds an Entry to
-the main page with its audio and its Transcript, with timestamps shown or hidden
-as they are on the screen, and without transcribing it again. The button then
-says **Saved to Library**, and "Not saved" is gone. A Recording with no
-speech in it can be saved too. If the Library already holds the same audio, nothing is added, and the button is
-**Jump to Entry** instead, which closes the screen and shows where it is. If you
-save nothing, the Transcript is gone once you tap **Done**, and so is the copy
-of the audio that Tamlil works on. A copy left behind because the app was closed
-is deleted the next time it starts.
+0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is transcribed, **Save
+to Library**, the blue button at the bottom beside the symbols for Copy, Share and Text
+Options, adds an Entry to the main page with its audio and its Transcript, with
+timestamps shown or hidden as they are on the screen, and without transcribing it again.
+The button then says **Saved to Library**, and "Not saved" is gone. A Recording with no
+speech in it can be saved too. If the Library already holds the same audio, nothing is
+added, and the button is **Jump to Entry** instead, which closes the screen and shows
+where it is. If you save nothing, the Transcript is gone once you tap **Done**, and so
+is the copy of the audio that Tamlil works on. A copy left behind because the app was
+closed is deleted the next time it starts.
 
 A Recording shared while any other is waiting or being transcribed, whether in
 the Library, on the screen or by a shortcut, is refused with a message, and the
@@ -185,35 +209,34 @@ others carry on. A shared Recording too is transcribed while you are in another
 app, and if that is ended early the screen shows "Transcription was interrupted.
 Open Tamlil to transcribe this recording."
 
-What could not be done is said in a notice at the top of the screen, which stays
-until you dismiss it. While the speech model is loading, or if it could not be
-loaded, a notice in the Library says so.
+### About
 
 **About**, in the menu at the top of the Library and of every Folder, credits the
 speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded. It also credits Frank Ruhl Libre, the typeface of the
+says whether it is loaded. It says that Tamlil sends nothing to a server, and leads to
+[Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
 ### Playing
 
-Every Recording that Tamlil holds can be played, whether its Transcription is
-waiting, running, finished or ended without a Transcript, and a shared one for as
-long as it is on the screen. The player is below the name and above the text: a button
-to play and pause, a slider that moves to any point between the time played and the
-total length, buttons to skip 15 seconds back or forward, and one that shows the speed and offers 0.75×, 1×, 1.25×, 1.5× and 2×.
-The speed applies to every Recording and is remembered. Playing is heard with the
-phone on silent too, and does not disturb a Transcription. If a Recording can't be
-played, the player says so, and the text can still be read. The player is part of the
-page, and scrolls away with it.
+Every Recording that Tamlil holds can be played, whether its Transcription is waiting,
+running, finished or ended without a Transcript, and a shared one for as long as it is
+on the screen. The player is below the name and above the text: a button to play and
+pause, a slider that moves to any point between the time played and the total length,
+buttons to skip 15 seconds back or forward, and one that shows the speed and offers
+0.75×, 1×, 1.25×, 1.5× and 2×. The speed applies to every Recording and is remembered.
+Playing is heard with the phone on silent too, and does not disturb a Transcription. If
+a Recording can't be played, the player says so, and the text can still be read. The
+player is part of the page, and scrolls away with it.
 
-One Recording plays at a time, and goes on when you leave its screen. On every
-other screen a small bar at the bottom, above what else is there, shows its name, which
-opens it, a button to pause it or play on, and one that stops it and closes the bar. On
-its own screen that bar is there once the player is scrolled away, and its name leads
-back up to the player. Opening another
-Recording changes nothing you hear until you press play there. If a shared
-Recording is on the screen and its text is not saved, tapping the name asks before
-closing it.
+One Recording plays at a time, and goes on when you leave its page. On every other page a
+small bar at the bottom, above what else is there, shows its name, which opens it, a
+button to pause it or play on, and one that stops it and closes the bar. On its own page
+that bar is there once the player is scrolled away, so that you can pause where you are
+reading, and its name leads back up to the player. The sheets for a new file, for moving
+and for Tags do not have the bar. Opening another
+Recording changes nothing you hear until you press play there. If a shared Recording is
+on the screen and its text is not saved, tapping the name asks before closing it.
 
 Each Recording goes on from where you left it until Tamlil is closed, and then
 starts from the beginning. So does one that you play again after its end.
@@ -226,18 +249,17 @@ it plays on from its new Entry.
 #### Playing from a line
 
 In a finished Transcript, of an Entry or of a shared Recording, tap a line's
-timestamp to play from there. With timestamps shown or hidden, touch and hold a line
+time, in blue, to play from there. With timestamps shown or hidden, touch and hold a line
 and choose **Play from Here**, beside **Copy** in the menu of the selection. It plays
 from the start of the line, and not from the word. If another Recording is playing,
 this one takes over. With VoiceOver, **Play from Here** is among the actions of each
 line.
 
-The line being heard has a light blue wash behind its words and its time in bold blue,
-for as long as this Recording is playing or paused. If **Differentiate Without Color**
-is on in the phone's settings, there is a bar at its right edge too. In a pause between
-two lines it is the one before, before anybody has spoken it is none, and after the last
-words it stays the last. Where two overlap it is the one that started later. A Match of
-a search keeps its own colours inside it.
+The line being heard has a light blue wash behind its words, a blue bar at its right
+edge and its time in bold, for as long as this Recording is playing or paused. In a
+pause between two lines it is the one before, before anybody has spoken it is none, and
+after the last words it stays the last. Where two overlap it is the one that started
+later. A Match of a search keeps its own colours inside it.
 
 While the Recording plays, the text follows: it scrolls to keep that line in view. It
 does so from the start if you press play without having moved the text, when you play
@@ -264,25 +286,24 @@ one there. Folders can hold Folders, to any depth, and each opens a page like
 the main one. **Add File** saves to the Folder that is open. Two Folders in the
 same place cannot have the same name, whatever the case of its letters.
 
-A Folder's row shows how many Recordings are in it, inner Folders included, and how
-many of them are running or waiting. **Needs attention** means that a Transcription
-failed or was interrupted, until you try it again or delete it.
+A Folder's row shows how many Recordings are in it, inner Folders included, or
+**Empty**, and how many of them are running or waiting. **Needs attention** means that a
+Transcription failed or was interrupted, until you try it again or delete it.
 
-- To move an Entry or a Folder, touch and hold it and choose **Move**, open the
-  place it should go to, and tap the button at the bottom, which names it, such as
-  **Move to Work**. **New Folder** is there too. To move several at once, tap
-  **Select** first. A Transcription that is waiting or
-  running is not disturbed.
-- To rename a Folder, touch and hold it and choose **Rename**.
-- To delete a Folder, swipe its row to the left, or touch and hold it, and
-  choose **Delete**. If it holds anything, you choose whether to keep that, which
-  moves it up one level, or delete it too.
+- To move an Entry or a Folder, touch and hold it and choose **Move**, open the place it
+  should go to, and tap the button at the bottom, which names it, such as **Move to
+  Work**. **New Folder** is there too. To move several at once, tap **Select** first. A
+  Transcription that is waiting or running is not disturbed.
+- To rename a Folder, touch and hold it and choose **Rename**, or open it and choose
+  **Rename Folder** in the menu at the top.
+- To delete a Folder, swipe its row to the left, or touch and hold it, and choose
+  **Delete**. If it holds anything, you choose whether to keep that, which moves it up
+  one level, or delete it too.
 
-If the list of Folders is ever lost or damaged, every Recording is on the main
-page. A damaged list, or one from a later version of Tamlil, is left as it is,
-and Folders cannot be made or changed while it is there.
-[ADR 0006](docs/adr/0006-record-folders-in-the-entry.md) describes how Folders
-are stored.
+If the list of Folders is ever lost or damaged, every Recording is on the main page. A
+damaged list, or one from a later version of Tamlil, is left as it is, and Folders
+cannot be made or changed while it is there. [ADR
+0006](docs/adr/0006-record-folders-in-the-entry.md) describes how Folders are stored.
 
 ### Tags
 
@@ -304,7 +325,8 @@ Tags that some of these have as well, and picking another leaves the Entries tha
 have both. Tap a picked Tag to drop it. Adding a file, or **Jump to Entry**, drops
 all of them, and so does closing the app.
 
-To change a Tag on every Entry that has it, touch and hold it in the row:
+To change a Tag on every Entry that has it, touch and hold it in the row, or pick it and
+open the menu at the top:
 
 - **Rename** gives it another name. If you already have a Tag of that name, you are
   asked whether the two should become one, which cannot be undone.
