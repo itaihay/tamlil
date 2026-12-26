@@ -2,8 +2,11 @@ import Foundation
 
 /// Credit the work a speech model is built from, as its licence requires.
 struct ModelCredit {
-  /// The notice shown to a person, naming the model and its licence.
-  let notice: String
+  /// The model's name, after that of its authors.
+  let name: String
+
+  /// The licence it is under.
+  let licence: String
 
   /// The model's own page, where its licence and authors are set out in full.
   let page: URL
@@ -14,7 +17,10 @@ struct ModelCredit {
   /// there means changing them here; `ModelCreditTests` holds the two
   /// together, and so also catches a URL this literal spells wrongly.
   static let speechModel = ModelCredit(
-    notice: "Speech model: ivrit-ai zipformer2-66m-streaming-he, CC-BY-4.0",
+    name: "ivrit-ai zipformer2-66m-streaming-he", licence: "CC-BY-4.0",
     page: URL(string: "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he")!
   )
+
+  /// The whole credit in one line, naming the model and its licence.
+  var notice: String { "Speech model: \(name), \(licence)" }
 }

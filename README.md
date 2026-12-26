@@ -24,7 +24,7 @@ is discarded and the script exits with an error. Running it again skips the
 files that are already in place.
 
 An app built without the model files still launches and shows what is saved,
-with "The speech model couldn't be loaded." below it.
+with "The speech model couldn't be loaded." above it.
 
 ## Use
 
@@ -154,8 +154,13 @@ others carry on. A shared Recording too is transcribed while you are in another
 app, and if that is ended early the screen shows "Transcription was interrupted.
 Open Tamlil to transcribe this recording."
 
-Every screen credits the speech model and links to its page, as the model's
-CC-BY-4.0 licence requires.
+What could not be done is said in a notice at the top of the screen, which stays
+until you dismiss it. While the speech model is loading, or if it could not be
+loaded, a notice in the Library says so.
+
+**About**, in the menu at the top of the Library and of every Folder, credits the
+speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
+says whether it is loaded.
 
 ### Folders
 
