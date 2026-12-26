@@ -30,10 +30,10 @@ with "The speech model couldn't be loaded." above it.
 
 The main page is the Library: the Recordings you added or saved, each with its
 Transcript. Your [Folders](#folders) come first, by name, and below them the
-Recordings that are in none, newest first. Once you use [Tags](#tags), they are in
-a row above both. Tap **Add File** and pick an m4a, mp3
-or wav Recording from Files. Tamlil shows its name and the options for its
-Transcription:
+Recordings that are in none, newest first. Once you use [Tags](#tags), they are
+in a row above both. Tap **Add** (the plus at the bottom), choose **Add File**,
+and pick an m4a, mp3 or wav Recording from Files. Tamlil shows its name and the
+options for its Transcription:
 
 - **Include Timestamps** chooses whether each line of the Transcript starts
   with its time.
@@ -71,16 +71,16 @@ Tap an Entry to open it:
 - One that failed, was cancelled or was interrupted offers **Try Again**,
   which uses the saved audio and goes ahead of the Entries that are waiting.
 
-To find an Entry, type in the search field above the list. It looks through the
+To find an Entry, type in the search field at the bottom. It looks through the
 names of all Entries in the Folder that is open and in its inner Folders, or in
 the whole Library on the main page, and the Transcripts of the finished ones as
 you type. It lists what it finds newest first, with the name of each one's
 Folder if they are in several. An Entry whose Transcript has the words shows the
-first line where they were said, with its time, and the number of Matches. Tap
-it to open the Transcript at that line with the search already on. An Entry
-found only by its name opens at the top as usual, and going back returns to the
-results. With [Tags](#tags) picked, only the Entries that have them are searched. The
-names of Tags are not.
+first line where they were said, with its time beside it, and the number of
+Matches. Tap it to open the Transcript at that line with the search already on.
+An Entry found only by its name opens at the top as usual, and going back
+returns to the results. With [Tags](#tags) picked, only the Entries that have
+them are searched. The names of Tags are not.
 
 To search one Transcript, also one of a shared Recording that is not saved, tap
 the magnifying glass above it. Every Match is highlighted, the current one more
@@ -166,10 +166,10 @@ says whether it is loaded.
 
 ### Folders
 
-Tap **New Folder**, on the main page or in a Folder, to make one there. Folders
-can hold Folders, to any depth, and each opens a page like the main one. **Add
-File** saves to the Folder that is open. Two Folders in the same place cannot
-have the same name, whatever the case of its letters.
+Tap **Add** and choose **New Folder**, on the main page or in a Folder, to make
+one there. Folders can hold Folders, to any depth, and each opens a page like
+the main one. **Add File** saves to the Folder that is open. Two Folders in the
+same place cannot have the same name, whatever the case of its letters.
 
 A Folder's row shows how many Recordings are in it, inner Folders included, and how
 many of them are running or waiting. **Needs attention** means that a Transcription

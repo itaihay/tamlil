@@ -967,6 +967,33 @@ extension Library {
     #expect(found.map { found in found.nameRanges.map { found.entry.name[$0] } } == [[], ["Dana"]])
   }
 
+  /// Guard what is said about the Matches, of one Entry and above the list of all.
+  @Test func saysHowManyMatchesThereAre() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("one", saying: "דיברנו על הכסף", "ועל כספים", in: library)
+    try await save("כסף", saying: "שום דבר", in: library)
+    try await save("three", saying: "אין כסף", in: library)
+
+    let found = try await search(library, for: "כסף")
+
+    #expect(found.map(\.spoken?.countText) == ["1 match", nil, "2 matches"])
+    #expect(library.searchResults?.matchCountText == "3 matches")
+  }
+
+  /// Guard Entries that are found by their names alone, over which "0 matches" would
+  /// read as if nothing was found.
+  @Test func saysNothingOfMatchesWhenTheWordsWereNotSpoken() async throws {
+    defer { removeRoot() }
+    let library = openLibrary()
+    try await save("memo", saying: "שום דבר", in: library)
+
+    _ = try await search(library, for: "memo")
+
+    #expect(library.searchResults?.entries.count == 1)
+    #expect(library.searchResults?.matchCountText == nil)
+  }
+
   /// Guard a sentence split by a pause: the line shown is where it begins.
   @Test func showsTheLineInWhichAPhraseBegins() async throws {
     defer { removeRoot() }

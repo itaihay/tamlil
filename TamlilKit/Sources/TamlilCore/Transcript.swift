@@ -55,12 +55,13 @@ public struct Segment: Equatable, Sendable {
   /// Return what comes before the text in that line, which is nothing without
   /// the timestamp.
   public func prefix(includingTimestamp: Bool) -> String {
-    includingTimestamp ? "[\(Self.timestamp(start))] " : ""
+    includingTimestamp ? "[\(startText)] " : ""
   }
 
-  /// Write `time` as minutes and seconds, led by hours once there are any.
-  private static func timestamp(_ time: TimeInterval) -> String {
-    let seconds = Int(time)
+  /// When the Segment starts, as minutes and seconds, led by hours once there are
+  /// any. It is what stands beside the text on screen, without the brackets.
+  public var startText: String {
+    let seconds = Int(start)
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
     return hours > 0
       ? String(format: "%d:%02d:%02d", hours, minutes, seconds % 60)

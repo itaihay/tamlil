@@ -8,6 +8,18 @@ public struct SearchResults: Equatable, Sendable {
   /// Every Entry in whose name or Transcript the words occur, the most recently
   /// added first.
   public let entries: [FoundEntry]
+
+  /// How many Matches there are in all their Transcripts, in words, or `nil` if every
+  /// Entry was found by its name alone.
+  public var matchCountText: String? {
+    let count = entries.reduce(0) { $0 + ($1.spoken?.count ?? 0) }
+    return count > 0 ? matchesText(count) : nil
+  }
+}
+
+/// Write out how many Matches there are, in words.
+private func matchesText(_ count: Int) -> String {
+  count == 1 ? "1 match" : "\(count) matches"
 }
 
 /// Hold one Entry that a search of the Library has found, and why.
@@ -34,6 +46,9 @@ public struct FoundEntry: Identifiable, Equatable, Sendable {
 /// Sum up the Matches in one Transcript, of which there is at least one.
 public struct SpokenMatches: Equatable, Sendable {
   public let count: Int
+
+  /// How many there are, in words.
+  public var countText: String { matchesText(count) }
 
   /// The Segment in which the first Match begins.
   public let firstSegment: Segment
