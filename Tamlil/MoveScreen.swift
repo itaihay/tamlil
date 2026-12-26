@@ -46,6 +46,7 @@ struct MoveScreen: View {
           .inks()
       }
     }
+    .noticesAtTop(isOnRaised: true)
     .safeAreaInset(edge: .bottom) {
       Button("Move Here") { move(place) }
         .buttonStyle(ProminentButtonStyle())

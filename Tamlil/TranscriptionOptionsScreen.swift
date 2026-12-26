@@ -38,6 +38,7 @@ struct TranscriptionOptionsScreen: View {
         .sheetCells()
       }
       .sheetBackground()
+      .noticesAtTop(isOnRaised: true)
       .safeAreaInset(edge: .bottom) {
         Button("Transcribe") { start(options) }
           .buttonStyle(ProminentButtonStyle())

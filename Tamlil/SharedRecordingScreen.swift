@@ -64,6 +64,7 @@ struct SharedRecordingScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(Theme.Distance.inset)
         .background(Theme.paper)
+        .noticesAtTop()
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

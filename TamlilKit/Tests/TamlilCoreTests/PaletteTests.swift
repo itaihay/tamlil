@@ -49,6 +49,7 @@ import TamlilCore
     Pair("on the current Match", Palette.onViolet, Palette.violetFill),
     Pair("warning on paper", Palette.warning, Palette.paper),
     Pair("warning on raised", Palette.warning, Palette.raised),
+    Pair("warning on a cell", Palette.warning, Palette.cell),
     Pair("warning on the blue wash", Palette.warning, Palette.blueWash),
     Pair("danger on paper", Palette.danger, Palette.paper),
     Pair("danger on raised", Palette.danger, Palette.raised),

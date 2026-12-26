@@ -2,8 +2,8 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Show the Library, or above it a Recording shared from another app, and
-/// below either whatever has to be seen on every screen.
+/// Show the Library, or above it a Recording shared from another app, and hand
+/// either the notices that have to be seen on every screen.
 struct MainScreen: View {
   /// A Recording shared from another app, with the Transcription asked for it.
   private struct Shared {
@@ -36,70 +36,61 @@ struct MainScreen: View {
   @State private var highlighted: Entry.ID?
 
   var body: some View {
-    VStack(spacing: 0) {
-      // Laid over the Library rather than presented, because a presentation
-      // is lost when the files picker is still on its way out.
-      ZStack {
-        LibraryScreen(
-          library: library, isCovered: shared != nil, renameFailure: $renameFailure,
-          highlighted: $highlighted
-        ) {
-          hasRefused = false
-        }
-        .accessibilityHidden(shared != nil)
-
-        if let shared {
-          SharedRecordingScreen(
-            recording: shared.recording, transcription: shared.transcription, library: library,
-            sharedRecordings: sharedRecordings, saveFailure: $saveFailure,
-            close: { closeShared() }
-          ) { entry in
-            closeShared()
-            highlighted = entry
-          }
-          // Another Recording gets a screen of its own.
-          .id(shared.recording)
-          .background(Theme.paper)
-        }
+    // Laid over the Library rather than presented, because a presentation
+    // is lost when the files picker is still on its way out.
+    ZStack {
+      LibraryScreen(
+        library: library, loader: loader, isCovered: shared != nil,
+        renameFailure: $renameFailure, highlighted: $highlighted
+      ) {
+        hasRefused = false
       }
-      .frame(maxHeight: .infinity)
+      .accessibilityHidden(shared != nil)
 
-      footer
+      if let shared {
+        SharedRecordingScreen(
+          recording: shared.recording, transcription: shared.transcription, library: library,
+          sharedRecordings: sharedRecordings, saveFailure: $saveFailure,
+          close: { closeShared() }
+        ) { entry in
+          closeShared()
+          highlighted = entry
+        }
+        // Another Recording gets a screen of its own.
+        .id(shared.recording)
+        .background(Theme.paper)
+      }
     }
     .background(Theme.paper)
+    .environment(\.notices, notices)
+    .announcing(notices)
     // Asked on appearing too, for a Recording whose sharing launched the app.
     .onChange(of: sharedRecordings.arrivals, initial: true) { openArrivals() }
   }
 
-  /// Say what matters on every screen: a refused Recording, an Entry that
-  /// could not be renamed, a shared Recording that could not be saved, a speech
-  /// model that is not ready, and the credit its CC-BY-4.0 licence requires.
-  private var footer: some View {
-    VStack(spacing: Theme.Distance.close) {
-      // A line rather than an alert, because an alert cannot appear while
-      // the screen is presenting something else, and a refusal that goes
-      // unseen looks like a Recording that was lost.
-      if hasRefused {
-        NoticeLine(text: TranscriptionFailure.alreadyTranscribing.message) { hasRefused = false }
-      }
-      if let renameFailure {
-        NoticeLine(text: renameFailure) { self.renameFailure = nil }
-      }
-      if let saveFailure {
-        NoticeLine(text: saveFailure) { self.saveFailure = nil }
-      }
-      if loader.status != .loaded {
-        Text(loader.status.message)
-          .font(Theme.Style.notice)
-          .foregroundStyle(loader.status == .failed ? Theme.warning : Theme.ink2)
-      }
-      Link(ModelCredit.speechModel.notice, destination: ModelCredit.speechModel.page)
-        .font(Theme.Style.small)
+  /// Say what matters on every screen: a refused Recording, an Entry that could not
+  /// be renamed, and a shared Recording that could not be saved.
+  private var notices: [NoticeContent] {
+    var notices: [NoticeContent] = []
+    if hasRefused {
+      notices.append(
+        NoticeContent(
+          id: "refused", text: TranscriptionFailure.alreadyTranscribing.message,
+          dismiss: { hasRefused = false }))
     }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: .infinity)
-    .padding([.horizontal, .bottom], Theme.Distance.inset)
-    .padding(.top, Theme.Distance.close)
+    if let renameFailure {
+      notices.append(
+        NoticeContent(
+          id: "not renamed: \(renameFailure)", text: renameFailure,
+          dismiss: { self.renameFailure = nil }))
+    }
+    if let saveFailure {
+      notices.append(
+        NoticeContent(
+          id: "not saved: \(saveFailure)", text: saveFailure,
+          dismiss: { self.saveFailure = nil }))
+    }
+    return notices
   }
 
   /// Open each Recording that another app has shared and ask for its Transcription,
@@ -130,33 +121,5 @@ struct MainScreen: View {
     }
     shared = nil
     saveFailure = nil
-  }
-}
-
-/// Tell the person something that stays until they dismiss it, with an
-/// optional way of acting on it.
-struct NoticeLine<Actions: View>: View {
-  let text: String
-  let dismiss: () -> Void
-  @ViewBuilder let actions: Actions
-
-  var body: some View {
-    HStack(spacing: Theme.Distance.besideText) {
-      Text(text)
-        .foregroundStyle(Theme.warning)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      actions
-      Button("Dismiss", systemImage: "xmark", action: dismiss)
-        .labelStyle(.iconOnly)
-    }
-    .font(Theme.Style.notice)
-    .multilineTextAlignment(.leading)
-    .buttonStyle(.borderless)
-  }
-}
-
-extension NoticeLine where Actions == EmptyView {
-  init(text: String, dismiss: @escaping () -> Void) {
-    self.init(text: text, dismiss: dismiss) { EmptyView() }
   }
 }

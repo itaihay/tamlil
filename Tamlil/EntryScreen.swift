@@ -27,6 +27,7 @@ struct EntryScreen: View {
       }
       .padding(Theme.Distance.inset)
       .background(Theme.paper)
+      .noticesAtTop()
       .navigationTitle(entry.name)
       .navigationBarTitleDisplayMode(.inline)
       // What tapping the name opens.

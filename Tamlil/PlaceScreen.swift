@@ -15,11 +15,14 @@ enum OpenPage: Hashable {
   /// An Entry, with the words to search its Transcript for from the start, if
   /// any.
   case entry(Entry.ID, openingWords: String?)
+  /// What Tamlil is made of, which can be opened from any place.
+  case about
 }
 
 /// Something the person asks for in the list, which may take a dialog or another
 /// screen to settle.
 enum LibraryRequest {
+  case about
   case newFolder
   case rename(LibraryContent)
   case delete(LibraryContent)
@@ -40,6 +43,9 @@ struct PlaceScreen<Controls: View>: View {
 
   /// The Folder to list, or `nil` for the main page.
   let place: Folder.ID?
+
+  /// What the person has to be told here, besides what every screen tells them.
+  let notices: [NoticeContent]
 
   /// Whether another screen lies above the list.
   let isHidden: Bool
@@ -71,6 +77,9 @@ struct PlaceScreen<Controls: View>: View {
 
   /// When the dates of the Entries were last worded, which decides what today is.
   @State private var now = Date.now
+
+  /// The notices of every screen, for whether there are any.
+  @Environment(\.notices) private var sharedNotices
 
   var body: some View {
     let isTagged = !picked.isEmpty
@@ -135,6 +144,7 @@ struct PlaceScreen<Controls: View>: View {
       }
       .scrollDismissesKeyboard(.immediately)
       .safeAreaInset(edge: .top, spacing: 0) { tagBar }
+      .noticesAtTop(notices)
       .safeAreaInset(edge: .bottom) { controls }
       .onChange(of: highlighted) { showHighlighted(in: list) }
       // Until a search has ended and no Tag is picked, the Entry may not be in
@@ -151,8 +161,7 @@ struct PlaceScreen<Controls: View>: View {
       ) { _ in now = .now }
     }
     .navigationTitle(library.title(of: place))
-    // A large title would disappear behind the row of Tags.
-    .navigationBarTitleDisplayMode(place == nil && library.tags.isEmpty ? .large : .inline)
+    .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
     .navigationBarBackButtonHidden(isSelecting)
     // Always in view above the list, because Add File takes the bottom.
     .searchable(
@@ -179,9 +188,18 @@ struct PlaceScreen<Controls: View>: View {
               withAnimation { isSelecting = true }
             }
           }
+          Menu("More", systemImage: "ellipsis") {
+            Button("About", systemImage: "info.circle") { ask(.about) }
+          }
         }
       }
     }
+  }
+
+  /// Whether the title is large, which would disappear behind notices or the row of
+  /// Tags.
+  private var hasLargeTitle: Bool {
+    place == nil && library.tags.isEmpty && notices.isEmpty && sharedNotices.isEmpty
   }
 
   /// The Tags to pick from, or during a search only the picked ones, since any

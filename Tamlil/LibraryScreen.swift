@@ -131,6 +131,9 @@ struct LibraryScreen: View {
 
   let library: Library<SpeechModel>
 
+  /// The speech model, without which nothing starts.
+  let loader: ModelLoader<Transcriber<SpeechModel>>
+
   /// Whether another screen lies above this one, which the files picker would
   /// hide. A file still on its way into the Library by then is dropped, unless
   /// its Transcription was already started.
@@ -250,9 +253,11 @@ struct LibraryScreen: View {
             EntryScreen(
               library: library, id: id, openingWords: openingWords,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) })
+          case .about: AboutScreen(loader: loader)
           }
         }
     }
+    .announcing(shownNotices)
     .onChange(of: typed) {
       library.search(for: typed, in: openPlace, with: picked)
       if library.isSearching { isSelecting = false }
@@ -395,7 +400,8 @@ struct LibraryScreen: View {
   /// List what is in `place`.
   private func placeScreen(for place: Folder.ID?) -> some View {
     PlaceScreen(
-      library: library, place: place, isHidden: isListHidden, highlighted: highlighted,
+      library: library, place: place, notices: shownNotices, isHidden: isListHidden,
+      highlighted: highlighted,
       results: place == openPlace ? library.searchResults : nil,
       typed: whileOpen(place, $typed, otherwise: ""),
       isSearchPresented: whileOpen(place, $isSearchPresented, otherwise: false),
@@ -423,29 +429,39 @@ struct LibraryScreen: View {
     isSearchPresented = false
   }
 
-  /// Whether there is anything to say about what the person did before, or about
-  /// files being added. During a search nothing else is shown below the list,
-  /// which leaves the room to what was found.
-  private var hasNews: Bool {
-    !notices.isEmpty || checking != nil || additionsUnderway > 0
+  /// Whether files are being added. During a search nothing else is shown below the
+  /// list, which leaves the room to what was found.
+  private var hasNews: Bool { checking != nil || additionsUnderway > 0 }
+
+  /// What there is to say at the top of the list: how things went that the person
+  /// did before, and why nothing starts while the speech model is not there.
+  private var shownNotices: [NoticeContent] {
+    var shown = notices.map { notice in
+      NoticeContent(
+        id: notice.id.uuidString, text: text(of: notice), action: action(for: notice),
+        dismiss: { dismiss(notice) })
+    }
+    if let text = loader.status.notice {
+      let kind: NoticeContent.Kind = loader.status == .failed ? .problem : .underway
+      shown.append(NoticeContent(id: "model: \(text)", text: text, kind: kind))
+    }
+    return shown
+  }
+
+  /// Offer to show the Entry that already holds the file `notice` is about, if it is
+  /// about one.
+  private func action(for notice: Notice) -> NoticeContent.Action? {
+    guard case .alreadySaved(let existing) = notice.reason else { return nil }
+    return NoticeContent.Action(title: "Jump to Entry") {
+      dismiss(notice)
+      highlighted = existing
+    }
   }
 
   /// Offer **Add File**, or **Move** and **Tags** while the person selects, unless
-  /// a search is on, below whatever there is to say about what they did before.
+  /// a search is on, below word of files being added.
   private func controls(for place: Folder.ID?) -> some View {
     VStack(spacing: Theme.Distance.besideText) {
-      ForEach(notices) { notice in
-        NoticeLine(text: text(of: notice)) {
-          dismiss(notice)
-        } actions: {
-          if case .alreadySaved(let existing) = notice.reason {
-            Button("Jump to Entry") {
-              dismiss(notice)
-              highlighted = existing
-            }
-          }
-        }
-      }
       if checking != nil {
         ProgressView("Checking…")
           .inks()
@@ -486,6 +502,9 @@ struct LibraryScreen: View {
   /// Go on to what the person asked for in the list of `place`.
   private func handle(_ request: LibraryRequest, in place: Folder.ID?) {
     switch request {
+    case .about:
+      // The menu may have been opened before another screen covered the list.
+      if !isListHidden { path.append(.about) }
     case .newFolder: startNaming(.newFolder(in: place))
     // Each is looked up, since it may have changed after the menu was opened.
     case .rename(.folder(let id)):
