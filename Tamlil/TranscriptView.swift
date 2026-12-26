@@ -7,8 +7,8 @@ import UIKit
 /// else can be done.
 ///
 /// Copy and Share give the lines that are on screen, with or without timestamps as they
-/// are there, but with each time in brackets at the start of its line, and without the
-/// highlights of a search.
+/// are there, but with each time in brackets at the start of its line. While a search is on,
+/// its field and arrows are there instead of that bar.
 struct TranscriptView<Heading: View, Actions: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
@@ -43,6 +43,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   @FocusState private var isTyping: Bool
 
   @Environment(TextSizeSetting.self) private var textSize: TextSizeSetting?
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   private var hasActions: Bool { Actions.self != EmptyView.self }
 
@@ -63,7 +64,9 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     } else {
       page { paragraphs }
         .scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
+        // Not in the system's bar: only what is in the safe area moves up with the
+        // keyboard. The text also scrolls clear of it, as it does of the bar.
+        .safeAreaInset(edge: .bottom, spacing: 0) { searchBar }
         .toolbar {
           ToolbarItem(placement: .primaryAction) {
             Button("Search", systemImage: "magnifyingglass") {
@@ -76,9 +79,8 @@ struct TranscriptView<Heading: View, Actions: View>: View {
           }
         }
         .toolbar {
-          // Out of the way of the keyboard, which leaves little room for the text as
-          // it is.
-          if !isTyping {
+          // The search takes its place while it is on.
+          if search == nil {
             // One on each side, for the bar to stand in the middle.
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItemGroup(placement: .bottomBar) { barButtons }
@@ -131,7 +133,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
       current: highlights.current)
   }
 
-  /// The field of the search that is on, above the page.
+  /// The field of the search that is on, at the bottom of the page.
   @ViewBuilder private var searchBar: some View {
     if let current = search {
       TranscriptSearchBar(
@@ -147,11 +149,11 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         search?.move(by: steps)
         showCurrentMatch(animated: true)
       } close: {
+        isTyping = false
         search = nil
       }
       .padding(.horizontal, Theme.Distance.inset)
       .padding(.vertical, Theme.Distance.close)
-      .background(Theme.paper)
     }
   }
 
@@ -222,16 +224,30 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   private func showCurrentMatch(animated: Bool) {
     guard let search, let summary = search.summary else { return }
     var announcement = AttributedString(summary)
-    if let segment = search.currentSegment {
+    if let start = search.currentStart {
+      let text = transcript.segments[start.segment].text
       withAnimation(animated ? .default : nil) {
-        position.scrollTo(id: segment, anchor: .center)
+        position.scrollTo(id: start.segment, anchor: anchor(for: start.index, in: text))
       }
-      announcement += AttributedString(". \(transcript.segments[segment].text)")
+      announcement += AttributedString(". \(text)")
     }
     // Behind the letters that VoiceOver reads out while the person types, and
     // otherwise ahead of what it says of a screen that has just opened.
     announcement.accessibilitySpeechAnnouncementPriority = isTyping ? .low : .high
     AccessibilityNotification.Announcement(announcement).post()
+  }
+
+  /// Return which point of a Segment with this `text` to bring to the same point of the
+  /// page, for the Match that begins at `index` to be in view.
+  ///
+  /// That is the middle, unless the text is set so large that a Segment may be taller
+  /// than the page and its middle far from the Match. Then it is as far down as the Match
+  /// is in the text, which is in view however tall the Segment is.
+  private func anchor(for index: String.Index, in text: String) -> UnitPoint {
+    let isLarge = typeSize.isAccessibilitySize || (textSize?.size.scale ?? 1) > 1
+    guard isLarge, !text.isEmpty else { return .center }
+    let before = text.distance(from: text.startIndex, to: index)
+    return UnitPoint(x: 0.5, y: Double(before) / Double(text.count))
   }
 }
 

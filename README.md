@@ -92,10 +92,12 @@ returns to the results. With [Tags](#tags) picked, only the Entries that have
 them are searched. The names of Tags are not.
 
 To search one Transcript, also one of a shared Recording that is not saved, tap
-the magnifying glass above it. Every Match is highlighted, the current one more
-strongly, with a count such as "2 of 7" and arrows to the previous and the next,
-which go around at either end. **Copy** and **Share** still give the whole text.
-There is no search in text that is still being recognized.
+the magnifying glass above it. The search opens at the bottom, in place of the
+bar with **Copy** and **Share**, and stays above the keyboard while you type. Every
+Match is marked in light violet and the current one in solid violet, with a count
+such as "2 of 7" and arrows to the previous and the next, which go around at either
+end. The cross closes the search and brings the bar back. There is no search in text
+that is still being recognized.
 
 Both searches follow the same rules:
 
