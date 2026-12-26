@@ -83,33 +83,51 @@ struct NewRecordingSheet: View {
     } icon: {
       icon("waveform")
     }
+    .labelStyle(RowLabelStyle())
     .accessibilityElement(children: .combine)
   }
 
   private var timestampsRow: some View {
-    Toggle(isOn: $options.includesTimestamps) {
-      Label {
-        Text("Timestamps")
-          .foregroundStyle(Theme.ink)
-      } icon: {
-        icon("clock")
+    let label = settingLabel("Timestamps", symbol: "clock")
+    return Group {
+      if typeSize.isAccessibilitySize {
+        // The switch goes below, since beside it the word would be broken in two.
+        VStack(alignment: .leading, spacing: Theme.Distance.close) {
+          label
+            .accessibilityHidden(true)
+          Toggle("Timestamps", isOn: $options.includesTimestamps)
+            .labelsHidden()
+        }
+      } else {
+        Toggle(isOn: $options.includesTimestamps) { label }
       }
     }
     .tint(Theme.blueFill)
   }
 
   private var placeRow: some View {
-    LabeledContent {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    return layout {
+      settingLabel("Saved in", symbol: "folder")
+        .frame(maxWidth: .infinity, alignment: .leading)
       Text(library.title(of: picked.place))
         .foregroundStyle(Theme.ink2)
-    } label: {
-      Label {
-        Text("Saved in")
-          .foregroundStyle(Theme.ink)
-      } icon: {
-        icon("folder")
-      }
     }
+    .font(Theme.Style.body)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func settingLabel(_ title: String, symbol: String) -> some View {
+    Label {
+      Text(title)
+        .foregroundStyle(Theme.ink)
+    } icon: {
+      icon(symbol)
+    }
+    .labelStyle(RowLabelStyle())
   }
 
   /// Not blue, since a tap on it does nothing.

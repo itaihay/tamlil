@@ -34,6 +34,8 @@ struct MoveScreen: View {
   /// Why the name in the dialog could not be given, if it was tried.
   @State private var nameRefusal: FolderFailure?
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
     NavigationStack(path: $path) {
       list(of: nil)
@@ -78,53 +80,69 @@ struct MoveScreen: View {
         ForEach(folders) { folder in
           NavigationLink(value: folder.id) { row(for: folder) }
         }
+        if typeSize.isAccessibilitySize {
+          // In the bar it would leave the title too little room.
+          newFolderButton
+            .labelStyle(RowLabelStyle())
+        }
       } header: {
         Text(placeName)
           .foregroundStyle(Theme.ink2)
           .textCase(nil)
       }
       .sheetCells()
-    }
-    .sheetBackground()
-    .overlay {
       if folders.isEmpty {
-        ContentUnavailableView("No Folders", systemImage: "folder")
-          .inks()
+        EmptyPage(
+          title: "No folders here", symbol: "folder",
+          advice: origins == [place]
+            ? "Make a new folder to move them to."
+            : "Tap Move below to put them here, or make a new folder first."
+        )
+        .asRow()
       }
     }
+    .sheetBackground()
     .noticesAtTop(isOnRaised: true)
     .safeAreaInset(edge: .bottom) {
-      // Isolated, or a Hebrew name with English in it would be mixed up with the rest.
-      WideButton(title: "Move to \u{2068}\(placeName)\u{2069}") { move(place) }
+      WideButton(title: "Move to \(isolated(placeName))") { move(place) }
         .accessibilityLabel("Move to \(placeName)")
         .disabled(origins == [place])
         .padding(Theme.Distance.inset)
         .background(Theme.raised)
     }
     .navigationTitle(
-      moveText(entries: contents.entries.count, folders: contents.folders.count))
+      moveText(entries: contents.entries.count, folders: contents.folders.count)
+    )
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
-      ToolbarItem(placement: .primaryAction) {
-        Button("New Folder", systemImage: "folder.badge.plus") {
-          newName = ""
-          nameRefusal = nil
-          isNaming = true
-        }
+      if !typeSize.isAccessibilitySize {
+        ToolbarItem(placement: .primaryAction) { newFolderButton }
       }
+    }
+  }
+
+  private var newFolderButton: some View {
+    Button("New Folder", systemImage: "folder.badge.plus") {
+      newName = ""
+      nameRefusal = nil
+      isNaming = true
     }
   }
 
   /// Show one Folder with how many Entries it holds.
   private func row(for folder: Folder) -> some View {
-    HStack(spacing: Theme.Distance.besideText) {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(spacing: Theme.Distance.besideText))
+    return layout {
       FolderLabel(name: folder.name)
-      Spacer(minLength: 0)
-      Text(folder.isEmpty ? "Empty" : folder.entryCount.formatted())
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Text(folder.countText)
         .foregroundStyle(Theme.ink2)
         .layoutPriority(1)
-        .accessibilityLabel(folder.isEmpty ? "Empty" : folder.recordingCountText)
+        .accessibilityLabel(folder.isEmpty ? folder.countText : folder.recordingCountText)
     }
     .accessibilityElement(children: .combine)
   }

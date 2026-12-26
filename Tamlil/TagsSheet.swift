@@ -40,7 +40,7 @@ struct TagsSheet: View {
             .onSubmit(putTyped)
           }
           if let newTag {
-            Button("Create “\(newTag.name)”", systemImage: "plus", action: putTyped)
+            Button("Create \(quoted(newTag.name))", systemImage: "plus", action: putTyped)
           }
         } footer: {
           if hasFailed {
@@ -49,17 +49,16 @@ struct TagsSheet: View {
           } else if tags.isEmpty, newTag == nil {
             Text("Type a name to make your first tag.")
               .foregroundStyle(Theme.ink2)
+          } else if !tags.isEmpty, let marks = tagMarksText(entries.count) {
+            // Above the marks and not below, where a long list would hide it.
+            Text(marks)
+              .foregroundStyle(Theme.ink2)
           }
         }
         .sheetCells()
         if !tags.isEmpty {
           Section {
             ForEach(tags) { row(for: $0) }
-          } footer: {
-            if let marks = tagMarksText(entries.count) {
-              Text(marks)
-                .foregroundStyle(Theme.ink2)
-            }
           }
           .sheetCells()
         }
@@ -120,7 +119,7 @@ struct TagsSheet: View {
   /// may have to be tried again.
   private func change(_ change: () throws -> Void) {
     do {
-      try withAnimation {
+      try withSystemAnimation {
         try change()
         typed = ""
         hasFailed = false
@@ -128,7 +127,7 @@ struct TagsSheet: View {
     } catch TagFailure.blankName {
       // Nothing was typed, and so nothing is made.
     } catch {
-      withAnimation { hasFailed = true }
+      withSystemAnimation { hasFailed = true }
     }
   }
 }

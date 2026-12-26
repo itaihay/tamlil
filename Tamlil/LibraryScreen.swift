@@ -106,9 +106,9 @@ struct LibraryScreen: View {
 
     var question: String {
       switch self {
-      case .entry(let entry): "Delete “\(entry.name)”?"
-      case .folder(let folder): "Delete “\(folder.name)”?"
-      case .tag(let tag): "Remove “\(tag.name)”?"
+      case .entry(let entry): "Delete \(quoted(entry.name))?"
+      case .folder(let folder): "Delete \(quoted(folder.name))?"
+      case .tag(let tag): "Remove \(quoted(tag.name))?"
       case .several(_, let deletion): deletion.question
       }
     }
@@ -321,12 +321,12 @@ struct LibraryScreen: View {
       Button("Cancel", role: .cancel) {}
     } message: { joining in
       Text(
-        "There is already a tag “\(joining.other.name)”. “\(joining.tag.name)” will become one "
-          + "with it. This can't be undone.")
+        "There is already a tag \(quoted(joining.other.name)). \(quoted(joining.tag.name)) will "
+          + "become one with it. This can't be undone.")
     }
     // Selecting ends with it, since what is selected may have left the list with
     // the Tags it had.
-    .sheet(item: $tagging, onDismiss: { withAnimation { isSelecting = false } }) { tagging in
+    .sheet(item: $tagging, onDismiss: { withSystemAnimation { isSelecting = false } }) { tagging in
       TagsSheet(library: library, entries: tagging.entries) { self.tagging = nil }
     }
     .sheet(item: $offered) { offer in
@@ -425,7 +425,7 @@ struct LibraryScreen: View {
       // Cancelled when another Entry is highlighted, which then has its own
       // two seconds.
       guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      withAnimation { highlighted = nil }
+      withSystemAnimation { highlighted = nil }
     }
   }
 
@@ -603,7 +603,7 @@ struct LibraryScreen: View {
   private func remove(_ tag: Tag) {
     notices.removeAll { $0.reason.isAboutTags }
     do {
-      try withAnimation { try library.removeTag(tag.id) }
+      try withSystemAnimation { try library.removeTag(tag.id) }
     } catch {
       notices.append(Notice(name: tag.name, reason: .tagNotRemoved))
     }
@@ -640,7 +640,7 @@ struct LibraryScreen: View {
   /// with it, if that is how it was chosen.
   private func delete(_ entry: Entry) {
     do {
-      try withAnimation {
+      try withSystemAnimation {
         isSelecting = false
         try library.delete(entry.id)
       }
@@ -671,7 +671,7 @@ struct LibraryScreen: View {
     _ contents: Set<LibraryContent>, keepingContents: Bool
   ) -> FolderFailure? {
     notices.removeAll { $0.reason.isAboutFolders }
-    let failure: FolderFailure? = withAnimation {
+    let failure: FolderFailure? = withSystemAnimation {
       isSelecting = false
       do throws(FolderFailure) {
         try library.delete(
@@ -730,28 +730,29 @@ struct LibraryScreen: View {
     case .alreadySaved:
       return alreadySavedText(notice.name, as: entryName)
     case .notAdded(let failure):
-      return "“\(notice.name)” wasn't added. \(failure.message)"
+      return "\(quoted(notice.name)) wasn't added. \(failure.message)"
     case .notDeleted:
-      return "“\(entryName)” couldn't be deleted."
+      return "\(quoted(entryName)) couldn't be deleted."
     case .folderNotDeleted(.notWritten):
-      return "“\(notice.name)” couldn't be deleted. What is left of it is still there."
+      return "\(quoted(notice.name)) couldn't be deleted. What is left of it is still there."
     case .folderNotDeleted(let failure):
-      return "“\(notice.name)” wasn't deleted. \(failure.message)\(remedy(for: failure))"
+      return "\(quoted(notice.name)) wasn't deleted. \(failure.message)\(remedy(for: failure))"
     case .notAllDeleted(.notWritten):
       return "Not everything was deleted. What is left is still there."
     case .notAllDeleted(let failure):
       return "Nothing was deleted. \(failure.message)\(remedy(for: failure))"
     case .notMoved(let failure):
-      return "“\(notice.name)” wasn't moved. \(failure.message)"
+      return "\(quoted(notice.name)) wasn't moved. \(failure.message)"
     case .notAllMoved(.notWritten):
       return "Not everything was moved. \(FolderFailure.notWritten.message)"
     case .notAllMoved(let failure):
       return "Nothing was moved. \(failure.message)"
     case .tagNotRenamed:
-      return "“\(notice.name)” wasn't renamed on every recording. Check that there is enough "
+      return "\(quoted(notice.name)) wasn't renamed on every recording. Check that there is enough "
         + "free space, then rename it again."
     case .tagNotRemoved:
-      return "“\(notice.name)” wasn't removed from every recording. Check that there is enough "
+      return
+        "\(quoted(notice.name)) wasn't removed from every recording. Check that there is enough "
         + "free space, then remove it again."
     }
   }
@@ -797,7 +798,8 @@ struct LibraryScreen: View {
       switch naming {
       case .entry(let entry):
         guard !library.rename(entry.id, to: newName) else { return true }
-        renameFailure = "“\(entry.name)” wasn't renamed. Check that there is enough free space."
+        renameFailure =
+          "\(quoted(entry.name)) wasn't renamed. Check that there is enough free space."
       case .folder(let folder):
         try library.renameFolder(folder.id, to: newName)
       case .newFolder(let place):

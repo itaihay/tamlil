@@ -105,6 +105,8 @@ struct PlaceScreen<Controls: View>: View {
   /// The notices of every screen, for whether there are any.
   @Environment(\.notices) private var sharedNotices
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
     Group {
       if place == nil, library.isEmpty, results == nil {
@@ -123,10 +125,9 @@ struct PlaceScreen<Controls: View>: View {
 
   /// Show how to begin, without search, which would have nothing to look through.
   private var welcome: some View {
-    WelcomePage(canAddFile: canAddFile, addFile: { ask(.addFile) }) { controls }
-      .noticesAtTop(notices)
+    WelcomePage(notices: notices, canAddFile: canAddFile, addFile: { ask(.addFile) }) { controls }
       .navigationTitle(library.title(of: place))
-      .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
+      .navigationBarTitleDisplayMode(.large)
       .toolbar {
         if !isHidden {
           ToolbarItem(placement: .topBarTrailing) { moreMenu(offersFolder: true) }
@@ -153,16 +154,22 @@ struct PlaceScreen<Controls: View>: View {
 
     ScrollViewReader { list in
       List {
-        if !folders.isEmpty {
+        // Rows like the rest, and not kept above the list: there they would stay in the way
+        // of it in the largest text, and a large title could not be above them.
+        if !shownNotices.isEmpty || !offeredTags.isEmpty || !folders.isEmpty {
           Section {
+            NoticeRows(own: notices)
+            tagBar
             ForEach(folders) { folder in
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
                 FolderRow(folder: folder, isOnWash: isSelected(.folder(folder.id)))
               }
               .onPage()
+              .listRowSeparator(folder.id == folders.first?.id ? .hidden : .automatic, edges: .top)
               .listRowBackground(isSelected(.folder(folder.id)) ? Theme.blueWash : Theme.paper)
             }
           }
+          .listSectionSeparator(.hidden, edges: .top)
         }
         if !entries.isEmpty {
           Section {
@@ -178,35 +185,25 @@ struct PlaceScreen<Controls: View>: View {
         }
         if let results, !results.entries.isEmpty {
           foundSection(of: results)
+        } else if results != nil || isEmpty {
+          emptyPage
+            .asRow()
         }
       }
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
       .background(Theme.paper)
-      .overlay {
-        if let results {
-          if results.entries.isEmpty {
-            // Isolated, since the words may be Hebrew.
-            EmptyPage(
-              title: "Nothing found for “\u{2068}\(results.words.typed)\u{2069}”",
-              symbol: "magnifyingglass", advice: searchScope.nothingFoundAdvice)
-          }
-        } else if isEmpty, isTagged {
-          EmptyPage(
-            title: "No recording has all of these tags", symbol: "tag",
-            advice: "Tap a picked tag above to drop it.")
-        } else if isEmpty {
-          EmptyPage(
-            title: "This folder is empty", symbol: "folder",
-            advice: "To save a new recording here, tap Add below, then Add File. To move one "
-              + "here, touch and hold it in its list, then choose Move.")
-        }
-      }
       .scrollDismissesKeyboard(.immediately)
-      .safeAreaInset(edge: .top, spacing: 0) { tagBar }
-      .noticesAtTop(notices)
       .safeAreaInset(edge: .bottom) { controls }
       .playingAtBottom()
+      .onChange(of: shownNotices.map(\.id)) { old, new in
+        // One that comes while the person is further down would not be seen. VoiceOver reads
+        // it out, and would lose its place.
+        guard !UIAccessibility.isVoiceOverRunning,
+          let added = new.first(where: { !old.contains($0) })
+        else { return }
+        withSystemAnimation { list.scrollTo(added, anchor: .top) }
+      }
       .onChange(of: highlighted) { showHighlighted(in: list) }
       // Until a search has ended and no Tag is picked, the Entry may not be in
       // the list.
@@ -216,7 +213,8 @@ struct PlaceScreen<Controls: View>: View {
       .onAppear { showHighlighted(in: list) }
     }
     .navigationTitle(isSelecting ? selectionText(selection.count) : library.title(of: place))
-    .navigationBarTitleDisplayMode(hasLargeTitle ? .large : .inline)
+    // Large while selecting too, or every row would move as that begins.
+    .navigationBarTitleDisplayMode(place == nil ? .large : .inline)
     .navigationBarBackButtonHidden(isSelecting)
     // At the bottom, where `bottomBar` puts it.
     .searchable(
@@ -236,7 +234,7 @@ struct PlaceScreen<Controls: View>: View {
           }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Done") { withAnimation { isSelecting = false } }
+          Button("Done") { withSystemAnimation { isSelecting = false } }
         }
       } else {
         // Not once something is typed, which the search field would lose on leaving.
@@ -245,7 +243,7 @@ struct PlaceScreen<Controls: View>: View {
             Button("Select") {
               isSearchPresented = false
               selection = []
-              withAnimation { isSelecting = true }
+              withSystemAnimation { isSelecting = true }
             }
           }
         }
@@ -256,9 +254,33 @@ struct PlaceScreen<Controls: View>: View {
     .toolbar { bottomBar(offersFolder: results == nil && !isTagged) }
   }
 
+  /// Say why nothing is listed, and what to do next.
+  private var emptyPage: EmptyPage {
+    if let results {
+      return EmptyPage(
+        title: "Nothing found for \(quoted(results.words.typed))", symbol: "magnifyingglass",
+        advice: searchScope.nothingFoundAdvice)
+    } else if !picked.isEmpty {
+      return EmptyPage(
+        title: "No recording has all of these tags", symbol: "tag",
+        advice: "Tap a picked tag above to drop it.")
+    } else {
+      return EmptyPage(
+        title: "This folder is empty", symbol: "folder",
+        advice: "To save a new recording here, tap Add below, then Add File. To move one "
+          + "here, touch and hold it in its list, then choose Move.")
+    }
+  }
+
   /// List what a search has found, below a line on how much that is.
   private func foundSection(of results: SearchResults) -> some View {
     Section {
+      // Not a header, which would stay above what was found and take a quarter of the screen
+      // in the largest text.
+      summary(of: results)
+        .onPage()
+        .listRowSeparator(.hidden, edges: .top)
+        .listRowBackground(Theme.paper)
       ForEach(results.entries) { found in
         // One found by its name alone has nothing to search for in its
         // Transcript.
@@ -276,9 +298,8 @@ struct PlaceScreen<Controls: View>: View {
             openingWords: nil)
         }
       }
-    } header: {
-      summary(of: results)
     }
+    .listSectionSeparator(.hidden, edges: .top)
   }
 
   /// Put search and Add in the system's bar at the bottom or, while the person is
@@ -306,28 +327,46 @@ struct PlaceScreen<Controls: View>: View {
     }
   }
 
-  /// Offer what can be done with everything that is selected. In words too, which a bar
-  /// leaves out unless it is told.
+  /// Offer what can be done with everything that is selected.
   @ViewBuilder private var selectionButtons: some View {
-    Button("Move", systemImage: "folder") { ask(.moveSelection) }
-      .labelStyle(.titleAndIcon)
-      .disabled(selection.isEmpty)
+    Button {
+      ask(.moveSelection)
+    } label: {
+      BarButtonLabel(title: "Move", symbol: "folder")
+    }
+    .disabled(selection.isEmpty)
     // Not for a Folder, which cannot have any.
-    Button("Tags", systemImage: "tag") { ask(.tagSelection) }
-      .labelStyle(.titleAndIcon)
-      .disabled(selection.isEmpty || !selection.folders.isEmpty)
-    Button("Delete", systemImage: "trash", role: .destructive) { ask(.deleteSelection) }
-      .labelStyle(.titleAndIcon)
-      .tint(Theme.danger)
-      .disabled(selection.isEmpty)
+    Button {
+      ask(.tagSelection)
+    } label: {
+      BarButtonLabel(title: "Tags", symbol: "tag")
+    }
+    .disabled(selection.isEmpty || !selection.folders.isEmpty)
+    Button(role: .destructive) {
+      ask(.deleteSelection)
+    } label: {
+      BarButtonLabel(title: "Delete", symbol: "trash")
+    }
+    .tint(Theme.danger)
+    .disabled(selection.isEmpty)
   }
 
   /// Offer what is seldom needed. `offersFolder` is for the welcome, which has no other
   /// place for New Folder.
+  ///
+  /// What can be done with the open Folder or the one picked Tag is here too, or it could be
+  /// reached only by touching and holding its row or its chip.
   private func moreMenu(offersFolder: Bool) -> some View {
     Menu("More", systemImage: "ellipsis") {
       if offersFolder {
         Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
+      }
+      if let place {
+        Button("Rename Folder", systemImage: "pencil") { ask(.rename(.folder(place))) }
+      }
+      if picked.count == 1, let tag = library.tags.first(where: { picked.contains($0.id) }) {
+        Button("Rename Tag", systemImage: "pencil") { ask(.renameTag(tag)) }
+        Button("Remove Tag", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
       }
       Button("About", systemImage: "info.circle") { ask(.about) }
     }
@@ -346,36 +385,42 @@ struct PlaceScreen<Controls: View>: View {
 
   /// Say how much a search has found, above the list of it.
   private func summary(of results: SearchResults) -> some View {
-    HStack(alignment: .firstTextBaseline) {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Distance.rowLines))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+    return layout {
       Text(recordingCountText(results.entries.count))
-      Spacer()
+        .frame(maxWidth: .infinity, alignment: .leading)
       if let matches = results.matchCountText {
         Text(matches)
       }
     }
     .font(Theme.Style.small)
     .foregroundStyle(Theme.ink2)
-    .textCase(nil)
+    .accessibilityElement(children: .combine)
   }
 
-  /// Whether the title is large, which would disappear behind notices or the row of
-  /// Tags.
-  private var hasLargeTitle: Bool {
-    place == nil && !isSelecting && library.tags.isEmpty && notices.isEmpty
-      && sharedNotices.isEmpty
-  }
+  /// All notices there are to show here.
+  private var shownNotices: [NoticeContent] { sharedNotices + notices }
 
   /// The Tags to pick from, or during a search only the picked ones, since any
   /// other might leave nothing of what was found. While selecting too there are only
   /// those, to say what is listed.
-  @ViewBuilder private var tagBar: some View {
+  private var offeredTags: [Tag] {
     let tags = place == nil ? library.tags(alongside: picked) : []
-    let offered =
-      results == nil && !isSelecting ? tags : tags.filter { picked.contains($0.id) }
-    if !offered.isEmpty {
-      TagBar(tags: offered, picked: $picked, ask: ask)
+    return results == nil && !isSelecting ? tags : tags.filter { picked.contains($0.id) }
+  }
+
+  /// Show those as a row of the list.
+  @ViewBuilder private var tagBar: some View {
+    if !offeredTags.isEmpty {
+      TagBar(tags: offeredTags, picked: $picked, ask: ask)
         // What is selected has to stay in the list.
         .disabled(isSelecting)
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+        .listRowBackground(Theme.paper)
     }
   }
 
@@ -464,7 +509,7 @@ struct PlaceScreen<Controls: View>: View {
   /// Scroll `list` to the Entry the person has just jumped to, if any.
   private func showHighlighted(in list: ScrollViewProxy) {
     guard let highlighted else { return }
-    withAnimation { list.scrollTo(highlighted, anchor: .center) }
+    withSystemAnimation { list.scrollTo(highlighted, anchor: .center) }
   }
 }
 
@@ -526,9 +571,9 @@ private struct FolderRow: View {
   }
 
   private var count: some View {
-    Text(folder.entryCount, format: .number)
+    Text(folder.countText)
       .foregroundStyle(quiet)
-      .accessibilityLabel(folder.recordingCountText)
+      .accessibilityLabel(folder.isEmpty ? folder.countText : folder.recordingCountText)
   }
 
   private var quiet: Color { isOnWash ? Theme.inkOnWash : Theme.ink2 }
@@ -614,6 +659,7 @@ private struct EntryRow: View {
         details
         if let folderName {
           Label(folderName, systemImage: "folder")
+            .labelStyle(CloseLabelStyle())
             .font(Theme.Style.small)
             .foregroundStyle(quiet)
         }
@@ -628,24 +674,49 @@ private struct EntryRow: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// The line of what is known about the Entry. Its Tags come last, because they are
-  /// what is cut off when it does not fit.
+  /// What is known about the Entry, on one line. Its Tags come last, because they are
+  /// what is cut off when it does not fit. Beside a state, which takes much of the width,
+  /// they go below instead, and in the largest text they do always.
   private var details: some View {
-    sideBySide(spacing: Theme.Distance.besideIcon) {
-      Text(entry.addedText(now: now))
-        .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
-        .lineLimit(isStacked ? nil : 1)
-        .layoutPriority(1)
-      if !entry.tags.isEmpty {
-        if !isStacked {
-          Text(verbatim: "·")
-            .accessibilityHidden(true)
+    Group {
+      if isStacked {
+        VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
+          added
+          if !entry.tags.isEmpty { TagLine(tags: entry.tags, wraps: true) }
         }
-        TagLine(tags: entry.tags)
+      } else if entry.tags.isEmpty {
+        added
+      } else if entry.stateText == nil {
+        addedAndTags
+      } else {
+        ViewThatFits(in: .horizontal) {
+          addedAndTags
+          VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
+            added
+            TagLine(tags: entry.tags)
+          }
+        }
       }
     }
     .font(Theme.Style.small)
     .foregroundStyle(quiet)
+  }
+
+  private var added: some View {
+    Text(entry.addedText(now: now))
+      .foregroundStyle(isOnWash ? Theme.inkOnWash : Theme.ink3)
+      .lineLimit(isStacked ? nil : 1)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private var addedAndTags: some View {
+    HStack(spacing: Theme.Distance.besideIcon) {
+      added
+        .layoutPriority(1)
+      Text(verbatim: "·")
+        .accessibilityHidden(true)
+      TagLine(tags: entry.tags)
+    }
   }
 
   /// Show where the Transcription stands, which is `text`, beside its symbol.
@@ -655,8 +726,10 @@ private struct EntryRow: View {
         Image(systemName: symbol)
           .accessibilityHidden(true)
       }
-      Text(text)
+      // The violet band says that it is running, and the percentage is what changes.
+      Text(entry.state == .transcribing ? entry.progressText : text)
         .lineLimit(isStacked ? nil : 1)
+        .accessibilityLabel(text)
     }
     .font(Theme.Style.state)
     .foregroundStyle(entry.state.color ?? quiet)
