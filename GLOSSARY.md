@@ -68,6 +68,10 @@ _Avoid_: Diarization, speaker data, annotation
 A person's statement that two **Speakers** of a **Labelling** are one person, which can be taken back at any time.
 _Avoid_: Join, combine, link
 
+**Voice Sample**:
+A few seconds of a **Recording** in which one **Speaker** talks, played to help the person tell who that Speaker is.
+_Avoid_: Sample, example, clip, snippet
+
 **Stretch**:
 A few minutes of a **Recording**, taken in order and searched for **Speakers** on its own before they are matched with those of the other Stretches. Longer than a **Block**, and existing only to bound memory and the wait for progress or a cancellation.
 _Avoid_: Window, chunk, section
