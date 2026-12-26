@@ -25,15 +25,20 @@ struct TagsSheet: View {
     NavigationStack {
       List {
         Section {
-          TextField(
-            "Tag Name", text: $typed,
-            prompt: Text("Tag Name").foregroundStyle(Theme.ink2)
-          )
-          .foregroundStyle(Theme.ink)
-          .focused($isTyping)
-          .autocorrectionDisabled()
-          .submitLabel(.done)
-          .onSubmit(putTyped)
+          HStack(spacing: Theme.Distance.besideText) {
+            Image(systemName: "plus")
+              .foregroundStyle(Theme.ink2)
+              .accessibilityHidden(true)
+            TextField(
+              "New Tag", text: $typed,
+              prompt: Text("New Tag").foregroundStyle(Theme.ink2)
+            )
+            .foregroundStyle(Theme.ink)
+            .focused($isTyping)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .onSubmit(putTyped)
+          }
           if let newTag {
             Button("Create “\(newTag.name)”", systemImage: "plus", action: putTyped)
           }
@@ -50,12 +55,18 @@ struct TagsSheet: View {
         if !tags.isEmpty {
           Section {
             ForEach(tags) { row(for: $0) }
+          } footer: {
+            if let marks = tagMarksText(entries.count) {
+              Text(marks)
+                .foregroundStyle(Theme.ink2)
+            }
           }
           .sheetCells()
         }
       }
       .sheetBackground()
-      .navigationTitle("Tags")
+      .noticesAtTop(isOnRaised: true)
+      .navigationTitle(tagsText(entries.count))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }

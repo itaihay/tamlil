@@ -34,6 +34,8 @@ struct LibraryScreen: View {
     case notMoved(FolderFailure)
     /// Several stayed where they were, or some of them did.
     case notAllMoved(FolderFailure)
+    /// Several things were to be deleted, and some of them or all are still there.
+    case notAllDeleted(FolderFailure)
     /// A Tag may still have its old name, or still be, on some Entries.
     case tagNotRenamed
     case tagNotRemoved
@@ -42,8 +44,8 @@ struct LibraryScreen: View {
     var entry: Entry.ID? {
       switch self {
       case .alreadySaved(let id), .notDeleted(let id): id
-      case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .tagNotRenamed,
-        .tagNotRemoved:
+      case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted,
+        .tagNotRenamed, .tagNotRemoved:
         nil
       }
     }
@@ -52,7 +54,7 @@ struct LibraryScreen: View {
     /// them makes old news.
     var isAboutFolders: Bool {
       switch self {
-      case .folderNotDeleted, .notMoved, .notAllMoved: true
+      case .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted: true
       case .alreadySaved, .notAdded, .notDeleted, .tagNotRenamed, .tagNotRemoved: false
       }
     }
@@ -98,12 +100,15 @@ struct LibraryScreen: View {
     case folder(Folder)
     /// A Tag, which goes from every Entry and takes none with it.
     case tag(Tag)
+    /// Several things at once, and what that comes to.
+    case several(Set<LibraryContent>, Deletion)
 
-    var name: String {
+    var question: String {
       switch self {
-      case .entry(let entry): entry.name
-      case .folder(let folder): folder.name
-      case .tag(let tag): tag.name
+      case .entry(let entry): "Delete “\(entry.name)”?"
+      case .folder(let folder): "Delete “\(folder.name)”?"
+      case .tag(let tag): "Remove “\(tag.name)”?"
+      case .several(_, let deletion): deletion.question
       }
     }
   }
@@ -122,7 +127,8 @@ struct LibraryScreen: View {
   }
 
   /// What the person is choosing a new place for.
-  private struct Moving {
+  private struct Moving: Identifiable {
+    let id = UUID()
     let contents: Set<LibraryContent>
 
     /// The places they are in.
@@ -200,9 +206,6 @@ struct LibraryScreen: View {
 
   @State private var moving: Moving?
 
-  /// The Folders the person has opened to find a new place.
-  @State private var movePath: [Folder.ID] = []
-
   /// The Tags that are picked on the main page. They are dropped before a Folder
   /// can be opened.
   @State private var picked: Set<Tag.ID> = []
@@ -241,7 +244,7 @@ struct LibraryScreen: View {
   /// Whether the options or another screen lie above the list, where a dialog
   /// about what is in it would have no place. A menu opened before that may
   /// still ask for one.
-  private var isListHidden: Bool { isCovered || offered != nil || moving != nil }
+  private var isListHidden: Bool { isCovered || offered != nil }
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -265,7 +268,7 @@ struct LibraryScreen: View {
     .onChange(of: picked) { library.search(for: typed, in: openPlace, with: picked) }
     // A search is of the place it was started in.
     .onChange(of: openPlace) { endSearch() }
-    .accessibilityHidden(offered != nil || moving != nil)
+    .accessibilityHidden(offered != nil)
     // Laid over the list rather than presented, because a presentation is lost
     // when the files picker is still on its way out.
     .overlay {
@@ -275,14 +278,6 @@ struct LibraryScreen: View {
         } cancel: {
           chosen = nil
         }
-        .background(Theme.raised)
-      } else if let moving {
-        MoveScreen(
-          library: library, contents: moving.contents, origins: moving.origins, path: $movePath,
-          makeFolder: { askForName(of: .newFolder(in: $0)) },
-          move: { move(moving, to: $0) },
-          cancel: { self.moving = nil }
-        )
         .background(Theme.raised)
       }
     }
@@ -295,8 +290,10 @@ struct LibraryScreen: View {
     }
     .modifier(nameDialog(isPresented: $isNaming, next: $isNamingAgain))
     .modifier(nameDialog(isPresented: $isNamingAgain, next: $isNaming))
-    .alert(deletionQuestion, isPresented: $isConfirmingDeletion, presenting: deletionCandidate) {
-      candidate in
+    .alert(
+      deletionCandidate?.question ?? "", isPresented: $isConfirmingDeletion,
+      presenting: deletionCandidate
+    ) { candidate in
       switch candidate {
       case .entry(let entry):
         Button("Delete", role: .destructive) { delete(entry) }
@@ -308,6 +305,13 @@ struct LibraryScreen: View {
         Button("Delete \(contents)", role: .destructive) { delete(folder, withContents: true) }
       case .tag(let tag):
         Button("Remove", role: .destructive) { remove(tag) }
+      case .several(let contents, let deletion):
+        if deletion.offersToKeep {
+          Button(deletion.keepText) { delete(contents, keepingContents: true) }
+        }
+        Button(deletion.deleteText, role: .destructive) {
+          delete(contents, keepingContents: false)
+        }
       }
       Button("Cancel", role: .cancel) {}
     } message: { candidate in
@@ -325,6 +329,15 @@ struct LibraryScreen: View {
     // the Tags it had.
     .sheet(item: $tagging, onDismiss: { withAnimation { isSelecting = false } }) { tagging in
       TagsSheet(library: library, entries: tagging.entries) { self.tagging = nil }
+    }
+    // Unlike the options, this can be a sheet: it takes a tap in the list to open, which
+    // is not to be had before the files picker has gone.
+    .sheet(item: $moving) { moving in
+      MoveScreen(
+        library: library, contents: moving.contents, origins: moving.origins,
+        move: { move(moving, to: $0) },
+        cancel: { self.moving = nil }
+      )
     }
     .onChange(of: isListHidden) {
       // The keyboard of a search, here or in an open Entry, would stay above
@@ -376,6 +389,11 @@ struct LibraryScreen: View {
       {
         isConfirmingDeletion = false
       }
+      if case .several(let contents, let deletion) = deletionCandidate,
+        library.deletion(entries: contents.entries, folders: contents.folders) != deletion
+      {
+        isConfirmingDeletion = false
+      }
     }
     .onChange(of: path) { isSelecting = false }
     .onChange(of: highlighted) {
@@ -409,7 +427,7 @@ struct LibraryScreen: View {
       picked: whileOpen(place, $picked, otherwise: []), canAddFile: checking == nil,
       ask: { handle($0, in: place) }
     ) {
-      if hasNews || isSelecting || isFirstSearchUnderway { controls(for: place) }
+      if hasNews || isFirstSearchUnderway { news }
     }
   }
 
@@ -463,9 +481,9 @@ struct LibraryScreen: View {
     library.isSearching && library.searchResults == nil
   }
 
-  /// Offer **Move** and **Tags** while the person selects, below word of files
-  /// being added.
-  private func controls(for place: Folder.ID?) -> some View {
+  /// Say what is going on that the person has to wait for: a file being added, or a
+  /// search.
+  private var news: some View {
     VStack(spacing: Theme.Distance.besideText) {
       if checking != nil {
         ProgressView("Checking…")
@@ -474,16 +492,7 @@ struct LibraryScreen: View {
         ProgressView("Adding…")
           .inks()
       }
-      if isSelecting {
-        HStack(spacing: Theme.Distance.buttons) {
-          Button("Move") { startMoving(selection, from: place) }
-            .disabled(selection.isEmpty)
-          // Not for a Folder, which cannot have any.
-          Button("Tags") { startTagging(selectedEntries ?? []) }
-            .disabled(selectedEntries == nil)
-        }
-        .buttonStyle(ProminentButtonStyle())
-      } else if isFirstSearchUnderway {
+      if isFirstSearchUnderway {
         ProgressView("Searching…")
           .inks()
       }
@@ -516,6 +525,16 @@ struct LibraryScreen: View {
     case .tag(let id): startTagging([id])
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
+    case .moveSelection: startMoving(selection, from: place)
+    case .tagSelection: startTagging(selection.entries)
+    case .deleteSelection:
+      // One thing alone is asked about by its name.
+      if selection.count == 1, let only = selection.first {
+        handle(.delete(only), in: place)
+      } else {
+        let deletion = library.deletion(entries: selection.entries, folders: selection.folders)
+        confirmDeletion(of: .several(selection, deletion))
+      }
     }
   }
 
@@ -526,14 +545,6 @@ struct LibraryScreen: View {
     onAddFile()
     placeToAdd = place
     isChoosing = true
-  }
-
-  /// The selected Entries, or `nil` if there are none or a Folder is selected too.
-  private var selectedEntries: Set<Entry.ID>? {
-    let entries = selection.compactMap { content in
-      if case .entry(let id) = content { id } else { nil }
-    }
-    return entries.isEmpty || entries.count < selection.count ? nil : Set(entries)
   }
 
   /// Let the person put Tags on `entries` or take them off.
@@ -571,12 +582,6 @@ struct LibraryScreen: View {
     }
   }
 
-  /// The title of the question asked before something is deleted.
-  private var deletionQuestion: String {
-    let verb = if case .tag = deletionCandidate { "Remove" } else { "Delete" }
-    return "\(verb) “\(deletionCandidate?.name ?? "")”?"
-  }
-
   /// Say what deleting `candidate` would do.
   private func deletionExplanation(for candidate: DeletionCandidate) -> String {
     switch candidate {
@@ -593,6 +598,8 @@ struct LibraryScreen: View {
     case .tag(let tag):
       "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
         + "recording is deleted."
+    case .several(_, let deletion):
+      deletion.explanation
     }
   }
 
@@ -602,10 +609,14 @@ struct LibraryScreen: View {
     isConfirmingDeletion = true
   }
 
-  /// Delete `entry` from the Library, and say so if it could not be.
+  /// Delete `entry` from the Library, and say so if it could not be. Selecting ends
+  /// with it, if that is how it was chosen.
   private func delete(_ entry: Entry) {
     do {
-      try withAnimation { try library.delete(entry.id) }
+      try withAnimation {
+        isSelecting = false
+        try library.delete(entry.id)
+      }
     } catch {
       notices.append(Notice(name: entry.name, reason: .notDeleted(entry.id)))
     }
@@ -614,22 +625,36 @@ struct LibraryScreen: View {
   /// Delete `folder`, moving what is in it up one level unless that is to be
   /// deleted too, and say so if it could not be done.
   private func delete(_ folder: Folder, withContents: Bool) {
+    if let failure = failureToDelete([.folder(folder.id)], keepingContents: !withContents) {
+      notices.append(Notice(name: folder.name, reason: .folderNotDeleted(failure)))
+    }
+  }
+
+  /// Delete everything in `contents`, moving what is in its Folders up one level if that
+  /// is to be kept, and say so if it could not all be done.
+  private func delete(_ contents: Set<LibraryContent>, keepingContents: Bool) {
+    if let failure = failureToDelete(contents, keepingContents: keepingContents) {
+      notices.append(Notice(name: "", reason: .notAllDeleted(failure)))
+    }
+  }
+
+  /// Delete everything in `contents`, end selecting, and return why it was not all done,
+  /// if it was not.
+  private func failureToDelete(
+    _ contents: Set<LibraryContent>, keepingContents: Bool
+  ) -> FolderFailure? {
     notices.removeAll { $0.reason.isAboutFolders }
     let failure: FolderFailure? = withAnimation {
+      isSelecting = false
       do throws(FolderFailure) {
-        if withContents {
-          try library.deleteFolderWithContents(folder.id)
-        } else {
-          try library.deleteFolderKeepingContents(folder.id)
-        }
+        try library.delete(
+          entries: contents.entries, folders: contents.folders, keepingContents: keepingContents)
         return nil
       } catch {
         return error
       }
     }
-    if let failure {
-      notices.append(Notice(name: folder.name, reason: .folderNotDeleted(failure)))
-    }
+    return failure
   }
 
   /// Let the person choose a new place for `contents`, which are listed in `place`.
@@ -639,28 +664,20 @@ struct LibraryScreen: View {
     let origins = contents.map { content in
       if case .entry(let id) = content { library.path(to: id).last } else { place }
     }
-    movePath = []
     moving = Moving(contents: contents, origins: Set(origins))
   }
 
   /// Put what the person is moving in `place`, and say so if any of it could not
   /// be.
   private func move(_ moving: Moving, to place: Folder.ID?) {
-    var entries: Set<Entry.ID> = []
-    var folders: Set<Folder.ID> = []
-    for content in moving.contents {
-      switch content {
-      case .entry(let id): entries.insert(id)
-      case .folder(let id): folders.insert(id)
-      }
-    }
     // Asked for now, while each is where it was.
     let name = moving.contents.count == 1 ? moving.contents.first.flatMap(name(of:)) : nil
     self.moving = nil
     isSelecting = false
     notices.removeAll { $0.reason.isAboutFolders }
     do throws(FolderFailure) {
-      try library.move(entries: entries, folders: folders, to: place)
+      try library.move(
+        entries: moving.contents.entries, folders: moving.contents.folders, to: place)
     } catch {
       notices.append(
         Notice(name: name ?? "", reason: name == nil ? .notAllMoved(error) : .notMoved(error)))
@@ -694,10 +711,11 @@ struct LibraryScreen: View {
     case .folderNotDeleted(.notWritten):
       return "“\(notice.name)” couldn't be deleted. What is left of it is still there."
     case .folderNotDeleted(let failure):
-      let explanation = "“\(notice.name)” wasn't deleted. \(failure.message)"
-      guard case .namesTaken(let names) = failure else { return explanation }
-      return explanation
-        + (names.count == 1 ? " Rename one of the two first." : " Rename one of each two first.")
+      return "“\(notice.name)” wasn't deleted. \(failure.message)\(remedy(for: failure))"
+    case .notAllDeleted(.notWritten):
+      return "Not everything was deleted. What is left is still there."
+    case .notAllDeleted(let failure):
+      return "Nothing was deleted. \(failure.message)\(remedy(for: failure))"
     case .notMoved(let failure):
       return "“\(notice.name)” wasn't moved. \(failure.message)"
     case .notAllMoved(.notWritten):
@@ -713,14 +731,17 @@ struct LibraryScreen: View {
     }
   }
 
-  /// Ask for a name for `naming`, if the list it is in can be seen.
-  private func startNaming(_ naming: Naming) {
-    guard !isListHidden else { return }
-    askForName(of: naming)
+  /// Say how to get past a `failure` to delete a Folder and keep what is in it, after a
+  /// space, or nothing if there is no more to say.
+  private func remedy(for failure: FolderFailure) -> String {
+    guard case .namesTaken(let names) = failure else { return "" }
+    return names.count == 1 ? " Rename one of the two first." : " Rename one of each two first."
   }
 
-  /// Open the dialog that names `naming`, with its present name filled in.
-  private func askForName(of naming: Naming) {
+  /// Open the dialog that names `naming`, with its present name filled in, if the list it
+  /// is in can be seen.
+  private func startNaming(_ naming: Naming) {
+    guard !isListHidden else { return }
     switch naming {
     case .entry: renameFailure = nil
     case .folder, .newFolder: notices.removeAll { $0.reason.isAboutFolders }
@@ -755,9 +776,7 @@ struct LibraryScreen: View {
       case .folder(let folder):
         try library.renameFolder(folder.id, to: newName)
       case .newFolder(let place):
-        let made = try library.makeFolder(named: newName, in: place)
-        // Made on the way to moving something, it is most likely the place.
-        if moving != nil { movePath.append(made) }
+        try library.makeFolder(named: newName, in: place)
       case .tag(let tag): rename(tag, to: newName)
       }
       return true
@@ -803,26 +822,6 @@ struct LibraryScreen: View {
       notices.append(Notice(name: picked.name, reason: .alreadySaved(entry.id)))
     case .failed(let failure):
       notices.append(Notice(name: picked.name, reason: .notAdded(failure)))
-    }
-  }
-}
-
-/// Ask for a name, saying why the last one was refused if it was.
-private struct NameDialog: ViewModifier {
-  let title: String
-  @Binding var isPresented: Bool
-  @Binding var name: String
-  let refusal: String?
-  let save: () -> Void
-
-  func body(content: Content) -> some View {
-    content.alert(title, isPresented: $isPresented) {
-      TextField("Name", text: $name)
-      Button("Cancel", role: .cancel) {}
-      Button("Save", action: save)
-        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    } message: {
-      if let refusal { Text(refusal) }
     }
   }
 }

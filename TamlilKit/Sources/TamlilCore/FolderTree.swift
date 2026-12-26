@@ -97,16 +97,30 @@ struct FolderTree: Sendable {
     for node in moved { nodesByID[node.id]?.parent = place }
   }
 
-  /// Take out the Folder `id`, and move those directly in it to where it was.
-  mutating func removeKeepingInner(_ id: UUID) throws(FolderFailure) {
-    guard let node = nodesByID[id] else { return }
-    let above = existing(node.parent)
-    let inner = folders(in: id)
-    // It goes first, so that an inner Folder may well have its name.
+  /// Return the place nearest around the Folder `id` that is left once those of `ids`
+  /// are gone.
+  func place(above id: UUID, without ids: Set<UUID>) -> UUID? {
+    path(to: id).dropLast().last { !ids.contains($0) }
+  }
+
+  /// Take out the Folders `ids`, and move those directly in them up to the first place
+  /// that is left.
+  mutating func removeKeepingInner(_ ids: Set<UUID>) throws(FolderFailure) {
+    var inner: [UUID?: [Node]] = [:]
+    for id in ids {
+      inner[place(above: id, without: ids), default: []] += folders(in: id).filter {
+        !ids.contains($0.id)
+      }
+    }
+    // They go first, so that an inner Folder may well have the name of one of them.
     var changed = self
-    changed.nodesByID[id] = nil
-    try changed.checkNames(of: inner, in: above)
-    for folder in inner { changed.nodesByID[folder.id]?.parent = above }
+    for id in ids { changed.nodesByID[id] = nil }
+    // All of them before any is checked, since one whose Folder is gone would count as
+    // being on the main page.
+    for (place, nodes) in inner {
+      for node in nodes { changed.nodesByID[node.id]?.parent = place }
+    }
+    for (place, nodes) in inner { try changed.checkNames(of: nodes, in: place) }
     self = changed
   }
 

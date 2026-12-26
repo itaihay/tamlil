@@ -9,7 +9,7 @@ import TamlilCore
 /// and share what those tests are made with.
 extension LibraryTests {
   /// Add a Recording to `place` and return its new Entry.
-  private func add(
+  func add(
     _ recording: URL, to library: Library<FakeRecognizer>, in place: Folder.ID?
   ) async throws -> Entry {
     let addition = await library.add(recording, to: place, options: TranscriptionOptions())
@@ -20,7 +20,7 @@ extension LibraryTests {
     return entry
   }
 
-  private func names(in place: Folder.ID?, of library: Library<FakeRecognizer>) -> [String] {
+  func names(in place: Folder.ID?, of library: Library<FakeRecognizer>) -> [String] {
     library.folders(in: place).map(\.name) + library.entries(in: place).map(\.name)
   }
 

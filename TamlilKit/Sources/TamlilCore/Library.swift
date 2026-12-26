@@ -305,13 +305,7 @@ public final class Library<R: Recognizer & Sendable> {
   ///   there already, and nothing has changed. After `notWritten` the Folder is
   ///   still there, with what has yet to be moved.
   public func deleteFolderKeepingContents(_ id: Folder.ID) throws(FolderFailure) {
-    guard tree.existing(id) != nil else { return }
-    let above = tree.path(to: id).dropLast().last
-    var changed = tree
-    try changed.removeKeepingInner(id)
-    // First, because Entries of a Folder that is gone are on the main page.
-    try moveEntries(Set(entries(in: id).map(\.id)), to: above)
-    try save(changed)
+    try delete(entries: [], folders: [id], keepingContents: true)
   }
 
   /// Delete the Folder `id` with every Folder and Entry inside it, the Entries as
@@ -320,15 +314,58 @@ public final class Library<R: Recognizer & Sendable> {
   /// - Throws: `notWritten` when something could not be deleted. The Folder is
   ///   then still there, with what is left in it.
   public func deleteFolderWithContents(_ id: Folder.ID) throws(FolderFailure) {
-    guard tree.existing(id) != nil else { return }
+    try delete(entries: [], folders: [id], keepingContents: false)
+  }
+
+  /// Delete these Entries as `delete(_:)` does, and these Folders. What is in the
+  /// Folders is deleted too or, when `keepingContents`, moves up to the first place
+  /// that is left, except for what was chosen itself.
+  ///
+  /// - Throws: `namesTaken` when two Folders of one name would end up in one place,
+  ///   and nothing has changed. After `notWritten` some of it may be gone: every
+  ///   Folder is then still there, with what is left in it, and doing the same again
+  ///   finishes it.
+  public func delete(
+    entries: Set<Entry.ID>, folders: Set<Folder.ID>, keepingContents: Bool
+  ) throws(FolderFailure) {
+    let folders = folders.filter { tree.existing($0) != nil }
     var changed = tree
-    changed.removeWithInner(id)
-    do {
-      for record in records(inside: id) { try delete(record.id) }
-    } catch {
-      throw .notWritten
+    var doomed = entries
+    var kept: [(entries: Set<Entry.ID>, place: Folder.ID?)] = []
+    for id in folders {
+      if keepingContents {
+        kept.append(
+          (Set(self.entries(in: id).map(\.id)), tree.place(above: id, without: folders)))
+      } else {
+        changed.removeWithInner(id)
+        doomed.formUnion(records(inside: id).map(\.id))
+      }
     }
+    // Refused before anything is gone.
+    if keepingContents { try changed.removeKeepingInner(folders) }
+
+    // These go first, so that a phone that is full has room to write the rest.
+    for record in records where doomed.contains(record.id) {
+      guard (try? delete(record.id)) != nil else { throw .notWritten }
+    }
+    guard !folders.isEmpty else { return }
+    // Before the Folders, because Entries of a Folder that is gone are on the main
+    // page.
+    for (ids, place) in kept { try moveEntries(ids, to: place) }
     try save(changed)
+  }
+
+  /// Say what deleting these Entries and Folders at once would take away.
+  public func deletion(entries: Set<Entry.ID>, folders: Set<Folder.ID>) -> Deletion {
+    let folders = folders.filter { tree.existing($0) != nil }
+    let entryCount = records.count { entries.contains($0.id) }
+    func isInside(_ place: Folder.ID?) -> Bool { !folders.isDisjoint(with: tree.path(to: place)) }
+    return Deletion(
+      entryCount: entryCount, folderCount: folders.count,
+      innerEntryCount: records.count {
+        !entries.contains($0.id) && isInside($0.details.folder)
+      },
+      innerFolderCount: tree.nodes.count { !folders.contains($0.id) && isInside($0.id) })
   }
 
   /// Return `nodes` as the screens present them, with what is known from the
