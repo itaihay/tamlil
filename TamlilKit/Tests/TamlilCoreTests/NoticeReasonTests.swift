@@ -79,9 +79,26 @@ import Testing
       text(.notSaved(entry, .notSaved))
         == "“Memo” wasn't saved. It couldn't be copied. Check that there is enough free space.")
     #expect(text(.notDismissed(entry)) == "“Memo” couldn't be dismissed.")
-    #expect(NoticeReason.notSaved(entry, .notSaved).unsaved == entry)
-    #expect(NoticeReason.notDismissed(entry).unsaved == entry)
+    #expect(NoticeReason.notSaved(entry, .notSaved).unsaved == [entry])
+    #expect(NoticeReason.notDismissed(entry).unsaved == [entry])
     #expect(NoticeReason.notKept.unsaved == nil)
+  }
+
+  /// Guard the one notice there is when several were to be saved or dismissed: it says what to
+  /// do about what is left, or why nothing can be done, and goes with the last of that.
+  @Test func saysWhatIsLeftOfSeveralSharedRecordings() {
+    #expect(
+      text(.notAllSaved([entry], .notSaved))
+        == "Not everything was saved. Check that there is enough free space.")
+    #expect(
+      text(.notAllSaved([entry], .unreadableRecording))
+        == "Not everything was saved. What is left can't be read as audio.")
+    #expect(
+      text(.notAllDismissed([entry]))
+        == "Not everything was dismissed. What is left is still there.")
+    let other = UUID()
+    #expect(NoticeReason.notAllSaved([entry, other], .notSaved).unsaved == [entry, other])
+    #expect(NoticeReason.notAllDismissed([entry]).unsaved == [entry])
   }
 
   /// Guard which notices the next change makes old news, and which go with their Entry.

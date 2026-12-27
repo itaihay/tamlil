@@ -237,6 +237,25 @@ extension LibraryTests {
     #expect(listening.audio.openings.count == 1)
   }
 
+  /// Guard the same for all of them at once: saving plays on, and dismissing stops.
+  @Test(arguments: [true, false])
+  func playsOnOrStopsWithAllUnsavedRecordings(whenSaved isSaved: Bool) async throws {
+    defer { removeRoot() }
+    let listening = Listening()
+    let unsaved = openUnsaved(beside: openLibrary(player: listening.player))
+    let id = try await shareAndPlay(in: unsaved, with: listening.player)
+    _ = try await shareFinished("other", level: 0.2, to: unsaved)
+
+    if isSaved {
+      #expect(await unsaved.saveAll() == nil)
+      #expect(listening.player.isPlaying(.entry(id)))
+    } else {
+      #expect(unsaved.dismissAll(in: try #require(unsaved.dismissalOfAll)) == nil)
+      #expect(listening.player.current == nil)
+      #expect(!listening.session.isActive)
+    }
+  }
+
   @Test func playsAnEntryOnWhenAnUnsavedRecordingIsDismissed() async throws {
     defer { removeRoot() }
     let listening = Listening()

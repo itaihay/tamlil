@@ -22,21 +22,28 @@ public enum NoticeReason: Equatable, Sendable {
   case notSaved(UnsavedRecording.ID, AdditionFailure)
   /// This Unsaved Recording could not be dismissed.
   case notDismissed(UnsavedRecording.ID)
+  /// All were to be saved, and these are still there.
+  case notAllSaved(Set<UnsavedRecording.ID>, AdditionFailure)
+  /// All were to be dismissed, and these are still there.
+  case notAllDismissed(Set<UnsavedRecording.ID>)
 
   /// The Entry it is about, without which there is nothing left to say.
   public var entry: Entry.ID? {
     switch self {
     case .alreadySaved(let id), .notDeleted(let id): id
     case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted,
-      .tagNotRenamed, .tagNotRemoved, .notKept, .notSaved, .notDismissed:
+      .tagNotRenamed, .tagNotRemoved, .notKept, .notSaved, .notDismissed,
+      .notAllSaved, .notAllDismissed:
       nil
     }
   }
 
-  /// The Unsaved Recording it is about, without which there is nothing left to say.
-  public var unsaved: UnsavedRecording.ID? {
+  /// The Unsaved Recordings it is about, if it is about any. Once none of them is left there
+  /// is nothing to say.
+  public var unsaved: Set<UnsavedRecording.ID>? {
     switch self {
-    case .notSaved(let id, _), .notDismissed(let id): id
+    case .notSaved(let id, _), .notDismissed(let id): [id]
+    case .notAllSaved(let ids, _), .notAllDismissed(let ids): ids
     default: nil
     }
   }
@@ -90,6 +97,11 @@ public enum NoticeReason: Equatable, Sendable {
       "\(named) wasn't kept. Check that there is enough free space, then share it again."
     case .notSaved(_, let failure): "\(named) wasn't saved. \(failure.message)"
     case .notDismissed: "\(named) couldn't be dismissed."
+    case .notAllSaved(_, .notSaved):
+      "Not everything was saved. Check that there is enough free space."
+    case .notAllSaved(_, .unreadableRecording):
+      "Not everything was saved. What is left can't be read as audio."
+    case .notAllDismissed: "Not everything was dismissed. What is left is still there."
     }
   }
 

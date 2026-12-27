@@ -165,6 +165,43 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   /// - Throws: When the files cannot be removed. It is then left as it was, and so is its
   ///   Transcription. If it was playing it is paused.
   public func dismiss(_ id: UnsavedRecording.ID) throws { try store.remove(id) }
+
+  /// Save every Unsaved Recording that there is now, as `save(_:)` does, and return what the
+  /// person has to be told, if some of them had to stay.
+  ///
+  /// The new Entries are listed in the order the Recordings were in here.
+  public func saveAll() async -> NoticeReason? {
+    var left: Set<UnsavedRecording.ID> = []
+    var isShortOfSpace = false
+    // From the oldest on, because the Entry that is added last is listed first.
+    for recording in recordings.reversed() {
+      guard recording.canBeSaved else {
+        left.insert(recording.id)
+        continue
+      }
+      // Without an answer it was saved or dismissed by itself while this was under way.
+      if case .failed = await save(recording.id) {
+        left.insert(recording.id)
+        isShortOfSpace = true
+      }
+    }
+    left.formIntersection(recordings.map(\.id))
+    // Of two reasons, the one that the person can do something about.
+    return left.isEmpty
+      ? nil : .notAllSaved(left, isShortOfSpace ? .notSaved : .unreadableRecording)
+  }
+
+  /// What the person is asked before all of them are dismissed, or `nil` if there are none.
+  public var dismissalOfAll: Dismissal? { Dismissal(ofAll: recordings) }
+
+  /// Remove every Unsaved Recording that the person was asked about in `dismissal`, as
+  /// `dismiss(_:)` does, and return what they have to be told, if some could not be removed.
+  ///
+  /// One that has arrived since stays, and one that is gone by now is none to remove.
+  public func dismissAll(in dismissal: Dismissal) -> NoticeReason? {
+    let left = dismissal.recordings.filter { (try? dismiss($0)) == nil }
+    return left.isEmpty ? nil : .notAllDismissed(left)
+  }
 }
 
 extension UnsavedRecordings: RecordingKeeper {
