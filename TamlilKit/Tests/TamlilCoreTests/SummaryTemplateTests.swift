@@ -74,10 +74,12 @@ struct SummaryTemplateTests {
   }
 
   @Test func fillsInEveryPlaceOfTheTemplateForNotes() {
-    let prompt = prompt("הטקסט עצמו", description: "פגישה", by: .notes)
-    #expect(prompt.contains("עד 250 מילים."))
-    #expect(prompt.contains("התיאור: פגישה\n"))
-    #expect(prompt.contains("<טקסט>\nהטקסט עצמו\n</טקסט>"))
-    #expect(!prompt.contains("{") && !prompt.contains("["))
+    #expect(prompt("הטקסט עצמו", description: nil, by: .notes).contains("עד 250 מילים."))
+    for template in [SummaryTemplates.standard.notes, SummaryTemplates.short.notes] {
+      let prompt = prompt("הטקסט עצמו", description: "פגישה", by: template)
+      #expect(prompt.contains("התיאור: פגישה\n"))
+      #expect(prompt.contains("<טקסט>\nהטקסט עצמו\n</טקסט>"))
+      #expect(!prompt.contains("{") && !prompt.contains("["))
+    }
   }
 }
