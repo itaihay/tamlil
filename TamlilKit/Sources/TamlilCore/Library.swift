@@ -26,11 +26,22 @@ public final class Library<R: Recognizer & Sendable> {
 
     var entry: Entry {
       Entry(
-        id: id, name: details.name, dateAdded: details.dateAdded, state: details.state,
-        progress: progress, liveText: liveText, options: details.options, tags: tags)
+        id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
+        openingLine: openingLine, state: details.state, progress: progress,
+        liveText: liveText, options: details.options, tags: tags)
     }
 
     var tags: [Tag] { details.tags ?? [] }
+
+    /// Whether there is something to find out about it that is kept with every Entry now.
+    var isIncomplete: Bool {
+      details.length == nil || details.state == .finished && details.openingLine == nil
+    }
+
+    /// Its opening line, unless there was no speech.
+    private var openingLine: String? {
+      details.openingLine.flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     func has(_ tag: Tag.ID) -> Bool { tags.contains { $0.id == tag } }
 
@@ -41,8 +52,15 @@ public final class Library<R: Recognizer & Sendable> {
   /// Every Entry, the most recently added first.
   public var entries: [Entry] { records.map(\.entry) }
 
+  /// Whether it holds nothing at all, neither an Entry nor a Folder.
+  public var isEmpty: Bool { records.isEmpty && tree.folders(in: nil).isEmpty }
+
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
+
+  /// How many Entries are waiting or being transcribed, all of them ahead of one that is
+  /// yet to be added.
+  public var underwayCount: Int { records.count { $0.entry.isUnderway } }
 
   /// The Entries, kept in the order of `entries`.
   private var records: [Record]
@@ -111,19 +129,37 @@ public final class Library<R: Recognizer & Sendable> {
       move(record.id, to: .interrupted)
     }
     joinLine()
+    completeEntries()
   }
 
-  /// Return the Entry that already holds the same audio as `recording`, perhaps
-  /// under another name, or `nil` if there is none or the file cannot be read.
+  /// Find out what a person wants to know of `recording` before they add it: its length,
+  /// its size, and whether the Library holds the same audio already, perhaps under another
+  /// name.
   ///
-  /// This saves nothing, so that a person can be told before they are asked
-  /// anything about the file. One still being added is waited for and counts.
-  /// The file may be one the person picked from outside the app's sandbox.
-  public func entry(holding recording: URL) async -> Entry? {
+  /// This saves nothing. An Entry still being added is waited for and counts. The file may
+  /// be one the person picked from outside the app's sandbox.
+  ///
+  /// - Throws: What adding it would fail with, as far as that can be told by now.
+  public func examine(_ recording: URL) async throws(AdditionFailure) -> ExaminedFile {
     _ = await lastAddition?.value
-    let digest = await withAccess(to: recording) { try? await folder.digest(of: recording) }
-    guard let digest else { return nil }
-    return record(holding: digest)?.entry
+    let outcome: Result<ExaminedFile, AdditionFailure> = await withAccess(to: recording) {
+      guard let digest = try? await folder.digest(of: recording) else {
+        return .failure(.notSaved)
+      }
+      let size = await folder.size(of: recording)
+      do {
+        let length = try await folder.length(of: recording)
+        return .success(
+          ExaminedFile(length: length, size: size, existing: record(holding: digest)?.entry))
+      } catch {
+        // Adding one that is there already would not get as far as opening it.
+        guard let existing = record(holding: digest)?.entry else {
+          return .failure(.unreadableRecording)
+        }
+        return .success(ExaminedFile(length: nil, size: size, existing: existing))
+      }
+    }
+    return try outcome.get()
   }
 
   /// Save a copy of `recording` as a new Entry in `place` with these `options`
@@ -305,13 +341,7 @@ public final class Library<R: Recognizer & Sendable> {
   ///   there already, and nothing has changed. After `notWritten` the Folder is
   ///   still there, with what has yet to be moved.
   public func deleteFolderKeepingContents(_ id: Folder.ID) throws(FolderFailure) {
-    guard tree.existing(id) != nil else { return }
-    let above = tree.path(to: id).dropLast().last
-    var changed = tree
-    try changed.removeKeepingInner(id)
-    // First, because Entries of a Folder that is gone are on the main page.
-    try moveEntries(Set(entries(in: id).map(\.id)), to: above)
-    try save(changed)
+    try delete(entries: [], folders: [id], keepingContents: true)
   }
 
   /// Delete the Folder `id` with every Folder and Entry inside it, the Entries as
@@ -320,15 +350,58 @@ public final class Library<R: Recognizer & Sendable> {
   /// - Throws: `notWritten` when something could not be deleted. The Folder is
   ///   then still there, with what is left in it.
   public func deleteFolderWithContents(_ id: Folder.ID) throws(FolderFailure) {
-    guard tree.existing(id) != nil else { return }
+    try delete(entries: [], folders: [id], keepingContents: false)
+  }
+
+  /// Delete these Entries as `delete(_:)` does, and these Folders. What is in the
+  /// Folders is deleted too or, when `keepingContents`, moves up to the first place
+  /// that is left, except for what was chosen itself.
+  ///
+  /// - Throws: `namesTaken` when two Folders of one name would end up in one place,
+  ///   and nothing has changed. After `notWritten` some of it may be gone: every
+  ///   Folder is then still there, with what is left in it, and doing the same again
+  ///   finishes it.
+  public func delete(
+    entries: Set<Entry.ID>, folders: Set<Folder.ID>, keepingContents: Bool
+  ) throws(FolderFailure) {
+    let folders = folders.filter { tree.existing($0) != nil }
     var changed = tree
-    changed.removeWithInner(id)
-    do {
-      for record in records(inside: id) { try delete(record.id) }
-    } catch {
-      throw .notWritten
+    var doomed = entries
+    var kept: [(entries: Set<Entry.ID>, place: Folder.ID?)] = []
+    for id in folders {
+      if keepingContents {
+        kept.append(
+          (Set(self.entries(in: id).map(\.id)), tree.place(above: id, without: folders)))
+      } else {
+        changed.removeWithInner(id)
+        doomed.formUnion(records(inside: id).map(\.id))
+      }
     }
+    // Refused before anything is gone.
+    if keepingContents { try changed.removeKeepingInner(folders) }
+
+    // These go first, so that a phone that is full has room to write the rest.
+    for record in records where doomed.contains(record.id) {
+      guard (try? delete(record.id)) != nil else { throw .notWritten }
+    }
+    guard !folders.isEmpty else { return }
+    // Before the Folders, because Entries of a Folder that is gone are on the main
+    // page.
+    for (ids, place) in kept { try moveEntries(ids, to: place) }
     try save(changed)
+  }
+
+  /// Say what deleting these Entries and Folders at once would take away.
+  public func deletion(entries: Set<Entry.ID>, folders: Set<Folder.ID>) -> Deletion {
+    let folders = folders.filter { tree.existing($0) != nil }
+    let entryCount = records.count { entries.contains($0.id) }
+    func isInside(_ place: Folder.ID?) -> Bool { !folders.isDisjoint(with: tree.path(to: place)) }
+    return Deletion(
+      entryCount: entryCount, folderCount: folders.count,
+      innerEntryCount: records.count {
+        !entries.contains($0.id) && isInside($0.details.folder)
+      },
+      innerFolderCount: tree.nodes.count { !folders.contains($0.id) && isInside($0.id) })
   }
 
   /// Return `nodes` as the screens present them, with what is known from the
@@ -346,7 +419,8 @@ public final class Library<R: Recognizer & Sendable> {
       return Folder(
         id: node.id, name: node.name, entryCount: states.count,
         isEmpty: states.isEmpty && tree.folders(in: node.id).isEmpty,
-        isUnderway: states.contains { $0 == .waiting || $0 == .transcribing },
+        runningCount: states.count { $0 == .transcribing },
+        waitingCount: states.count { $0 == .waiting },
         hasProblem: states.contains { $0 == .failed || $0 == .interrupted })
     }
   }
@@ -630,7 +704,12 @@ public final class Library<R: Recognizer & Sendable> {
       if let existing = record(holding: digest) {
         return .alreadySaved(existing.entry)
       }
-      guard await opensAsAudio(recording) else { return .failed(.unreadableRecording) }
+      let length: TimeInterval?
+      do {
+        length = try await folder.length(of: recording)
+      } catch {
+        return .failed(.unreadableRecording)
+      }
 
       let record = Record(
         id: UUID(),
@@ -642,7 +721,8 @@ public final class Library<R: Recognizer & Sendable> {
           state: transcript == nil ? .waiting : .finished,
           turn: transcript == nil ? (turns.max() ?? 0) + 1 : nil,
           includesTimestamps: options.includesTimestamps,
-          folder: tree.existing(place)))
+          folder: tree.existing(place),
+          length: length, openingLine: transcript?.openingLine))
       try await folder.add(
         recording, as: record.id, details: record.details, transcript: transcript, by: model)
 
@@ -670,12 +750,6 @@ public final class Library<R: Recognizer & Sendable> {
       if isScoped { recording.stopAccessingSecurityScopedResource() }
     }
     return await work()
-  }
-
-  /// Say whether `recording` can be opened the way a Transcription opens it,
-  /// finding out away from the main actor.
-  private nonisolated func opensAsAudio(_ recording: URL) async -> Bool {
-    (try? BlockReader(recording: recording, blockLength: Block.sampleRate)) != nil
   }
 
   // MARK: - The queue
@@ -732,6 +806,7 @@ public final class Library<R: Recognizer & Sendable> {
     case .finished(let transcript):
       do {
         try folder.write(transcript, by: model, of: id)
+        update(id) { $0.details.openingLine = transcript.openingLine }
         move(id, to: .finished)
         searchEntries()
       } catch {
@@ -743,6 +818,48 @@ public final class Library<R: Recognizer & Sendable> {
     case .failed(.modelUnavailable): break
     case .failed: move(id, to: .failed)
     }
+  }
+
+  // MARK: - Entries of earlier versions
+
+  /// Find out the length and the opening line of every Entry that lacks one, as those
+  /// saved before they were kept do, and keep them with it.
+  ///
+  /// The Entries can be shown meanwhile. One after another is looked at, the most
+  /// recently added first, and what takes long is done away from the main actor. What
+  /// cannot be read now is looked for again the next time the Library is opened, since
+  /// the file may only have been out of reach.
+  private func completeEntries() {
+    let incomplete = records.filter(\.isIncomplete).map(\.id)
+    guard !incomplete.isEmpty else { return }
+    // A Library that is let go of meanwhile must not write any more.
+    Task(priority: .utility) { [weak self, folder, model] in
+      for id in incomplete {
+        guard let details = self?.record(id)?.details else { continue }
+        var length: TimeInterval?
+        if details.length == nil {
+          length = try? await folder.length(of: folder.audio(of: id, details: details))
+        }
+        var openingLine: String?
+        if details.state == .finished, details.openingLine == nil {
+          openingLine = await folder.openingLine(of: id, preferring: model)
+        }
+        self?.complete(id, length: length, openingLine: openingLine)
+      }
+    }
+  }
+
+  /// Keep what was found out about the Entry `id`, unless it was deleted meanwhile or
+  /// has it by now. It is shown even if it cannot be written to disk, since it can be
+  /// found out again.
+  private func complete(_ id: UUID, length: TimeInterval?, openingLine: String?) {
+    guard length != nil || openingLine != nil else { return }
+    update(id) {
+      $0.details.length = $0.details.length ?? length
+      $0.details.openingLine = $0.details.openingLine ?? openingLine
+    }
+    guard let record = record(id) else { return }
+    try? folder.write(record.details, of: id)
   }
 
   // MARK: - Records

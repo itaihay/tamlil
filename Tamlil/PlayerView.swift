@@ -13,42 +13,69 @@ struct PlayerView: View {
   /// Where the audio of the Recording is.
   let file: URL
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
-    VStack(spacing: 4) {
+    VStack(alignment: .leading, spacing: Theme.Distance.close) {
       if player.hasFailed(recording) { PlaybackFailureText() }
-      PlaceSlider(player: player, recording: recording)
-      // On two lines where the text is too large for one.
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 24) {
-          buttons
-          SpeedMenu(player: player)
+      if typeSize.isAccessibilitySize {
+        // One below the other, where the text is too large for the slider to have any
+        // length beside it.
+        PlaceSlider(player: player, recording: recording, isStacked: true)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: Theme.Distance.buttons) {
+            skipBack
+            playButton
+            skipForward
+            SpeedMenu(player: player)
+          }
+          VStack(spacing: Theme.Distance.close) {
+            HStack(spacing: Theme.Distance.buttons) {
+              skipBack
+              playButton
+              skipForward
+            }
+            SpeedMenu(player: player)
+          }
         }
-        VStack(spacing: 4) {
-          HStack(spacing: 24) { buttons }
+        .frame(maxWidth: .infinity)
+      } else {
+        // The first line is all it takes to listen. What it skips is below the slider.
+        HStack(alignment: .top, spacing: Theme.Distance.besideText) {
+          playButton
+          VStack(spacing: 0) {
+            PlaceSlider(player: player, recording: recording, isStacked: false)
+              .frame(minHeight: Theme.Distance.touchTarget)
+            HStack(spacing: Theme.Distance.buttons) {
+              skipBack
+              skipForward
+            }
+          }
           SpeedMenu(player: player)
         }
       }
     }
-    // Large enough, and beyond it there would be no room for the text below.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .task(id: recording) { await player.learnLength(of: recording, in: file) }
   }
 
-  @ViewBuilder private var buttons: some View {
-    PlayerButton(title: "Skip Back 15 Seconds", systemImage: "gobackward.15") {
-      player.skip(by: -Self.skip, in: recording)
-    }
-    .font(.title3)
-    PlayPauseButton(isPlaying: player.isPlaying(recording)) {
+  private var playButton: some View {
+    PlayPauseButton(isPlaying: player.isPlaying(recording), isFilled: true) {
       player.play(recording, in: file)
     } pause: {
       player.pause()
     }
-    .font(.title)
+  }
+
+  private var skipBack: some View {
+    PlayerButton(title: "Skip Back 15 Seconds", systemImage: "gobackward.15") {
+      player.skip(by: -Self.skip, in: recording)
+    }
+  }
+
+  private var skipForward: some View {
     PlayerButton(title: "Skip Forward 15 Seconds", systemImage: "goforward.15") {
       player.skip(by: Self.skip, in: recording)
     }
-    .font(.title3)
   }
 }
 
@@ -66,6 +93,9 @@ private struct PlaceSlider: View {
   let player: Player
   let recording: PlayableRecording
 
+  /// Whether the two times are below the slider, and not at its ends.
+  let isStacked: Bool
+
   /// Whether the person has hold of the slider, and where they have it. What is
   /// heard moves once they let go.
   @State private var isDragging = false
@@ -77,19 +107,36 @@ private struct PlaceSlider: View {
   var body: some View {
     let length = player.length(of: recording)
 
-    VStack(spacing: 4) {
-      slider(length: length ?? 0)
-      HStack {
-        Text(Segment.timestamp(place))
-        Spacer()
-        Text(length.map(Segment.timestamp) ?? "–:––")
+    if isStacked {
+      VStack(spacing: Theme.Distance.rowLines) {
+        slider(length: length ?? 0)
+        HStack {
+          time(place)
+          Spacer()
+          time(length)
+        }
       }
-      .font(.footnote)
-      .monospacedDigit()
-      .foregroundStyle(.secondary)
-      // The slider tells it.
-      .accessibilityHidden(true)
+    } else {
+      HStack(spacing: Theme.Distance.besideText) {
+        ZStack(alignment: .leading) {
+          // As wide as it will get, or the slider would become shorter on the way.
+          time(length)
+            .hidden()
+          time(place)
+        }
+        slider(length: length ?? 0)
+        time(length)
+      }
     }
+  }
+
+  /// Show one of the times at the ends, which the slider tells VoiceOver.
+  private func time(_ time: TimeInterval?) -> some View {
+    Text(time.map(Segment.timestamp) ?? "–:––")
+      .font(Theme.Style.time)
+      .foregroundStyle(Theme.ink2)
+      .fixedSize()
+      .accessibilityHidden(true)
   }
 
   private func slider(length: TimeInterval) -> some View {
@@ -146,11 +193,19 @@ private struct SpeedMenu: View {
         }
       }
     } label: {
-      Text(player.speed.label)
-        .monospacedDigit()
-        .fixedSize()
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(.rect)
+      // As wide as the widest, or the slider would become longer with another speed.
+      ZStack(alignment: .trailing) {
+        ForEach(PlaybackSpeed.allCases, id: \.self) { speed in
+          Text(speed.label)
+            .hidden()
+        }
+        Text(player.speed.label)
+          .foregroundStyle(Theme.blue)
+      }
+      .font(Theme.Style.speed)
+      .fixedSize()
+      .frame(minWidth: Theme.Distance.touchTarget, minHeight: Theme.Distance.touchTarget)
+      .contentShape(.rect)
     }
     .accessibilityLabel("Speed")
     .accessibilityValue(player.speed.spokenLabel)
@@ -158,13 +213,17 @@ private struct SpeedMenu: View {
 }
 
 /// Show what is playing or paused on every screen but its own: its name, which
-/// opens it, a button to play or pause, and one that stops it.
+/// opens it, a button to play or pause, and one that stops it. Its background is flat and
+/// not of glass, which is for the system's own bars.
 struct PlayingBar: View {
   let player: Player
   let recording: PlayableRecording
   let name: String
 
-  /// Called when the person asks for its screen, or `nil` for a shared Recording
+  /// What tapping the name does, for VoiceOver.
+  let hint: String
+
+  /// Called when the person taps the name, or `nil` for a shared Recording
   /// that is closed and still being saved, which has none until it is.
   let open: (() -> Void)?
 
@@ -172,21 +231,25 @@ struct PlayingBar: View {
     VStack(alignment: .leading, spacing: 0) {
       if player.hasFailed(recording) {
         PlaybackFailureText()
-          .padding(.top, 8)
+          .padding(.top, Theme.Distance.close)
       }
-      HStack(spacing: 8) {
+      HStack(spacing: Theme.Distance.close) {
         Button {
           open?()
         } label: {
           Text(name)
+            .font(Theme.Style.playingName)
+            .foregroundStyle(Theme.ink)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(
+              maxWidth: .infinity, minHeight: Theme.Distance.touchTarget, alignment: .leading
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(open == nil)
-        .accessibilityHint("Opens the recording that is playing or paused")
-        PlayPauseButton(isPlaying: player.isPlaying) {
+        .accessibilityHint(hint)
+        PlayPauseButton(isPlaying: player.isPlaying, isFilled: false) {
           player.resume()
         } pause: {
           player.pause()
@@ -194,9 +257,9 @@ struct PlayingBar: View {
         PlayerButton(title: "Stop Playing", systemImage: "xmark") { player.stop() }
       }
     }
-    .padding(.horizontal, 12)
-    .background(.fill.tertiary, in: .rect(cornerRadius: 12))
-    .padding(.horizontal)
+    .padding(.leading, Theme.Distance.noticeInset)
+    .padding(.trailing, Theme.Distance.rowLines)
+    .background(Theme.fill, in: .rect(cornerRadius: Theme.Corner.playing))
     // Large enough, and beyond it there would be little left of the name.
     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
   }
@@ -205,13 +268,17 @@ struct PlayingBar: View {
 /// Offer to play or to pause, whichever is not the case.
 private struct PlayPauseButton: View {
   let isPlaying: Bool
+
+  /// Whether it is the main button, on blue.
+  let isFilled: Bool
+
   let play: () -> Void
   let pause: () -> Void
 
   var body: some View {
     PlayerButton(
       title: isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill",
-      action: isPlaying ? pause : play
+      isFilled: isFilled, action: isPlaying ? pause : play
     )
     // Keeps VoiceOver from talking over the beginning.
     .accessibilityAddTraits(isPlaying ? [] : .startsMediaSession)
@@ -222,13 +289,26 @@ private struct PlayPauseButton: View {
 private struct PlayerButton: View {
   let title: String
   let systemImage: String
+
+  /// Whether it is on a circle of blue.
+  var isFilled = false
+
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
       Image(systemName: systemImage)
-        .imageScale(.large)
-        .frame(minWidth: 44, minHeight: 44)
+        .font(Theme.Style.playerSymbol)
+        .foregroundStyle(isFilled ? Theme.onBlue : Theme.blue)
+        // On a circle however large the symbol is.
+        .padding(isFilled ? Theme.Distance.close : 0)
+        .frame(minWidth: Theme.Distance.touchTarget, minHeight: Theme.Distance.touchTarget)
+        .background {
+          if isFilled {
+            Circle()
+              .fill(Theme.blueFill)
+          }
+        }
         .contentShape(.rect)
     }
     .buttonStyle(.borderless)
@@ -236,15 +316,20 @@ private struct PlayerButton: View {
   }
 }
 
-/// Say that a Recording can't be played, aloud too with VoiceOver, since it takes
+/// Say that a Recording can't be played, with the symbol of a warning and aloud too with VoiceOver, since it takes
 /// the place of a sound the person is waiting for.
 private struct PlaybackFailureText: View {
   private let message = "This recording can't be played."
 
   var body: some View {
-    Text(message)
-      .font(.callout)
-      .foregroundStyle(.red)
-      .onAppear { AccessibilityNotification.Announcement(message).post() }
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Distance.close) {
+      Image(systemName: "exclamationmark.circle")
+        .foregroundStyle(Theme.warning)
+        .accessibilityHidden(true)
+      Text(message)
+        .foregroundStyle(Theme.ink)
+    }
+    .font(Theme.Style.notice)
+    .onAppear { AccessibilityNotification.Announcement(message).post() }
   }
 }

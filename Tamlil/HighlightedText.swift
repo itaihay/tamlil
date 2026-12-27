@@ -15,7 +15,7 @@ extension AttributedString {
     for range in ranges {
       append(AttributedString(text[written..<range.lowerBound]))
       var match = AttributedString(text[range])
-      match.backgroundColor = Color.match
+      match.backgroundColor = Theme.match
       append(match)
       written = range.upperBound
     }
@@ -24,26 +24,20 @@ extension AttributedString {
 }
 
 extension NSMutableAttributedString {
-  /// Highlight each of the `ranges` of `text`, which is written here from `offset`
-  /// on, with the one at index `current` standing out.
-  func highlight(
-    _ ranges: [Range<String.Index>], of text: String, from offset: Int, current: Int?
-  ) {
+  /// Highlight each of the `ranges` of `text`, which is all that is written here, with
+  /// the one at index `current` standing out.
+  func highlight(_ ranges: [Range<String.Index>], of text: String, current: Int?) {
     for (index, range) in ranges.enumerated() {
-      var place = NSRange(range, in: text)
-      place.location += offset
+      let place = NSRange(range, in: text)
       if index == current {
         addAttributes(
-          [.backgroundColor: UIColor(Color.orange), .foregroundColor: UIColor.black],
-          range: place)
+          [
+            .backgroundColor: Theme.Drawn.currentMatch,
+            .foregroundColor: Theme.Drawn.onCurrentMatch,
+          ], range: place)
       } else {
-        addAttribute(.backgroundColor, value: UIColor(Color.match), range: place)
+        addAttribute(.backgroundColor, value: Theme.Drawn.match, range: place)
       }
     }
   }
-}
-
-extension Color {
-  /// What is behind the words a search found.
-  fileprivate static let match = Color.yellow.opacity(0.4)
 }
