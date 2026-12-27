@@ -44,6 +44,10 @@ _Avoid_: History, list, archive
 One **Recording**'s place in the **Library**: its name, the kept audio, its **Transcripts**, its **Summary** if it has one, and where its **Transcription** stands.
 _Avoid_: Item, row, record
 
+**Unsaved Recording**:
+A **Recording** shared to Tamlil from another app that the person has neither saved nor dismissed yet, with its **Transcript** and its **Summary** if it has them. It is outside the **Library**, so it has no **Folder** and no **Tags**, and saving it makes it an **Entry**.
+_Avoid_: Shared recording, pending recording, inbox item, draft
+
 **Summary**:
 A short text Tamlil writes from a **Transcript**, or from text a shortcut hands to an **Action**, following a template, for a person who wants the gist without reading all of it. An **Entry** has at most one, and making it again replaces it.
 _Avoid_: Abstract, recap, digest, notes
