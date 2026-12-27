@@ -9,7 +9,8 @@ import TamlilCore
 ///
 /// It runs on the GPU for as long as the system allows. An iPhone refuses that to an app in the
 /// background, where a Summary goes on and where the Action does all its work, so the model
-/// then carries on from the same word on the CPU, which is slower.
+/// then carries on from the same word on the CPU, which is slower. The next text is read on the
+/// GPU again if the app is back by then.
 public actor LlamaWriter: SummaryWriter {
   /// Why nothing could be written, where the person is told no more than that.
   fileprivate enum EngineError: Error {
@@ -28,37 +29,45 @@ public actor LlamaWriter: SummaryWriter {
   public nonisolated let templates: SummaryTemplates
 
   private let file: URL
+  private let mayUseGPU: @MainActor @Sendable () -> Bool
   private var loaded: LoadedModel?
 
-  /// Write by `templates` with the model in `file`, which `model` identifies.
-  public init(model: ModelID, file: URL, templates: SummaryTemplates) {
+  /// Write by `templates` with the model in `file`, which `model` identifies. `mayUseGPU` tells
+  /// whether the app is where the system lets it use the GPU.
+  public init(
+    model: ModelID, file: URL, templates: SummaryTemplates,
+    mayUseGPU: @escaping @MainActor @Sendable () -> Bool
+  ) {
     self.model = model
     self.file = file
     self.templates = templates
+    self.mayUseGPU = mayUseGPU
   }
 
   public func release() { loaded = nil }
 
-  public func canRead(_ request: SummaryRequest) throws -> Bool {
-    let tokens = try load().tokens(of: Self.turn(asking: request.prompt))
+  public func canRead(_ request: SummaryRequest) async throws -> Bool {
+    let model = try load(usesGPU: await mayUseGPU())
+    let tokens = try model.tokens(of: Self.turn(asking: request.prompt))
     return tokens.count + Self.roomToWrite <= Self.context
   }
 
   public func write(
     _ request: SummaryRequest, following report: @escaping @Sendable (WriterUpdate) -> Void
-  ) throws -> String {
-    let prompt = try load().tokens(of: Self.turn(asking: request.prompt))
+  ) async throws -> String {
+    let usesGPU = await mayUseGPU()
+    if usesGPU, loaded?.usesGPU == false { loaded = nil }
+    let prompt = try load(usesGPU: usesGPU).tokens(of: Self.turn(asking: request.prompt))
     guard prompt.count + Self.roomToWrite <= Self.context else { throw EngineError.tooLong }
     var written = Written()
     do {
-      try write(after: prompt, into: &written, following: report)
+      try write(after: prompt, into: &written, with: load(usesGPU: usesGPU), following: report)
     } catch EngineError.notDecoded where loaded?.usesGPU == true {
       // The GPU is only found to have failed once the next token was drawn, from nothing.
       written.removeLast()
       // Let go first, or both would be in memory.
       loaded = nil
-      loaded = try LoadedModel(file: file, context: Self.context, usesGPU: false)
-      try write(after: prompt, into: &written, following: report)
+      try write(after: prompt, into: &written, with: load(usesGPU: false), following: report)
     }
     return written.text
   }
@@ -71,19 +80,19 @@ public actor LlamaWriter: SummaryWriter {
     return "<|turn>user\n\(prompt)<turn|>\n<|turn>model\n"
   }
 
-  private func load() throws -> LoadedModel {
+  /// Return the model that is in memory, or load it to run on the GPU if `usesGPU`.
+  private func load(usesGPU: Bool) throws -> LoadedModel {
     if let loaded { return loaded }
-    let model = try LoadedModel(file: file, context: Self.context, usesGPU: true)
+    let model = try LoadedModel(file: file, context: Self.context, usesGPU: usesGPU)
     loaded = model
     return model
   }
 
-  /// Read `prompt` and what is `written` already, and write the rest.
+  /// Read `prompt` and what is `written` already with `model`, and write the rest.
   private func write(
-    after prompt: [llama_token], into written: inout Written,
+    after prompt: [llama_token], into written: inout Written, with model: LoadedModel,
     following report: (WriterUpdate) -> Void
   ) throws {
-    let model = try load()
     model.startOver()
     let tokens = prompt + written.tokens
     var read = 0

@@ -269,4 +269,24 @@ private final class HoldingSource: ModelSource, Sendable {
     try await wait { reopened.downloads.allSatisfy { $0.state == .done } }
     #expect(used(reopened) == "small 2")
   }
+
+  /// Guard a Summary that was asked for with the version before an update: that one's files
+  /// stay beside the new ones until it is made, and are deleted when the person is back.
+  @Test func keepsAnEarlierVersionThatASummaryWasAskedForWith() async throws {
+    let models = try await openWithModels()
+    let earlier = try #require(models.current?.downloaded)
+    atWork = [earlier.id]
+    let isThere = { FileManager.default.fileExists(atPath: earlier.directory.path) }
+
+    let updated = try open(commit: "2")
+    try await wait { updated.chosen.state == .done }
+    #expect(used(updated) == "large 2")
+    updated.returnedToForeground()
+    #expect(isThere())
+
+    atWork = []
+    updated.returnedToForeground()
+    #expect(!isThere())
+    #expect(used(updated) == "large 2")
+  }
 }

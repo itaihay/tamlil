@@ -86,6 +86,9 @@ public final class ModelDownload {
   /// What keeps it going once the app is left, or `nil` if nothing does.
   @ObservationIgnored private let continued: ContinuedWork?
 
+  /// Whether something still needs the files of a model that is on the phone.
+  @ObservationIgnored private let isAtWork: @MainActor (ModelID) -> Bool
+
   /// Its part in that, for as long as it is downloading.
   @ObservationIgnored private var member: ContinuedWork.Member?
 
@@ -94,6 +97,9 @@ public final class ModelDownload {
 
   /// The last attempt to download the model, or to delete it, which may be over or cancelled.
   @ObservationIgnored private var attempt: Task<Void, Never>?
+
+  /// The version that `downloaded` replaced, until its files are deleted.
+  @ObservationIgnored private var earlier: ModelID?
 
   /// Tells the last attempt apart from those before it.
   @ObservationIgnored private var attemptNumber = 0
@@ -115,15 +121,18 @@ public final class ModelDownload {
   }
 
   /// Do the same with a background task that is shared with other downloads, for the system
-  /// to be asked for one at a time.
+  /// to be asked for one at a time. An earlier version that `isAtWork` is kept beside the new
+  /// one until it no longer is.
   init(
     _ model: PinnedModel, in directory: URL, from source: any ModelSource,
-    continued: ContinuedWork?, freeSpace: @escaping @Sendable () -> Int64?
+    continued: ContinuedWork?, freeSpace: @escaping @Sendable () -> Int64?,
+    isAtWork: @escaping @MainActor (ModelID) -> Bool = { _ in false }
   ) {
     self.model = model
     self.source = source
     self.freeSpace = freeSpace
     self.continued = continued
+    self.isAtWork = isAtWork
     let folder = ModelFolder(directory: directory, model: model)
     let downloaded = folder.downloaded()
     let isWanted = folder.isWanted()
@@ -137,6 +146,9 @@ public final class ModelDownload {
       state = isWanted == true ? .waitingForWiFi : .missing
     }
   }
+
+  /// Whether something needs the files that are on the phone.
+  var isInUse: Bool { [downloaded?.id, earlier].contains { $0.map(isAtWork) == true } }
 
   /// Whether to ask the person about the download without waiting for them to need it: they
   /// never were asked, and `start()` was called.
@@ -172,12 +184,13 @@ public final class ModelDownload {
     stop()
     keep(isWanted: false)
     downloaded = nil
+    earlier = nil
     state = .missing
-    let earlier = attempt
+    let before = attempt
     let folder = folder
     attempt = Task.detached(priority: .utility) {
       // It may still be writing.
-      await earlier?.value
+      await before?.value
       folder.deleteAll()
     }
   }
@@ -191,6 +204,7 @@ public final class ModelDownload {
   ///
   /// Call it whenever the app comes to the foreground.
   public func returnedToForeground() {
+    deleteEarlier()
     switch state {
     case .failed(.connectionLost), .failed(.interrupted): proceed()
     default: continued?.returnedToForeground()
@@ -287,13 +301,22 @@ public final class ModelDownload {
     member?.end(finished: finished)
   }
 
+  /// Delete the version that was there before, unless something still needs it. Then it goes
+  /// when the person comes back to the app, or when that is next opened.
+  private func deleteEarlier() {
+    guard let earlier, !isAtWork(earlier) else { return }
+    self.earlier = nil
+    folder.deleteOthers()
+  }
+
   private func ended(_ result: Result<DownloadedModel, any Error>) {
     switch result {
     case .success(let model):
       endMember(finished: true)
+      earlier = downloaded?.id
       downloaded = model
       state = .done
-      folder.deleteOthers()
+      if earlier == nil { folder.deleteOthers() } else { deleteEarlier() }
     case .failure(let error):
       endMember(finished: false)
       state = .failed(error as? ModelDownloadFailure ?? .connectionLost)

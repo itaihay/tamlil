@@ -1,6 +1,7 @@
 import Foundation
 import TamlilCore
 import TamlilEngine
+import UIKit
 
 /// Hold the summary models of the whole process, which are downloaded (ADR 0007).
 @MainActor
@@ -14,7 +15,8 @@ enum SharedSummaryModels {
   ) { model in
     LlamaWriter(
       model: model.id, file: weights(in: model.directory),
-      templates: SummaryModelOption.option(for: model.id).templates)
+      templates: SummaryModelOption.option(for: model.id).templates,
+      mayUseGPU: { UIApplication.shared.applicationState != .background })
   }
 
   /// Where all of them are. They can be downloaded again, so the phone's backup need not

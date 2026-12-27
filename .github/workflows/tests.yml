@@ -40,7 +40,7 @@ jobs:
           files=$(gh api --paginate "$FILES_PATH?per_page=100" \
             --jq '.[] | .filename, (.previous_filename // empty)')
           echo "$files"
-          if grep -qE '^((Tamlil|TamlilKit|TamlilTests|Tamlil\.xcodeproj|fixtures)/|scripts/fetch-model\.sh$|\.github/workflows/tests\.yml$)' <<< "$files"; then
+          if grep -qE '^((Tamlil|TamlilKit|TamlilTests|Tamlil\.xcodeproj|fixtures)/|Tamlil\.entitlements$|scripts/(fetch-model\.sh|compare-summaries\.py)$|\.github/workflows/tests\.yml$)' <<< "$files"; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"

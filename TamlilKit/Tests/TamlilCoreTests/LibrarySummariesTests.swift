@@ -159,7 +159,8 @@ extension LibraryTests {
     library.summarize(id, description: nil)
     try await wait { library.entries[0].summaryStage == .ended(.modelNotLoaded) }
 
-    #expect(SummaryFailure.modelNotLoaded.message.hasPrefix("The summary model couldn't be loaded."))
+    #expect(
+      SummaryFailure.modelNotLoaded.message.hasPrefix("The summary model couldn't be loaded."))
     #expect(try entry(id, in: library).summaryText == "Summary failed")
     #expect(try entry(id, in: library).state == .finished)
     #expect(library.summary(of: id)?.text == "סיכום")

@@ -51,7 +51,8 @@ extension SummaryWriter {
   private func parts(of request: SummaryRequest) async throws -> [SummaryRequest] {
     func part(_ lines: some Sequence<String>) -> SummaryRequest {
       SummaryRequest(
-        text: lines.joined(separator: "\n"), template: templates.notes, description: request.description)
+        text: lines.joined(separator: "\n"), template: templates.notes,
+        description: request.description)
     }
 
     var parts: [SummaryRequest] = []
@@ -97,6 +98,10 @@ extension SummaryRequest {
 }
 
 /// Pass on how far a Summary is, never going back whatever order the reports come in.
+///
+/// A report from further back still counts for a little, because the system ends a background
+/// task that seems to stand still. A model that starts over on the CPU sends those while it
+/// reads the text again.
 private final class Progress: Sendable {
   private let furthest = OSAllocatedUnfairLock(initialState: 0.0)
   private let report: @Sendable (SummaryUpdate) -> Void
@@ -107,7 +112,9 @@ private final class Progress: Sendable {
     // Reported with the lock held, or two reports at once could be passed on in the wrong order.
     furthest.withLock { furthest in
       // The end is when the Summary is there.
-      furthest = max(furthest, min(fraction, 0.99))
+      let end = 0.99
+      furthest =
+        fraction < furthest ? furthest + (end - furthest) * 0.01 : min(fraction, end)
       report(SummaryUpdate(fraction: furthest, text: text))
     }
   }

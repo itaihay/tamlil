@@ -18,7 +18,6 @@ public final class SummaryModels {
   public private(set) var chosen: ModelDownload
 
   @ObservationIgnored private let settings: UserDefaults
-  @ObservationIgnored private let isAtWork: @MainActor (ModelID) -> Bool
   @ObservationIgnored private let makeWriter: @MainActor (DownloadedModel) -> any SummaryWriter
 
   /// What writes with each model that was used so far, for a model to be in memory only once.
@@ -42,13 +41,13 @@ public final class SummaryModels {
     let continued = scheduler.map { ContinuedWork(scheduler: $0) }
     let downloads = models.map {
       ModelDownload(
-        $0, in: directory($0), from: source, continued: continued, freeSpace: freeSpace)
+        $0, in: directory($0), from: source, continued: continued, freeSpace: freeSpace,
+        isAtWork: isAtWork)
     }
     let saved = settings.string(forKey: Self.key)
     self.downloads = downloads
     chosen = downloads.first { $0.model.id.repository == saved } ?? downloads[0]
     self.settings = settings
-    self.isAtWork = isAtWork
     makeWriter = writer
   }
 
@@ -95,8 +94,7 @@ public final class SummaryModels {
   /// Whether the model of `download` is on the phone and nothing needs it: Summaries are
   /// written with another, also those that were asked for before.
   public func canDelete(_ download: ModelDownload) -> Bool {
-    guard let model = download.downloaded else { return false }
-    return download !== current && !isAtWork(model.id)
+    download.downloaded != nil && download !== current && !download.isInUse
   }
 
   /// Delete the model of `download` from the phone, unless it is needed.
