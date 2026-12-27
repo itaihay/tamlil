@@ -162,15 +162,23 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
 
   /// Let go of the Recording `id`, which is in another store by now. If its files cannot be
   /// removed they are the next time it is opened, since that store has one of the same id.
-  func letGo(of id: UUID) {
+  ///
+  /// With `keepingAudio`, the audio stays where it is, for a Transcription that is to read it
+  /// from there. `files.remove(_:)` has to be called once that has ended.
+  func letGo(of id: UUID, keepingAudio: Bool = false) {
     records.removeAll { $0.id == id }
+    transcriptions[id] = nil
     summaries[id] = nil
-    try? files.remove(id)
+    if keepingAudio {
+      try? files.disown(id)
+    } else {
+      try? files.remove(id)
+    }
   }
 
   /// Take over the Recording `id` from another store, with its audio, its Transcripts, its
-  /// Summary and whatever is being done about that, and these `details`. It plays on if it is
-  /// playing.
+  /// Summary and whatever is being done about either, and these `details`. It plays on if it
+  /// is playing.
   ///
   /// It is here before it is gone from there, on disk too, so that it is never lost.
   ///
@@ -182,14 +190,21 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     try files.link(id, from: other.files, details: details)
     insert(
       Record(
-        id: id, details: details, hasSummary: former.hasSummary,
-        summaryStage: former.summaryStage))
+        id: id, details: details, progress: former.progress, liveText: former.liveText,
+        hasSummary: former.hasSummary, summaryStage: former.summaryStage))
+    let transcription = other.transcriptions[id]
+    if let transcription {
+      // The Line was given the audio where it was, and opens it when its turn comes. Every
+      // later try is given the one that is here.
+      let files = other.files
+      follow(transcription, of: id) { try? files.remove(id) }
+    }
     if let (work, request) = other.summaries[id], let writer {
       follow(work, for: request, by: writer.model, of: id)
     }
     player?.handOver(
       other.playable(id), to: playable(id), in: files.audio(of: id, details: details))
-    other.letGo(of: id)
+    other.letGo(of: id, keepingAudio: transcription != nil)
   }
 
   private func update(_ id: UUID, _ change: (inout Record) -> Void) {
@@ -236,18 +251,25 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// what comes of it.
   func joinLine(with id: UUID, _ position: LinePosition) {
     guard let audio = audio(of: id) else { return }
-    let transcription = line.transcribe(audio, position, for: .screen)
+    follow(line.transcribe(audio, position, for: .screen), of: id)
+  }
+
+  /// Keep the Recording `id` up to date with its `transcription`, in place of whoever did so
+  /// before, and save what comes of it. `cleanUp` is called when that is done.
+  private func follow(
+    _ transcription: Transcription, of id: UUID, cleanUp: @escaping () -> Void = {}
+  ) {
     transcriptions[id] = transcription
     transcription.onStart = { self.started(id) }
-    transcription.onEnd = { self.ended(id, as: $0) }
-    Task {
-      // The last update may be read after the Recording has moved on.
-      for await latest in transcription.updates where transcriptions[id] === transcription {
-        update(id) {
-          $0.progress = latest.fraction
-          $0.liveText = latest.text
-        }
+    transcription.onUpdate = { latest in
+      self.update(id) {
+        $0.progress = latest.fraction
+        $0.liveText = latest.text
       }
+    }
+    transcription.onEnd = { ending in
+      self.ended(id, as: ending)
+      cleanUp()
     }
   }
 

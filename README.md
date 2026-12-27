@@ -208,13 +208,17 @@ what that of an Entry does. Tap it to open the page again. The section is not th
 search or have a Tag picked, and a search does not look through it. Such a Recording has no
 Folder and no Tags, and cannot be renamed or selected.
 
-- To save it, tap **Save to Library** on its page, the blue button at the bottom beside the
-  symbols for Summary, Copy, Share and Text Options, once it is transcribed. It becomes an
-  Entry on the main page, dated now, with its audio, its Transcript and its
+- To save it, tap **Save to Library** on its page, the blue button at the bottom. It becomes
+  an Entry on the main page, dated now, with its audio, its Transcript and its
   [Summary](#summaries), and nothing is transcribed again. The page stays open where you are,
-  as that of the Entry. Beside Summary there is only room for the first word of the button's
-  name. A Recording with no speech in it can be saved too. If the phone is too full, or the
-  Library already holds the same audio, a notice says so and the Recording stays unsaved.
+  as that of the Entry. Beside **Summary** or **Cancel Transcription** there is only room for
+  the first word of the button's name. A Recording with no speech in it can be saved too. If
+  the phone is too full, or the Library already holds the same audio, a notice says so and
+  the Recording stays unsaved.
+- You need not wait for the Transcript to save it. One that is waiting keeps its place, and
+  one that is being transcribed goes on in the Entry, with its progress and its text so far.
+  One that failed, was cancelled or was interrupted becomes an Entry in that state, for you
+  to **Try Again** later.
 - To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
   left or touch and hold it. Its audio, Transcript and Summary are removed for good. Tamlil
   asks first if it is being transcribed or has its Transcript, and not if it is still waiting.

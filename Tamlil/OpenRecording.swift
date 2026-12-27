@@ -14,6 +14,9 @@ struct OpenRecording {
   /// Its Entry, or `nil` if it is not saved.
   let entry: Entry?
 
+  /// Whether it is not saved and can be.
+  let canBeSaved: Bool
+
   let id: UUID
 
   /// What the player knows it by.
@@ -26,10 +29,12 @@ struct OpenRecording {
     self.id = id
     if let entry = library.entries.first(where: { $0.id == id }) {
       self.entry = entry
+      canBeSaved = false
       recording = entry
       keeper = library
     } else if let found = unsaved.recordings.first(where: { $0.id == id }) {
       entry = nil
+      canBeSaved = found.canBeSaved
       recording = found
       keeper = unsaved
     } else {

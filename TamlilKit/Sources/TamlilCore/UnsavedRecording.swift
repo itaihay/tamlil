@@ -28,8 +28,8 @@ public struct UnsavedRecording: KeptRecording, Equatable {
 
   public var canBeTriedAgain: Bool { !isUnreadable && state.canBeTriedAgain }
 
-  /// Whether it can be saved, for which it has to have its Transcript.
-  public var canBeSaved: Bool { state == .finished }
+  /// Whether it can be saved, which does not depend on where its Transcription stands.
+  public var canBeSaved: Bool { !isUnreadable }
 
   /// What the person is asked before it is dismissed, or `nil` if it can go without a
   /// question, because there is no text to lose.

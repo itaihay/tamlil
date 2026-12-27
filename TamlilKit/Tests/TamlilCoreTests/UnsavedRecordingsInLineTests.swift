@@ -9,13 +9,14 @@ import Testing
 extension LibraryTests {
   /// Return the levels of the Recordings `recognizer` heard, in order, each once however long
   /// it is.
-  private func recordingsHeard(by recognizer: FakeRecognizer) -> [Float] {
+  func recordingsHeard(by recognizer: FakeRecognizer) -> [Float] {
     levelsHeard(by: recognizer).reduce(into: []) { heard, level in
       if heard.last != level { heard.append(level) }
     }
   }
 
-  private func isIdle(
+  /// Whether nothing is waiting or being transcribed in either of the two.
+  func isIdle(
     _ library: Library<FakeRecognizer>, _ unsaved: UnsavedRecordings<FakeRecognizer>
   ) -> Bool {
     !library.isUnderway && !unsaved.recordings.contains(where: \.isUnderway)

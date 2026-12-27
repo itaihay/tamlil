@@ -229,6 +229,23 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     try? files.removeItem(at: removed)
   }
 
+  /// Make the folder `id` that of no Recording any more, while its audio stays where it is for
+  /// someone who has yet to read it. `remove(_:)` deletes it afterwards.
+  func disown(_ id: UUID) throws {
+    try FileManager.default.removeItem(at: detailsFile(of: id))
+  }
+
+  /// Delete every folder that was disowned and is still there, because the app was closed
+  /// before it was removed. A folder is never without details for any other reason.
+  func removeDisowned() {
+    let files = FileManager.default
+    for name in (try? files.contentsOfDirectory(atPath: complete.path)) ?? [] {
+      guard let id = UUID(uuidString: name), !files.fileExists(atPath: detailsFile(of: id).path)
+      else { continue }
+      try? remove(id)
+    }
+  }
+
   /// Return where the audio of the Recording `id` is.
   func audio(of id: UUID, details: Details) -> URL {
     folder(of: id).appending(path: details.audioFile)
