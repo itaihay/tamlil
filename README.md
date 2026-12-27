@@ -42,11 +42,13 @@ The main page is the Library: the Recordings you added or saved, each with its
 Transcript. At the top is a row with your [Tags](#tags), once you use them. Below it
 come the Recordings that were [shared to Tamlil](#sharing-a-recording-to-tamlil) and are
 not saved, if there are any, then your [Folders](#folders), by name, and then the
-Recordings that are in none, newest first. Search and **Add** are at the bottom, and **Select** and a menu at the top.
+Recordings that are in none, newest first. Search and **Add** are at the bottom, and
+**Select** and a menu at the top.
 
-While the Library is empty and nothing is unsaved, the page says instead what Tamlil does and the three ways to
-bring a Recording in: a file, the share sheet of another app, and Shortcuts. **Add File**
-is then the large button at the bottom, and **New Folder** is in the menu at the top.
+While the Library is empty and nothing is unsaved, the page says instead what Tamlil does
+and the three ways to bring a Recording in: a file, the share sheet of another app, and
+Shortcuts. **Add File** is then the large button at the bottom, and **New Folder** is in the
+menu at the top.
 
 Each Recording has one Entry, named after its file until you rename it. It shows the
 first words of its Transcript, when it was added, how long it is, and its Tags. A
@@ -212,7 +214,7 @@ Library or under **Not Saved**, the page of that one opens, whatever either is c
 nothing is transcribed or listed again. If that one failed or was cancelled, you can **Try
 Again** there.
 
-A shared Recording is not in the Library (see [ADR
+An Unsaved Recording is not in the Library (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)), but it is kept until you save or
 dismiss it. You can leave its page at any time, and nothing is lost: it is on the main page
 under **Not Saved**, below your Tags and above your Folders, newest first, and its row shows
@@ -246,7 +248,7 @@ at the next launch. If the app is closed again while it looks at that one, which
 crashed it, it is marked as interrupted too, and looked at only once you try it again or save it.
 
 A file that cannot be read as audio is listed as **Failed**. Its page says why, and all there
-is to do is to dismiss it. If the phone is too full to keep a shared Recording, a notice names
+is to do is to dismiss it. If the phone is too full to keep what you share, a notice names
 it and nothing is listed: free some space, and share it again.
 
 ### About
@@ -276,8 +278,8 @@ cut off by closing Tamlil is not taken up again. From then on **Summary** shows 
 saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
 and shows the old Summary until the new one replaces it.
 
-The Transcript of a [shared Recording](#sharing-a-recording-to-tamlil) can be summarized in the
-same way without saving it, and the Summary is kept with it. **Save to Library** puts it in the
+The Transcript of an [Unsaved Recording](#sharing-a-recording-to-tamlil) can be summarized in
+the same way without saving it, and the Summary is kept with it. **Save to Library** puts it in the
 new Entry with what you said of the Recording, and one that is still being made goes on there.
 Dismissing the Recording stops its Summary, and nothing of it is kept.
 
@@ -300,10 +302,10 @@ A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is waiting,
-running, finished or ended without a Transcript, and whether or not it is saved. The player is below the name and above the text: a button to play and
-pause, a slider that moves to any point between the time played and the total length,
-buttons to skip 15 seconds back or forward, and one that shows the speed and offers
-0.75×, 1×, 1.25×, 1.5× and 2×. The speed applies to every Recording and is remembered.
+running, finished or ended without a Transcript, and whether or not it is saved. The player
+is below the name and above the text: a button to play and pause, a slider that moves to
+any point between the time played and the total length, buttons to skip 15 seconds back or
+forward, and one that shows the speed and offers 0.75×, 1×, 1.25×, 1.5× and 2×. The speed applies to every Recording and is remembered.
 Playing is heard with the phone on silent too, and does not disturb a Transcription. If
 a Recording can't be played, the player says so, and the text can still be read. The
 player is part of the page, and scrolls away with it.

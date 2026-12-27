@@ -159,13 +159,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Save a copy of `recording` as a new Entry in `place` with these `options`
-  /// and put it at the end of the queue, unless the Library already holds the
+  /// and put it at the end of the Line, unless the Library already holds the
   /// same audio, wherever that is.
   ///
   /// If an Unsaved Recording holds the same audio, that becomes the Entry instead, as when it is
   /// saved, but in `place`, with these `options` and under the name of this file, which is the
   /// one the person has just seen. One that ended without a Transcript goes to the end of the
-  /// queue, since adding a file asks for its Transcription.
+  /// Line, since adding a file asks for its Transcription.
   ///
   /// If `place` is deleted before the copy is made, the Entry is on the main
   /// page.
@@ -631,7 +631,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   // MARK: - Adding
 
   /// Run `addition` once every one asked for before has ended, among them the arrivals of
-  /// shared Recordings.
+  /// Recordings that were shared.
   ///
   /// One at a time, or the same file added twice in quick succession would find no Entry of
   /// its own either time, and a short Recording would get its turn before a long one that was
@@ -651,7 +651,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Carry out one addition, while no other is running. The Entry goes to the end of the
-  /// queue.
+  /// Line.
   private func makeEntry(
     of recording: URL, in place: Folder.ID?, options: TranscriptionOptions
   ) async -> Addition {
@@ -707,7 +707,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Make `shared` an Entry of the same id in `place`, with these `options`. It is added now,
   /// and not when it arrived.
   ///
-  /// With `transcribing`, one that ended without a Transcript goes to the end of the queue, and
+  /// With `transcribing`, one that ended without a Transcript goes to the end of the Line, and
   /// otherwise it stays as it is. All of it is done at once, for nothing to change meanwhile in
   /// what is taken over.
   private func takeOver(

@@ -559,9 +559,4 @@ extension LibraryTests {
     let attributes = try FileManager.default.attributesOfItem(atPath: #require(file).path)
     return try #require(attributes[.systemFileNumber] as? NSNumber).uint64Value
   }
-
-  /// Leave out the marks that keep a name apart from the text around it.
-  private func plain(_ text: String) -> String {
-    text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
-  }
 }

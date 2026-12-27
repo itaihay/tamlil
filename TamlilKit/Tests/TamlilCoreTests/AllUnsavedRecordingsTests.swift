@@ -8,11 +8,6 @@ import Testing
 extension LibraryTests {
   private var transcript: Transcript { Transcript(segments: segments) }
 
-  /// Leave out the marks that keep a name apart from the text around it.
-  private func plain(_ text: String?) -> String? {
-    text?.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
-  }
-
   /// Open both on a Recording for each state there can be beside a running one: a file that is
   /// not audio, a finished one, the running one, a cancelled one, and one that waits. Each is
   /// called what it is, and the last is the newest.
@@ -106,7 +101,7 @@ extension LibraryTests {
     let saved = try await shareFinished("saved", level: 0.1, to: unsaved)
     let dismissed = try await shareFinished("dismissed", level: 0.2, to: unsaved)
     _ = try await shareFinished("rest", level: 0.3, to: unsaved)
-    let long = try recording("long", level: 0.4, seconds: 600)
+    let long = try recording("long", level: 0.4, seconds: 10)
 
     // Each save waits for this, so that all of this is asked for before the first is done.
     let adding = Task { await library.add(long) }
@@ -156,7 +151,7 @@ extension LibraryTests {
     let waiting = openUnsaved(beside: openLibraryWithoutAModel())
     #expect(waiting.dismissalOfAll == nil)
     _ = try await share(recording("Memo", level: 0.1), to: waiting)
-    #expect(plain(waiting.dismissalOfAll?.question) == "Dismiss “Memo”?")
+    #expect(waiting.dismissalOfAll.map { plain($0.question) } == "Dismiss “Memo”?")
     #expect(
       waiting.dismissalOfAll?.explanation
         == "Its audio will be removed from Tamlil. This can't be undone.")

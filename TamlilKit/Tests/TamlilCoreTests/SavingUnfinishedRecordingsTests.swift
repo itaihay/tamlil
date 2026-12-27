@@ -9,11 +9,6 @@ import Testing
 extension LibraryTests {
   private var transcript: Transcript { Transcript(segments: segments) }
 
-  /// How many Transcriptions `recognizer` has begun.
-  private func startCount(of recognizer: FakeRecognizer) -> Int {
-    recognizer.requests.count { $0 == .start }
-  }
-
   // MARK: While it waits
 
   /// Guard its place in the Line, among both kinds, and also when the app is closed before its
@@ -177,7 +172,7 @@ extension LibraryTests {
     let unsaved = openUnsaved(beside: library)
     let id = try await share(recording("memo", level: 0.1), to: unsaved).id
     for await _ in recognizer.firstBlockHeld { break }
-    let long = try recording("long", level: 0.2, seconds: 600)
+    let long = try recording("long", level: 0.2, seconds: 10)
 
     async let adding = library.add(long)
     async let saving = unsaved.save(id)

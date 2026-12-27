@@ -217,7 +217,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     (one.details.dateAdded, one.id.uuidString) > (other.details.dateAdded, other.id.uuidString)
   }
 
-  // MARK: - The queue
+  // MARK: - The Line
 
   var turns: [Int] { records.compactMap(\.details.turn) }
 
