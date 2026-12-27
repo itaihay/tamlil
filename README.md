@@ -430,3 +430,20 @@ scripts/compare-summaries.py --output ~/summary-comparison transcript-1.txt tran
 
 It downloads about 11 GB of models the first time. Keep private Transcripts and the
 pages made from them out of the repository. The shortlist is at the top of the script.
+
+## Compare voice models
+
+One command detects the Speakers of every Recording in a folder with each candidate voice
+model, and prints who speaks when, how many Speakers were found and how long it took:
+
+```sh
+brew install uv
+scripts/compare-voices.py fixtures
+scripts/compare-voices.py --stretch 1 3 5 fixtures
+```
+
+The second also compares how long a Stretch may be, in minutes. Where a table of who speaks
+when lies beside a Recording, such as `fixtures/conversation.tsv`, the share of time given
+to the wrong Speaker is printed too. It downloads about 170 MB of models the first time.
+Keep private Recordings, and what is printed for them, out of the repository. The
+candidates and their licences are at the top of the script.
