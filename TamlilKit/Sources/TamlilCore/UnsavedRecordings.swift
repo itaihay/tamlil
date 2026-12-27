@@ -3,8 +3,9 @@ import Observation
 
 /// Say what became of a Recording that another app shared to Tamlil.
 public enum Arrival: Equatable, Sendable {
-  /// It is listed now, for its page to be opened.
-  case kept(UnsavedRecording.ID)
+  /// Tamlil has it, and the page of this Unsaved Recording or Entry is to be opened. That may
+  /// have been there before, whatever its state, if it holds the same audio.
+  case kept(UUID)
 
   /// The file called `name` could not be kept, and nothing is listed for it.
   case notKept(name: String)
@@ -51,8 +52,7 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   ) {
     self.library = library
     self.container = container
-    store = library.makeStore(
-      of: RecordingFiles(in: "Recordings", of: directory), playable: { .unsaved($0) })
+    store = library.openUnsaved(in: RecordingFiles(in: "Recordings", of: directory))
     // The app was closed before a Transcription had ended that was going on in an Entry.
     store.files.removeDisowned()
     // The app was closed between the two steps of a save, and the Entry has everything.
@@ -63,7 +63,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   // MARK: - Arriving
 
   /// Take in `recording`, which another app has just shared, with these `options`, and put it
-  /// at the end of the Line.
+  /// at the end of the Line. If Tamlil holds the same audio already, saved or not, that stays
+  /// as it is and nothing is added.
   ///
   /// The file is brought in at once, since nobody says how long it stays where it is. It is
   /// listed, and `arrivals` tells of it, after it has been looked at, which takes a moment for
@@ -88,7 +89,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     return arrivals
   }
 
-  /// List the Recording `id`, whose `audio` was brought in, and have it transcribed.
+  /// List the Recording `id`, whose `audio` was brought in, and have it transcribed, unless the
+  /// same audio is there already.
   private func keep(
     _ audio: URL, as id: UUID, named name: String, from date: Date, options: TranscriptionOptions
   ) async -> Arrival {
@@ -96,6 +98,7 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     guard let digest = try? await store.files.digest(of: audio) else {
       return .notKept(name: name)
     }
+    if let holder = library.holder(of: digest) { return .kept(holder) }
     var length: TimeInterval?
     var isUnreadable = false
     do { length = try await store.files.length(of: audio) } catch { isUnreadable = true }
@@ -148,10 +151,10 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   /// can be tried again there.
   ///
   /// It returns `nil` if there is no such Recording, perhaps because it was dismissed while
-  /// this waited for another addition, or if it is not audio. Unless it was added it stays as
-  /// it is.
+  /// this waited for another addition, or if it is not audio. It is never there already, since
+  /// the same audio is held once. Unless it was added it stays as it is.
   public func save(_ id: UnsavedRecording.ID) async -> Addition? {
-    await library.takeOver(id, from: store)
+    await library.saveUnsaved(id)
   }
 
   /// Remove the Unsaved Recording `id` for good, with its audio, its Transcript and its

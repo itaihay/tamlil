@@ -45,14 +45,14 @@ struct Notice: Identifiable {
   let reason: NoticeReason
 
   /// Say it, with a way to the Entry that already holds the file if it is about one, for which
-  /// `jump` shows that in its list.
+  /// `jump` shows that in its list. Only a file that was added can lead to such a notice.
   @MainActor func content(
-    in library: Library<SpeechModel>, jump: @escaping (Entry.ID) -> Void,
+    in library: Library<SpeechModel>, jump: ((Entry.ID) -> Void)? = nil,
     dismiss: @escaping () -> Void
   ) -> NoticeContent {
     let entryName = reason.entry.flatMap { id in library.entries.first { $0.id == id }?.name }
     var remedy: NoticeContent.Remedy?
-    if case .alreadySaved(let existing) = reason {
+    if let jump, case .alreadySaved(let existing) = reason {
       remedy = NoticeContent.Remedy(title: "Jump to Entry") {
         dismiss()
         jump(existing)

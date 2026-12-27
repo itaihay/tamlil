@@ -124,6 +124,9 @@ public struct ExaminedFile: Equatable, Sendable {
   /// The Entry that already holds the same audio, perhaps under another name.
   public let existing: Entry?
 
+  /// The SHA-256 of the file in hexadecimal, by which it is looked for again.
+  let digest: String
+
   /// Its length and its size, as far as they are known: "42 min · 19.6 MB".
   public var detailsText: String {
     [length.map(lengthText), size.map(sizeText)].compactMap(\.self).joined(

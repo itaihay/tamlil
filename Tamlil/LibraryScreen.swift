@@ -99,18 +99,18 @@ struct LibraryScreen: View {
   /// they may be on its page or in the list.
   @Binding var unsavedNotices: [Notice]
 
-  /// The Entry the person has just jumped to, from this screen or from a notice. Setting it is
-  /// what shows the Entry in the list, and it is set back to `nil` a moment later.
-  @Binding var highlighted: Entry.ID?
-
   /// Set to a Recording to open its page above whatever is open here, for the
   /// person who asks for what is playing. It is set back to `nil` at once.
   @Binding var recordingToOpen: UUID?
 
-  /// Set to a Recording that was just shared, to open its page whatever the person is doing.
-  /// Nothing is lost by that but a choice that was not made yet. It is set back to `nil` at
-  /// once.
-  @Binding var arrived: UnsavedRecording.ID?
+  /// Set to a Recording that was just shared, or to the one there was with the same audio, to
+  /// open its page whatever the person is doing. Nothing is lost by that but a choice that was
+  /// not made yet. It is set back to `nil` at once.
+  @Binding var arrived: UUID?
+
+  /// The Entry the person has just jumped to. Setting it is what shows the Entry in the list,
+  /// and it is set back to `nil` a moment later.
+  @State private var highlighted: Entry.ID?
 
   @State private var isChoosing = false
 
@@ -335,8 +335,8 @@ struct LibraryScreen: View {
       closeWhatIsPresented()
       putKeyboardAway()
       // It takes the place of the one before, or there would be a page to leave for each when
-      // several are shared one after another.
-      if case .recording(let id, _)? = path.last,
+      // several are shared one after another. If it is the same one, its page stays.
+      if case .recording(let id, _)? = path.last, id != recording,
         !library.entries.contains(where: { $0.id == id })
       {
         path.removeLast()
@@ -491,11 +491,10 @@ struct LibraryScreen: View {
     Task {
       switch await unsaved.save(id) {
       case .added: AccessibilityNotification.Announcement("Saved to Library").post()
-      case .alreadySaved(let entry):
-        unsavedNotices.append(Notice(name: recording.name, reason: .alreadySaved(entry.id)))
       case .failed(let failure):
         unsavedNotices.append(Notice(name: recording.name, reason: .notSaved(id, failure)))
-      case nil: break
+      // Another Entry never holds the same audio.
+      case .alreadySaved, nil: break
       }
     }
   }

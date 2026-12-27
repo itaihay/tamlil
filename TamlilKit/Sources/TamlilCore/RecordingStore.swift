@@ -226,6 +226,14 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       .map { ($0.id, $0.details.turn ?? 0) }
   }
 
+  /// How many pieces of work go before the Transcription of the Recording `id`, which is waiting
+  /// or running.
+  func aheadCount(of id: UUID) -> Int {
+    if let transcription = transcriptions[id] { return line.aheadCount(of: transcription) }
+    // For want of a speech model it is outside the Line, and goes to the end of that in its turn.
+    return line.underwayCount + order.outsideLineCount(before: record(id)?.details.turn ?? 0)
+  }
+
   /// Transcribe the Recording `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
   func tryAgain(_ id: UUID) {

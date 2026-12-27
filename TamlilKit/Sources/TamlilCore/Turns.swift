@@ -36,8 +36,10 @@ final class Turns {
   /// The turn of one that goes ahead of all that are waiting.
   var next: Int { (stores.flatMap(\.turns).min() ?? 0) - 1 }
 
-  /// How many Recordings are waiting without being in the Line.
-  var outsideLineCount: Int { stores.reduce(0) { $0 + $1.outsideLine.count } }
+  /// How many Recordings whose turn is before `turn` are waiting without being in the Line.
+  func outsideLineCount(before turn: Int = .max) -> Int {
+    stores.reduce(0) { count, store in count + store.outsideLine.count { $0.turn < turn } }
+  }
 
   /// Count the Recordings of `store` in from now on.
   func include(_ store: any TurnTaker) { members.append(Member(store: store)) }

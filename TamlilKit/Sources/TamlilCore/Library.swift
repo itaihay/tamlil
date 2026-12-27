@@ -31,17 +31,20 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Whether there is anything to write Summaries with.
   public var canSummarize: Bool { store.writer != nil }
 
-  /// How many pieces of work are ahead of the Transcription of an Entry which is yet to be
-  /// added: whatever is in the Line, for an Entry, an Unsaved Recording or a shortcut, and the
+  /// How many pieces of work are ahead of the Transcription of a Recording that goes to the end
+  /// of the Line: whatever is in it, for an Entry, an Unsaved Recording or a shortcut, and the
   /// Recordings that are waiting for want of a speech model.
   public var aheadCount: Int {
-    store.line.underwayCount + store.order.outsideLineCount
+    store.line.underwayCount + store.order.outsideLineCount()
   }
 
   /// The Entries, kept in the order of `entries`.
   private var records: [Record] { store.records }
 
   private let store: RecordingStore<R, EntryDetails>
+
+  /// The Unsaved Recordings that were opened beside it, for the same audio to be held once.
+  @ObservationIgnored private weak var unsaved: RecordingStore<R, UnsavedDetails>?
 
   private var tree: FolderTree
 
@@ -104,7 +107,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   /// Find out what a person wants to know of `recording` before they add it: its length,
   /// its size, and whether the Library holds the same audio already, perhaps under another
-  /// name.
+  /// name. A file that only an Unsaved Recording holds can still be added, and
+  /// `hasTranscript(of:)` and `aheadCount(of:)` say what that comes to.
   ///
   /// This saves nothing. An Entry still being added is waited for and counts. The file may
   /// be one the person picked from outside the app's sandbox.
@@ -120,21 +124,48 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       do {
         let length = try await store.files.length(of: recording)
         return .success(
-          ExaminedFile(length: length, size: size, existing: record(holding: digest)?.entry))
+          ExaminedFile(
+            length: length, size: size, existing: record(holding: digest)?.entry, digest: digest))
       } catch {
         // Adding one that is there already would not get as far as opening it.
-        guard let existing = record(holding: digest)?.entry else {
-          return .failure(.unreadableRecording)
-        }
-        return .success(ExaminedFile(length: nil, size: size, existing: existing))
+        let existing = record(holding: digest)?.entry
+        let shared = unsavedRecord(holding: digest)
+        guard existing != nil || shared != nil else { return .failure(.unreadableRecording) }
+        return .success(
+          ExaminedFile(
+            length: shared?.details.length, size: size, existing: existing, digest: digest))
       }
     }
     return try outcome.get()
   }
 
+  /// Whether there is a Transcript of `file` by now, which an Unsaved Recording has, so that
+  /// adding the file only saves that.
+  public func hasTranscript(of file: ExaminedFile) -> Bool {
+    unsavedRecord(holding: file.digest)?.details.state == .finished
+  }
+
+  /// How many pieces of work would be ahead of the Transcription of `file` if it was added now.
+  ///
+  /// An Unsaved Recording of the same audio that is waiting or running keeps its place, so only
+  /// what is before it counts, and nothing does once it has its Transcript.
+  public func aheadCount(of file: ExaminedFile) -> Int {
+    guard let unsaved, let record = unsavedRecord(holding: file.digest) else { return aheadCount }
+    return switch record.details.state {
+    case .finished: 0
+    case .waiting, .transcribing: unsaved.aheadCount(of: record.id)
+    case .failed, .cancelled, .interrupted: aheadCount
+    }
+  }
+
   /// Save a copy of `recording` as a new Entry in `place` with these `options`
   /// and put it at the end of the queue, unless the Library already holds the
   /// same audio, wherever that is.
+  ///
+  /// If an Unsaved Recording holds the same audio, that becomes the Entry instead, as when it is
+  /// saved, but in `place`, with these `options` and under the name of this file, which is the
+  /// one the person has just seen. One that ended without a Transcript goes to the end of the
+  /// queue, since adding a file asks for its Transcription.
   ///
   /// If `place` is deleted before the copy is made, the Entry is on the main
   /// page.
@@ -629,6 +660,11 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       if let existing = record(holding: digest) {
         return .alreadySaved(existing.entry)
       }
+      if let shared = unsavedRecord(holding: digest) {
+        return takeOver(
+          shared, named: Entry.firstName(for: recording), in: place, options: options,
+          transcribing: true)
+      }
       let length: TimeInterval?
       do {
         length = try await store.files.length(of: recording)
@@ -649,40 +685,49 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
       store.insert(record)
       store.order.joinLine()
+      // The same file may have been shared under an extension with which it could not be read.
+      if let unreadable = unsaved?.record(holding: digest) { try? unsaved?.remove(unreadable.id) }
       return .added(record.entry)
     } catch {
       return .failed(.notSaved)
     }
   }
 
-  /// Make the Unsaved Recording `id` of `unsaved` an Entry of the same id on the main page,
-  /// once every addition asked for before has ended, as `UnsavedRecordings.save(_:)` says.
-  ///
-  /// It is added now, and not when it arrived.
-  func takeOver(
-    _ id: UUID, from unsaved: RecordingStore<R, UnsavedDetails>
-  ) async -> Addition? {
+  /// Make the Unsaved Recording `id` an Entry on the main page, once every addition asked for
+  /// before has ended, as `UnsavedRecordings.save(_:)` says.
+  func saveUnsaved(_ id: UUID) async -> Addition? {
     await inTurn {
-      guard let record = unsaved.record(id), record.recording.canBeSaved else { return nil }
-      let former = record.details
-      if let existing = self.record(holding: former.audioDigest) {
-        return .alreadySaved(existing.entry)
-      }
-      // All of it at once, for nothing to change meanwhile in what is taken over.
-      do {
-        try self.store.takeOver(
-          id, from: unsaved,
-          as: EntryDetails(
-            name: former.name, dateAdded: Date(), audioDigest: former.audioDigest,
-            audioFile: former.audioFile, state: former.state, turn: former.turn,
-            includesTimestamps: former.includesTimestamps, length: former.length,
-            openingLine: former.openingLine))
-      } catch {
-        return .failed(.notSaved)
-      }
-      self.searchEntries()
-      return self.record(id).map { .added($0.entry) }
+      guard let shared = self.unsaved?.record(id), shared.recording.canBeSaved else { return nil }
+      return self.takeOver(
+        shared, named: shared.details.name, in: nil, options: shared.details.options,
+        transcribing: false)
     }.value
+  }
+
+  /// Make `shared` an Entry of the same id in `place`, with these `options`. It is added now,
+  /// and not when it arrived.
+  ///
+  /// With `transcribing`, one that ended without a Transcript goes to the end of the queue, and
+  /// otherwise it stays as it is. All of it is done at once, for nothing to change meanwhile in
+  /// what is taken over.
+  private func takeOver(
+    _ shared: RecordingStore<R, UnsavedDetails>.Record, named name: String,
+    in place: Folder.ID?, options: TranscriptionOptions, transcribing: Bool
+  ) -> Addition {
+    let former = shared.details
+    let startsAgain = transcribing && former.state.canBeTriedAgain
+    let details = EntryDetails(
+      name: name, dateAdded: Date(), audioDigest: former.audioDigest,
+      audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
+      turn: startsAgain ? store.order.last : former.turn,
+      includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
+      length: former.length, openingLine: former.openingLine)
+    guard let unsaved, (try? store.takeOver(shared.id, from: unsaved, as: details)) != nil,
+      let record = record(shared.id)
+    else { return .failed(.notSaved) }
+    if transcribing { store.order.joinLine() }
+    searchEntries()
+    return .added(record.entry)
   }
 
   /// Run `work`, which reads `recording`, with permission to do so. A Recording
@@ -752,18 +797,34 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Whether there is an Entry `id`.
   func holds(_ id: UUID) -> Bool { record(id) != nil }
 
-  /// Make a store for Recordings that are kept in `files` and not in the Library, whose work
-  /// is done by what does that of the Entries, in one order with it. `playable` tells what the
-  /// player knows one by.
-  func makeStore<Details>(
-    of files: RecordingFiles<Details>, playable: @escaping (UUID) -> PlayableRecording
-  ) -> RecordingStore<R, Details> {
-    RecordingStore(
+  /// Open the store of the Unsaved Recordings that are kept in `files`, whose work is done by
+  /// what does that of the Entries, in one order with it. From then on the Library looks for the
+  /// audio of a file there too.
+  func openUnsaved(
+    in files: RecordingFiles<UnsavedDetails>
+  ) -> RecordingStore<R, UnsavedDetails> {
+    let opened = RecordingStore(
       files: files, model: store.model, line: store.line, player: store.player,
-      writer: store.writer, order: store.order, playable: playable)
+      writer: store.writer, order: store.order, playable: { .unsaved($0) })
+    unsaved = opened
+    return opened
+  }
+
+  /// Return the id of the Entry or the Unsaved Recording whose audio has this `digest`, if
+  /// there is one.
+  func holder(of digest: String) -> UUID? {
+    record(holding: digest)?.id ?? unsaved?.record(holding: digest)?.id
   }
 
   private func record(holding digest: String) -> Record? { store.record(holding: digest) }
+
+  /// Return the Unsaved Recording that holds the audio of a file, unless that could not be read,
+  /// which leaves nothing to add.
+  private func unsavedRecord(
+    holding digest: String
+  ) -> RecordingStore<R, UnsavedDetails>.Record? {
+    unsaved?.record(holding: digest).flatMap { $0.recording.canBeSaved ? $0 : nil }
+  }
 }
 
 extension RecordingStore.Record where Details == EntryDetails {
