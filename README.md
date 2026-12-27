@@ -241,7 +241,9 @@ Folder and no Tags, and cannot be renamed. **Select** and **Select All** leave i
 It is still there after the app is closed or the phone restarted, and is part of the phone's
 backup. Those that were waiting go on at the next launch, in one order with the Entries that
 were. One that was being transcribed is then marked as interrupted and left until you try it
-again, as an Entry is.
+again, as an Entry is. One that was shared and not listed yet when the app was closed is listed
+at the next launch. If the app is closed again while it looks at that one, which may be what
+crashed it, it is marked as interrupted too, and looked at only once you try it again or save it.
 
 A file that cannot be read as audio is listed as **Failed**. Its page says why, and all there
 is to do is to dismiss it. If the phone is too full to keep a shared Recording, a notice names

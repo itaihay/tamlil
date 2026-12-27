@@ -32,13 +32,21 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   /// may arrive before there is a screen to show it.
   public private(set) var arrivals: [Arrival] = []
 
+  /// How many Recordings were shared that are neither listed nor given up yet, which can take a
+  /// while behind a large file.
+  public private(set) var arrivalsUnderway = 0
+
   private let store: RecordingStore<R, UnsavedDetails>
   @ObservationIgnored private let library: Library<R>
   @ObservationIgnored private let container: URL
 
+  /// The place of the next Recording among those that are arriving.
+  @ObservationIgnored private var nextOrder = 0
+
   /// Open what is kept in `directory`, and carry on with what was waiting when the app was last
-  /// closed, both here and in the `library`, in the order it was asked for. It has to
-  /// be outside the directory of the `library`, and on the same volume.
+  /// closed, both here and in the `library`, in the order it was asked for. What was still
+  /// arriving then is taken in after that. The directory has to be outside that of the
+  /// `library`, and on the same volume.
   ///
   /// The Recordings are transcribed, summarized and played by what the `library` has for its
   /// Entries, and go into it when they are saved.
@@ -58,6 +66,10 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     // The app was closed between the two steps of a save, and the Entry has everything.
     for record in store.records where library.holds(record.id) { store.letGo(of: record.id) }
     store.order.joinLine()
+    for (id, note) in store.files.readNotes() {
+      nextOrder = note.order + 1
+      takeInAgain(id, note)
+    }
   }
 
   // MARK: - Arriving
@@ -66,20 +78,22 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   /// at the end of the Line. If Tamlil holds the same audio already, saved or not, that stays
   /// as it is and nothing is added.
   ///
-  /// The file is brought in at once, since nobody says how long it stays where it is. It is
-  /// listed, and `arrivals` tells of it, after it has been looked at, which takes a moment for
-  /// a long one and is done away from the main actor.
+  /// The file is brought in at once, since nobody says how long it stays where it is, and from
+  /// then on it is not lost if the app is closed. It is listed, and `arrivals` tells of it,
+  /// after it has been looked at, which takes a moment for a long one and is done away from the
+  /// main actor.
   ///
   /// Call it from the foreground, for its Transcription to go on in the background.
   public func receive(_ recording: URL, options: TranscriptionOptions) {
     let id = UUID()
-    let name = Entry.firstName(for: recording)
-    let date = Date()
-    let audio = try? bringIn(recording, as: id)
-    library.inTurn {
-      guard let audio else { return self.arrivals.append(.notKept(name: name)) }
-      self.arrivals.append(
-        await self.keep(audio, as: id, named: name, from: date, options: options))
+    let note = ArrivalNote(
+      name: Entry.firstName(for: recording),
+      audioFile: RecordingFiles<UnsavedDetails>.audioName(for: recording), dateArrived: Date(),
+      order: nextOrder, includesTimestamps: options.includesTimestamps)
+    nextOrder += 1
+    let isHere = (try? bringIn(recording, as: id, with: note)) != nil
+    takeIn(id) {
+      self.arrivals.append(isHere ? await self.keep(id, note) : .notKept(name: note.name))
     }
   }
 
@@ -89,42 +103,108 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     return arrivals
   }
 
-  /// List the Recording `id`, whose `audio` was brought in, and have it transcribed, unless the
-  /// same audio is there already.
-  private func keep(
-    _ audio: URL, as id: UUID, named name: String, from date: Date, options: TranscriptionOptions
-  ) async -> Arrival {
-    defer { store.files.removeIncoming(id) }
+  /// Go on with the Recording `id`, which was still arriving when the app was closed, as its
+  /// `note` says. The person did not share it just now, so its page is not opened, and they are
+  /// told only if it cannot be kept.
+  ///
+  /// This is done once. Whatever stopped the app may have been the look at the Recording, so if
+  /// it was begun again and is still here, it is listed without that, as interrupted.
+  private func takeInAgain(_ id: UUID, _ note: ArrivalNote) {
+    takeIn(id) {
+      var arrival = Arrival.notKept(name: note.name)
+      if note.wasTakenUpAgain {
+        arrival = self.list(
+          id, UnsavedDetails(note, digest: "", state: .interrupted, turn: nil))
+      } else {
+        var takenUp = note
+        takenUp.wasTakenUpAgain = true
+        // Without that a crash would go unnoticed at the next launch.
+        if (try? self.store.files.write(takenUp, of: id)) != nil {
+          arrival = await self.keep(id, note)
+        }
+      }
+      if case .notKept = arrival { self.arrivals.append(arrival) }
+    }
+  }
+
+  /// Do `work`, which lists the Recording `id` or gives it up, in its turn.
+  private func takeIn(_ id: UUID, _ work: @escaping @MainActor () async -> Void) {
+    arrivalsUnderway += 1
+    library.inTurn {
+      await work()
+      self.store.files.removeIncoming(id)
+      self.arrivalsUnderway -= 1
+    }
+  }
+
+  /// List the Recording `id`, which was brought in with this `note`, and have it transcribed,
+  /// unless the same audio is there already.
+  private func keep(_ id: UUID, _ note: ArrivalNote) async -> Arrival {
+    let audio = store.files.incomingAudio(of: id, note: note)
     guard let digest = try? await store.files.digest(of: audio) else {
-      return .notKept(name: name)
+      return .notKept(name: note.name)
     }
     if let holder = library.holder(of: digest) { return .kept(holder) }
-    var length: TimeInterval?
-    var isUnreadable = false
-    do { length = try await store.files.length(of: audio) } catch { isUnreadable = true }
+    let (length, isUnreadable) = await measure(audio)
+    return list(
+      id,
+      UnsavedDetails(
+        note, digest: digest, state: isUnreadable ? .failed : .waiting,
+        turn: isUnreadable ? nil : store.order.last, length: length, isUnreadable: isUnreadable))
+  }
 
-    let details = UnsavedDetails(
-      name: name, dateAdded: date, audioDigest: digest, audioFile: audio.lastPathComponent,
-      state: isUnreadable ? .failed : .waiting, turn: isUnreadable ? nil : store.order.last,
-      includesTimestamps: options.includesTimestamps, length: length,
-      isUnreadable: isUnreadable)
+  /// List the Recording `id`, which was brought in, with these `details`, and have it
+  /// transcribed if it is waiting.
+  private func list(_ id: UUID, _ details: UnsavedDetails) -> Arrival {
     guard (try? store.files.finish(id, with: details)) != nil else {
-      return .notKept(name: name)
+      return .notKept(name: details.name)
     }
     store.insert(RecordingStore.Record(id: id, details: details))
     store.order.joinLine()
     return .kept(id)
   }
 
-  /// Bring `recording` to where the Recording `id` is put together, and return where it is now.
-  private func bringIn(_ recording: URL, as id: UUID) throws -> URL {
+  /// Find out how long `audio` is, if it tells, and whether it is not audio at all.
+  private func measure(_ audio: URL) async -> (length: TimeInterval?, isUnreadable: Bool) {
+    do { return (try await store.files.length(of: audio), false) } catch { return (nil, true) }
+  }
+
+  /// Look at the Recording `id`, which was listed without that, now that the person has asked
+  /// for something to be done with it. If the same audio is there by now, that is what stays,
+  /// and `arrivals` leads to it.
+  private func examine(_ id: UnsavedRecording.ID) async {
+    guard let audio = store.audio(of: id), !isExamined(id),
+      let digest = try? await store.files.digest(of: audio)
+    else { return }
+    if let holder = library.holder(of: digest) {
+      if (try? store.remove(id)) != nil { arrivals.append(.kept(holder)) }
+      return
+    }
+    let (length, isUnreadable) = await measure(audio)
+    try? store.change(id) {
+      $0.audioDigest = digest
+      $0.length = length
+      $0.isUnreadable = isUnreadable
+      // One that is underway comes to that by itself.
+      if isUnreadable, !$0.state.isUnderway { $0.state = .failed }
+    }
+  }
+
+  private func isExamined(_ id: UnsavedRecording.ID) -> Bool {
+    store.record(id)?.details.isExamined ?? true
+  }
+
+  /// Bring `recording` to where the Recording `id` is put together, with its `note`.
+  private func bringIn(_ recording: URL, as id: UUID, with note: ArrivalNote) throws {
     let isScoped = recording.startAccessingSecurityScopedResource()
     defer {
       if isScoped { recording.stopAccessingSecurityScopedResource() }
     }
     let isOurs = Self.contains(container, recording)
     do {
-      return try store.files.bringIn(recording, as: id, moving: isOurs)
+      _ = try store.files.bringIn(recording, as: id, moving: isOurs)
+      // Only now, or a copy that was cut short would be taken for the whole.
+      try store.files.write(note, of: id)
     } catch {
       // Nobody else would ever delete it.
       if isOurs { try? FileManager.default.removeItem(at: recording) }
@@ -154,7 +234,11 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   /// this waited for another addition, or if it is not audio. It is never there already, since
   /// the same audio is held once. Unless it was added it stays as it is.
   public func save(_ id: UnsavedRecording.ID) async -> Addition? {
-    await library.saveUnsaved(id)
+    if !isExamined(id) {
+      await library.inTurn { await self.examine(id) }.value
+      guard isExamined(id) else { return .failed(.notSaved) }
+    }
+    return await library.saveUnsaved(id)
   }
 
   /// Remove the Unsaved Recording `id` for good, with its audio, its Transcript and its
@@ -179,10 +263,14 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
         left.insert(recording.id)
         continue
       }
-      // Without an answer it was saved or dismissed by itself while this was under way.
-      if case .failed = await save(recording.id) {
+      switch await save(recording.id) {
+      case .added, .alreadySaved: break
+      case .failed:
         left.insert(recording.id)
         isShortOfSpace = true
+      // It was saved or dismissed by itself while this was under way, and does not count below,
+      // or it turned out not to be audio.
+      case nil: left.insert(recording.id)
       }
     }
     left.formIntersection(recordings.map(\.id))
@@ -223,6 +311,7 @@ extension UnsavedRecordings: RecordingKeeper {
   public func tryAgain(_ id: UnsavedRecording.ID) {
     guard store.record(id)?.recording.canBeTriedAgain == true else { return }
     store.tryAgain(id)
+    if !isExamined(id) { library.inTurn { await self.examine(id) } }
   }
 
   public func summary(of id: UnsavedRecording.ID) -> Summary? { store.files.summary(of: id) }
@@ -232,6 +321,19 @@ extension UnsavedRecordings: RecordingKeeper {
   }
 
   public func cancelSummary(_ id: UnsavedRecording.ID) { store.cancelSummary(id) }
+}
+
+extension UnsavedDetails {
+  /// Make those of a Recording that arrived as `note` says.
+  fileprivate init(
+    _ note: ArrivalNote, digest: String, state: Entry.State, turn: Int?,
+    length: TimeInterval? = nil, isUnreadable: Bool = false
+  ) {
+    self.init(
+      name: note.name, dateAdded: note.dateArrived, audioDigest: digest,
+      audioFile: note.audioFile, state: state, turn: turn,
+      includesTimestamps: note.includesTimestamps, length: length, isUnreadable: isUnreadable)
+  }
 }
 
 extension RecordingStore.Record where Details == UnsavedDetails {
