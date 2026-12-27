@@ -47,11 +47,20 @@ struct SummaryTemplateTests {
     #expect(prompt(text, description: nil, by: template).hasPrefix("עד \(limit) מילים."))
   }
 
+  /// Guard that the lists may grow with the Summary.
+  @Test(arguments: [(600, 5), (601, 15), (7_501, 25)])
+  func limitsTheLinesByTheLength(wordCount: Int, limit: Int) {
+    let template = SummaryTemplate(
+      id: "test", instructions: "עד {מספר השורות} שורות.\n{הטקסט}", length: .byText)
+    let text = Array(repeating: "מילה", count: wordCount).joined(separator: "\n")
+    #expect(prompt(text, description: nil, by: template).hasPrefix("עד \(limit) שורות."))
+  }
+
   @Test func fillsInEveryPlaceOfTheRealTemplate() {
     let prompt = prompt("הטקסט עצמו", description: "פגישה", by: .current)
-    #expect(prompt.contains("- אורך הסיכום כולו: עד 100 מילים."))
+    #expect(prompt.contains("- אורך הסיכום כולו: עד 100 מילים, ועד 5 שורות"))
     #expect(prompt.contains("התיאור: פגישה\n"))
-    #expect(prompt.hasSuffix("הטקסט:\nהטקסט עצמו"))
+    #expect(prompt.contains("<טקסט>\nהטקסט עצמו\n</טקסט>"))
     #expect(!prompt.contains("{") && !prompt.contains("["))
   }
 
@@ -59,7 +68,7 @@ struct SummaryTemplateTests {
     let prompt = prompt("הטקסט עצמו", description: "פגישה", by: .notes)
     #expect(prompt.contains("עד 250 מילים."))
     #expect(prompt.contains("התיאור: פגישה\n"))
-    #expect(prompt.hasSuffix("הטקסט:\nהטקסט עצמו"))
+    #expect(prompt.contains("<טקסט>\nהטקסט עצמו\n</טקסט>"))
     #expect(!prompt.contains("{") && !prompt.contains("["))
   }
 }
