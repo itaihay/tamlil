@@ -216,7 +216,8 @@ struct LibraryScreen: View {
             )
             // One that arrives takes the place of another, and is a page of its own.
             .id(id)
-          case .about: AboutScreen(loader: loader, usesSummaryModel: library.canSummarize)
+          case .about: AboutScreen(loader: loader)
+          case .settings: SettingsScreen()
           case .guide(let guide): GuideScreen(guide: guide)
           }
         }
@@ -578,6 +579,8 @@ struct LibraryScreen: View {
     case .about:
       // The menu may have been opened before the sheet of a file covered the list.
       if !isListHidden { path.append(.about) }
+    case .settings:
+      if !isListHidden { path.append(.settings) }
     case .addFile: chooseFile(for: place)
     case .newFolder: startNaming(.newFolder(in: place))
     // Each is looked up, since it may have changed after the menu was opened.

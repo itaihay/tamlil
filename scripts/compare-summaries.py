@@ -39,7 +39,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / "TamlilKit/Sources/TamlilCore/SummaryTemplate.swift"
 
 # Each is pinned to one commit and checked, as the speech model is in fetch-model.sh.
-# `origin` is the model that the file was converted from, whose licence applies.
+# `origin` is the model that the file was converted from, whose licence applies. `template` is
+# the app's template that it writes by, `current` if there is none.
 MODELS = [
     {
         "name": "Gemma 4 E2B",
@@ -49,6 +50,7 @@ MODELS = [
         "file": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
         "sha256": "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889",
         "licence": "Apache 2.0",
+        "template": "short",
     },
     {
         "name": "Gemma 4 E4B",
@@ -112,7 +114,7 @@ def read_templates() -> dict:
         }
         for name, identity, instructions, _, limit in found
     }
-    if not {"current", "notes"} <= templates.keys():
+    if not {"current", "short", "notes"} <= templates.keys():
         sys.exit(f"error: the templates could not be read from {TEMPLATES}")
     return templates
 
@@ -404,6 +406,7 @@ def column(model: dict, result: dict, limit: int) -> str:
         ("File", html.escape(model["file"])),
         ("File size", gigabytes(result["file_size"])),
         ("Licence", html.escape(model["licence"])),
+        ("Template", html.escape(result["template"])),
         ("Peak memory", gigabytes(result["peak_memory"])),
         ("Time taken", f"{result['seconds']:.0f} seconds"),
     ]
@@ -425,7 +428,7 @@ def column(model: dict, result: dict, limit: int) -> str:
     return f"<section><h2>{html.escape(model['name'])}</h2><dl>{listed}</dl>{body}</section>"
 
 
-def page(name: str, text: str, results: list[tuple[dict, dict]], template: str) -> str:
+def page(name: str, text: str, results: list[tuple[dict, dict]]) -> str:
     left_out = "No model was left out for its licence."
     if LEFT_OUT:
         left_out = "Left out, because the licence does not allow use in a published app: "
@@ -439,7 +442,7 @@ def page(name: str, text: str, results: list[tuple[dict, dict]], template: str) 
 <meta name="viewport" content="width=device-width">
 <title>{html.escape(name)}: Summaries compared</title><style>{STYLE}</style></head><body>
 <h1>{html.escape(name)}</h1>
-<div>{len(text.split()):,} words. Template {html.escape(template)}. Run with llama.cpp on
+<div>{len(text.split()):,} words. Run with llama.cpp on
 {html.escape(machine)}, reading {CONTEXT:,} tokens at once. {left_out}</div>
 <div class="models">{columns}</div>
 <details><summary>The Transcript</summary>
@@ -481,19 +484,22 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         results = []
         for model, file in zip(MODELS, files):
+            template = templates[model.get("template", "current")]
+            chosen = {"current": template, "notes": templates["notes"]}
             kept = folder / f"{file.stem}.json"
-            made_from = fingerprint(model, text, templates)
+            made_from = fingerprint(model, text, chosen)
             result = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
             if result.get("made_from") != made_from:
                 print(f"{path.stem}: {model['name']}", flush=True)
                 log = kept.with_suffix(".log")
-                result = run(model, file, text, templates, server, log)
+                result = run(model, file, text, chosen, server, log)
+                result["template"] = template["id"]
                 result["made_from"] = made_from
                 kept.write_text(json.dumps(result, ensure_ascii=False, indent=2), "utf-8")
                 print(f"  {result['seconds']:.0f} seconds", flush=True)
             results.append((model, result))
         target = options.output / f"{path.stem}.html"
-        target.write_text(page(path.stem, text, results, templates["current"]["id"]), "utf-8")
+        target.write_text(page(path.stem, text, results), "utf-8")
         print(f"{target}", flush=True)
 
 

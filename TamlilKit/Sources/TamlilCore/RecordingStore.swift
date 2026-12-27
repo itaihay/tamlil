@@ -32,7 +32,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   let model: ModelID
   let line: Line<R>
   let player: Player?
-  let writer: (any SummaryWriter)?
+
+  /// Return what writes a Summary that is asked for now, if there is anything.
+  let writer: @MainActor () -> (any SummaryWriter)?
 
   /// The order of all that are waiting, here and in the other stores that go by it.
   let order: Turns
@@ -46,10 +48,10 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// The Transcription of each Recording that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
 
-  /// The Summary of each Recording that has one in the Line, with what it was asked for,
-  /// until it ends.
-  @ObservationIgnored private var summaries: [UUID: (work: SummaryWork, request: SummaryRequest)] =
-    [:]
+  /// The Summary of each Recording that has one in the Line, with what it was asked for
+  /// and the model that writes it, until it ends.
+  @ObservationIgnored private var summaries:
+    [UUID: (work: SummaryWork, request: SummaryRequest, model: ModelID)] = [:]
 
   /// How often the Summary of each Recording was saved since the store was opened.
   @ObservationIgnored private(set) var summaryRevisions: [UUID: Int] = [:]
@@ -60,7 +62,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// `order` is shared by every store whose Recordings wait in the same Line.
   init(
     files: RecordingFiles<Details>, model: ModelID, line: Line<R>, player: Player?,
-    writer: (any SummaryWriter)?, order: Turns, playable: @escaping (UUID) -> PlayableRecording
+    writer: @escaping @MainActor () -> (any SummaryWriter)?, order: Turns,
+    playable: @escaping (UUID) -> PlayableRecording
   ) {
     self.files = files
     self.model = model
@@ -199,8 +202,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       let files = other.files
       follow(transcription, of: id) { try? files.remove(id) }
     }
-    if let (work, request) = other.summaries[id], let writer {
-      follow(work, for: request, by: writer.model, of: id)
+    if let (work, request, model) = other.summaries[id] {
+      follow(work, for: request, by: model, of: id)
     }
     player?.handOver(
       other.playable(id), to: playable(id), in: files.audio(of: id, details: details))
@@ -331,14 +334,15 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Make a Summary of the Recording `id` from its Transcript, at the end of the Line, helped
   /// by what the person wrote of it in `description`, if anything.
   ///
-  /// Nothing happens if there is no speech to summarize, or if a Summary of it is being made
-  /// already.
+  /// Nothing happens if there is no speech to summarize or nothing to write with, or if a
+  /// Summary of it is being made already.
   func summarize(_ id: UUID, description: String?) {
-    guard let writer, summaries[id] == nil, let record = record(id),
+    guard summaries[id] == nil, let record = record(id),
       record.details.state == .finished, record.openingLine != nil,
-      let transcript = transcript(of: id)
+      let writer = writer(), let transcript = transcript(of: id)
     else { return }
-    let request = SummaryRequest(summarizing: transcript, description: description)
+    let request = SummaryRequest(
+      summarizing: transcript, by: writer.templates.summary, description: description)
     let work = line.summarize(request, with: writer, .atEnd, for: .screen)
     update(id) { $0.summaryStage = .waiting }
     follow(work, for: request, by: writer.model, of: id)
@@ -352,7 +356,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private func follow(
     _ work: SummaryWork, for request: SummaryRequest, by model: ModelID, of id: UUID
   ) {
-    summaries[id] = (work, request)
+    summaries[id] = (work, request, model)
     work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
     work.onUpdate = { latest in self.update(id) { $0.summaryStage = .making(latest) } }
     work.onEnd = { ending in

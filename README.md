@@ -255,16 +255,12 @@ it and nothing is listed: free some space, and share it again.
 
 **About**, in the menu at the top of the Library and of every Folder, credits the
 speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded. It does the same for the [summary model](#summaries), and says
-whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
+says whether it is loaded. It does the same for the [summary model](#summaries) that is in
+use, and says whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
 [Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
 ### Summaries
-
-This is not in the app from TestFlight yet, only in a debug build, where a stand-in writes
-the same made-up text for every Recording. That build downloads the model that will write
-them, but does not use it yet.
 
 A finished Transcript with speech in it can be summarized in Hebrew: tap **Summary**, in
 the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a few words what
@@ -283,8 +279,13 @@ the same way without saving it, and the Summary is kept with it. **Save to Libra
 new Entry with what you said of the Recording, and one that is still being made goes on there.
 Dismissing the Recording stops its Summary, and nothing of it is kept.
 
+If the model can't be loaded, for instance because the phone is short of memory, Tamlil says
+so and the Entry stays as it was. While Tamlil is in the background, iOS does not let it use
+the graphics processor, so a Summary goes on more slowly there.
+
 The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app
-([ADR 0007](docs/adr/0007-download-the-summary-model.md)). Tamlil asks whether to download it
+([ADR 0007](docs/adr/0007-download-the-summary-model.md)). [Settings](#settings) has a smaller
+one to choose instead. Tamlil asks whether to download it
 when it is first open. With **Not Now** it does not ask again by itself, and nothing is
 downloaded. For as long as the model is not on the phone, **Summary** offers the download
 instead of a Summary. It is only ever downloaded on Wi-Fi, and never over cellular or a
@@ -298,6 +299,25 @@ Download** ends it for good and deletes what has arrived. Every file is checked 
 used, and after that no internet is needed.
 
 A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
+
+### Settings
+
+**Settings**, in the menu at the top of the Library and of every Folder, is where you choose
+the model that writes Summaries:
+
+- **Gemma 4 E4B** writes better Summaries. It is 4.2 GB, and is used unless you choose the
+  other.
+- **Gemma 4 E2B** is smaller, at 2.6 GB, and faster. Its Summaries have no parts of their own
+  for decisions, tasks and open questions, and name them among the main points.
+
+A model that is not on the phone is downloaded when you choose it, by the same rules as the
+first. Until it is there, Summaries are written with the one you had. The choice is for every
+Summary asked for from then on, also by a shortcut. One that is waiting or being made keeps
+the model it was asked for with, and those you have stay as they are.
+
+Both models can stay on the phone. **Delete from This iPhone** removes the one that is not in
+use, after a question that says how much space it frees. If you go back to the first model
+before the other has arrived, what has arrived of that is deleted.
 
 ### Playing
 
@@ -448,9 +468,6 @@ recording."
 
 ### Summarize Text
 
-Like all [Summaries](#summaries), it is only in a debug build yet, and what it returns is
-made up.
-
 A shortcut hands it any text, typed or from another step, and receives a Hebrew Summary as
 plain text, as **Copy** gives it. **What It Is** can say in a few words what the text is, as
 the question in the app does, and can be left empty.
@@ -470,10 +487,13 @@ xcodebuild build -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-The first build downloads the sherpa-onnx 2.0.4 and onnxruntime 1.28.2
-frameworks. `TamlilKit/Package.swift` takes them as the iOS release archives
-directly, not through the sherpa-onnx Swift package, whose macOS archives
-SwiftPM refuses to extract.
+The first build downloads the sherpa-onnx 2.0.4, onnxruntime 1.28.2 and
+llama.cpp b10456 frameworks. `TamlilKit/Package.swift` takes the first two as
+the iOS release archives directly, not through the sherpa-onnx Swift package,
+whose macOS archives SwiftPM refuses to extract.
+
+The app is signed with the Increased Memory Limit entitlement, because a
+summary model takes more memory than iOS lets an app use without it.
 
 ## Test
 
@@ -483,7 +503,7 @@ thin app on top:
 | Target | Holds | Tested with |
 | --- | --- | --- |
 | `TamlilCore` | Everything that needs no speech engine | `swift test` on the Mac |
-| `TamlilEngine` | The only code that imports sherpa-onnx (iOS only) | The simulator |
+| `TamlilEngine` | The only code that imports sherpa-onnx and llama.cpp (iOS only) | The simulator |
 | `Tamlil` (app) | The screens, and the bundled model | The simulator |
 
 ```sh
@@ -498,6 +518,11 @@ thin app on top:
 xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+The summary models are too large to fetch for every run, so the test that writes a Summary
+with each is skipped unless `TEST_RUNNER_SUMMARY_MODELS` is set, before the second command, to
+a folder that holds their files. `scripts/compare-summaries.py` leaves them in
+`~/Library/Caches/tamlil-summary-models`.
 
 ## Compare summary models
 

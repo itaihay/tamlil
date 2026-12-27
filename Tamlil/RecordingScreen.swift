@@ -263,7 +263,7 @@ private struct SavedTranscript: View {
   /// It is one view whether or not the Recording is saved, for the person to stay where they
   /// are in the text.
   private func view(of transcript: Transcript) -> some View {
-    let offersSummary = open.keeper.canSummarize && !transcript.segments.isEmpty
+    let offersSummary = !transcript.segments.isEmpty
     return TranscriptView(
       name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
       transcript: transcript, player: player, recording: open.playable, file: audio,

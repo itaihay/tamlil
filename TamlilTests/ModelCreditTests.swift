@@ -21,16 +21,6 @@ import Testing
     #expect(ModelCredit.speechModel.page.absoluteString == "https://huggingface.co/\(repository)")
   }
 
-  /// Guard the credit of the summary model against naming another than the one that is
-  /// downloaded.
-  @Test func namesTheSummaryModelThatIsDownloaded() {
-    let repository = PinnedModel.summary.id.repository
-    #expect(ModelCredit.summaryModel.name == repository.replacing("/", with: " "))
-    #expect(
-      ModelCredit.summaryModel.page.absoluteString == "https://huggingface.co/\(repository)")
-    #expect(ModelCredit.summaryModel.licence == "Apache 2.0")
-  }
-
   /// Guard the two lines of the About page that credit the model, so that the licence, and
   /// not only the model, stays named on the screen.
   @Test func readsAsTheLicenceRequires() {

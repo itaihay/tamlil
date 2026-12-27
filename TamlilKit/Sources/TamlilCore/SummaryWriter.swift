@@ -8,6 +8,9 @@ public protocol SummaryWriter: Sendable {
   /// The model it writes with, for the Summaries to record.
   var model: ModelID { get }
 
+  /// What it writes by, since a wording that suits one model may not suit another.
+  var templates: SummaryTemplates { get }
+
   /// Say whether it can read all of `request` at once and has room left to write.
   func canRead(_ request: SummaryRequest) async throws -> Bool
 
@@ -21,6 +24,9 @@ public protocol SummaryWriter: Sendable {
   func write(
     _ request: SummaryRequest, following report: @escaping @Sendable (WriterUpdate) -> Void
   ) async throws -> String
+
+  /// Let go of the model and the memory it takes. It is loaded again when it is needed.
+  func release() async
 }
 
 /// Describe how far a writer has got with one request.
@@ -58,11 +64,11 @@ public struct SummaryRequest: Equatable, Sendable {
       wordLimit: template.length.limit(for: text))
   }
 
-  /// Ask for a Summary of `transcript` by the current template, helped by `description` in
-  /// the same way.
-  init(summarizing transcript: Transcript, description: String?) {
+  /// Ask for a Summary of `transcript` by `template`, helped by `description` in the same
+  /// way.
+  init(summarizing transcript: Transcript, by template: SummaryTemplate, description: String?) {
     self.init(
-      text: transcript.text(includingTimestamps: false), template: .current,
+      text: transcript.text(includingTimestamps: false), template: template,
       description: description)
   }
 

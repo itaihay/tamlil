@@ -8,11 +8,8 @@ import TamlilEngine
 struct AboutScreen: View {
   let loader: ModelLoader<Transcriber<SpeechModel>>
 
-  /// Whether this build writes Summaries, and so has a model for them.
-  let usesSummaryModel: Bool
-
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(ModelDownload.self) private var summaryModel
+  @Environment(SummaryModels.self) private var summaryModels
 
   /// Where the face of the Transcripts comes from, with its authors and its licence. The
   /// licence is also in the bundle, beside the face, as it asks to be.
@@ -22,6 +19,9 @@ struct AboutScreen: View {
   private var version: String? {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
   }
+
+  /// The one that is in use, or that will be once it is on the phone.
+  private var summaryModel: ModelDownload { summaryModels.current ?? summaryModels.chosen }
 
   var body: some View {
     Form {
@@ -69,11 +69,10 @@ struct AboutScreen: View {
       model(
         "Speech model", credit: .speechModel, status: loader.status.label,
         symbol: loader.status.symbol, isFailure: loader.status == .failed)
-      if usesSummaryModel {
-        model(
-          "Summary model", credit: .summaryModel, status: summaryModel.state.label,
-          symbol: summaryModel.state.symbol, isFailure: summaryModel.state.isFailure)
-      }
+      model(
+        "Summary model", credit: SummaryModelOption.option(for: summaryModel.model.id).credit,
+        status: summaryModel.state.label, symbol: summaryModel.state.symbol,
+        isFailure: summaryModel.state.isFailure)
       Section {
         Link(destination: Self.facePage) {
           HStack(spacing: Theme.Distance.besideText) {

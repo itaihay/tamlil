@@ -28,9 +28,6 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains(where: \.isUnderway) }
 
-  /// Whether there is anything to write Summaries with.
-  public var canSummarize: Bool { store.writer != nil }
-
   /// How many pieces of work are ahead of the Transcription of a Recording that goes to the end
   /// of the Line: whatever is in it, for an Entry, an Unsaved Recording or a shortcut, and the
   /// Recordings that are waiting for want of a speech model.
@@ -84,11 +81,11 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
   /// model cannot be loaded. `model` identifies the model behind it, for the
   /// Transcripts it makes. `player` is what the Entries are played by, and is
-  /// stopped before the audio of the one it plays is deleted. `writer` writes their
-  /// Summaries, and without one none is made.
+  /// stopped before the audio of the one it plays is deleted. `writer` is asked
+  /// for what writes a Summary each time one is, and none is made while there is nothing.
   public init(
     directory: URL, model: ModelID, line: Line<R>, player: Player? = nil,
-    writer: (any SummaryWriter)? = nil
+    writer: @escaping @MainActor () -> (any SummaryWriter)? = { nil }
   ) {
     let folder = LibraryFolder(directory: directory)
     self.folder = folder
@@ -238,8 +235,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// of the Recording in `description`, if anything.
   ///
   /// It goes to the end of the Line, and this returns at once. `Entry.summaryStage` tells
-  /// how far it is. Call it from the foreground, for it to go on in the background. Nothing happens if
-  /// there is no speech to summarize, or if a Summary of the Entry is being made already.
+  /// how far it is. Call it from the foreground, for it to go on in the background. Nothing
+  /// happens if there is no speech to summarize or nothing to write with, or if a Summary of
+  /// the Entry is being made already.
   public func summarize(_ id: Entry.ID, description: String?) {
     store.summarize(id, description: description)
   }

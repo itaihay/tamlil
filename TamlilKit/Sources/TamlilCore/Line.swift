@@ -50,6 +50,14 @@ public final class Line<R: Recognizer & Sendable> {
       }
     }
 
+    /// The model it is written with, if it is a Summary.
+    var writingModel: ModelID? {
+      switch self {
+      case .transcription: nil
+      case .summary(_, _, let writer): writer.model
+      }
+    }
+
     @MainActor func waitBehindAnother() {
       switch self {
       case .transcription(let work, _): work.waitBehindAnother()
@@ -107,6 +115,13 @@ public final class Line<R: Recognizer & Sendable> {
     }
     guard let index else { return 0 }
     return waiting[..<index].count { !$0.hasEnded } + runningCount
+  }
+
+  /// Whether a Summary is being made with `model`, or is waiting to be. One that was
+  /// cancelled counts until the model has stopped.
+  public func isWriting(with model: ModelID) -> Bool {
+    running?.writingModel == model
+      || waiting.contains { !$0.hasEnded && $0.writingModel == model }
   }
 
   /// Put a Transcription of `recording` in the Line, and return it at once.
@@ -186,9 +201,16 @@ public final class Line<R: Recognizer & Sendable> {
         ) { report in
           try await writer.summary(for: request, following: report)
         }
+        // Loading it takes a while, so it is kept for a Summary that is next.
+        if !isNextWritten(with: writer.model) { await writer.release() }
       }
       running = nil
     }
+  }
+
+  /// Whether what has its turn next is a Summary by `model`.
+  private func isNextWritten(with model: ModelID) -> Bool {
+    waiting.first { !$0.hasEnded }?.writingModel == model
   }
 
   /// Tell everything that is waiting that what is running is `fraction` done.

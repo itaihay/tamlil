@@ -104,15 +104,26 @@ public final class ModelDownload {
   ///
   /// `freeSpace` returns how many bytes the phone has room for, or `nil` if it cannot tell.
   /// `scheduler` gives leave to go on in the background, for this download alone.
-  public init(
+  public convenience init(
     _ model: PinnedModel, in directory: URL, from source: any ModelSource,
     scheduler: (any BackgroundTaskScheduler)? = nil,
     freeSpace: @escaping @Sendable () -> Int64?
   ) {
+    self.init(
+      model, in: directory, from: source,
+      continued: scheduler.map { ContinuedWork(scheduler: $0) }, freeSpace: freeSpace)
+  }
+
+  /// Do the same with a background task that is shared with other downloads, for the system
+  /// to be asked for one at a time.
+  init(
+    _ model: PinnedModel, in directory: URL, from source: any ModelSource,
+    continued: ContinuedWork?, freeSpace: @escaping @Sendable () -> Int64?
+  ) {
     self.model = model
     self.source = source
     self.freeSpace = freeSpace
-    continued = scheduler.map { ContinuedWork(scheduler: $0) }
+    self.continued = continued
     let folder = ModelFolder(directory: directory, model: model)
     let downloaded = folder.downloaded()
     let isWanted = folder.isWanted()
