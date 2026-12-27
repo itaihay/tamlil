@@ -7,18 +7,14 @@ import Foundation
 /// `TranscribeRecordingAction` is of the other one.
 public struct SummarizeTextAction<R: Recognizer & Sendable>: Sendable {
   private let line: Line<R>
-  private let writer: any SummaryWriter
-  private let model: ModelDownload
+  private let writer: @MainActor @Sendable () -> (any SummaryWriter)?
 
-  /// Create an Action whose Summaries are written by `writer` in `line`, which has to be the
-  /// one the rest of the app uses.
-  ///
-  /// `model` is the download of what `writer` writes with. It is only looked at, and never
-  /// started.
-  public init(line: Line<R>, writer: any SummaryWriter, model: ModelDownload) {
+  /// Create an Action whose Summaries are made in `line`, which has to be the one the rest of
+  /// the app uses. `writer` is asked for what writes each, and returns `nil` while no model is
+  /// on the phone.
+  public init(line: Line<R>, writer: @escaping @MainActor @Sendable () -> (any SummaryWriter)?) {
     self.line = line
     self.writer = writer
-    self.model = model
   }
 
   /// Return the Summary of `text`, made next in the Line, as plain text. `description` is
@@ -35,11 +31,11 @@ public struct SummarizeTextAction<R: Recognizer & Sendable>: Sendable {
     reporting report: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws -> String {
     guard text.contains(where: { !$0.isWhitespace }) else { throw SummaryFailure.noText }
-    // An earlier version of the model will do while the next one is on its way.
-    guard await model.downloaded != nil else { throw SummaryFailure.modelMissing }
+    guard let writer = await writer() else { throw SummaryFailure.modelMissing }
 
-    let request = SummaryRequest(text: text, template: .current, description: description)
-    let work = await ask(for: request, reporting: report)
+    let request = SummaryRequest(
+      text: text, template: writer.templates.summary, description: description)
+    let work = await ask(for: request, of: writer, reporting: report)
     for await update in work.updates {
       let waited = await work.waited
       report(waited + (1 - waited) * update.fraction)
@@ -57,7 +53,8 @@ public struct SummarizeTextAction<R: Recognizer & Sendable>: Sendable {
 
   /// Put the work in the Line, and have its wait reported from the start.
   @MainActor private func ask(
-    for request: SummaryRequest, reporting report: @escaping @Sendable (Double) -> Void
+    for request: SummaryRequest, of writer: any SummaryWriter,
+    reporting report: @escaping @Sendable (Double) -> Void
   ) -> SummaryWork {
     let work = line.summarize(request, with: writer, .next, for: .shortcut)
     work.onWait = report

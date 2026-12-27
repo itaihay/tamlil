@@ -130,6 +130,9 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
   /// The system ended it in the background.
   case interrupted
 
+  /// The model could not be loaded, as when there is too little memory for it.
+  case modelNotLoaded
+
   /// The model gave no text.
   case notWritten
 
@@ -147,6 +150,8 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
     switch self {
     case .cancelled: "The summary was cancelled."
     case .interrupted: "The summary was interrupted. Try again."
+    case .modelNotLoaded:
+      "The summary model couldn't be loaded. Try again, or choose the other model in Settings."
     case .notWritten: "The summary couldn't be written. Try again."
     case .notSaved: "The summary couldn't be saved. Check that there is enough free space."
     case .noText: "There is no text to summarize."

@@ -51,7 +51,7 @@ extension SummaryWriter {
   private func parts(of request: SummaryRequest) async throws -> [SummaryRequest] {
     func part(_ lines: some Sequence<String>) -> SummaryRequest {
       SummaryRequest(
-        text: lines.joined(separator: "\n"), template: .notes, description: request.description)
+        text: lines.joined(separator: "\n"), template: templates.notes, description: request.description)
     }
 
     var parts: [SummaryRequest] = []

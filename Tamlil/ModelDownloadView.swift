@@ -1,10 +1,12 @@
 import SwiftUI
 import TamlilCore
 
-/// Offer to download the summary model, in place of what needs it, and show how the download
+/// Offer to download the chosen summary model, in place of what needs it, and show how the download
 /// is getting on.
 struct ModelDownloadView: View {
-  let download: ModelDownload
+  let models: SummaryModels
+
+  private var download: ModelDownload { models.chosen }
 
   /// A button for something the person can do.
   private struct Offer {
@@ -90,7 +92,7 @@ struct ModelDownloadView: View {
 
   private var cancelButton: some View {
     Button(role: .destructive) {
-      download.delete()
+      models.cancelDownload()
     } label: {
       BarButtonLabel(title: "Cancel Download", symbol: "xmark", color: Theme.danger)
         .frame(minHeight: Theme.Distance.touchTarget)
@@ -107,7 +109,7 @@ private func modelText(size: String) -> String {
 }
 
 /// "Wi-Fi" within a sentence, which would otherwise be broken at its hyphen.
-private let wiFi = "Wi\u{2060}-\u{2060}Fi"
+let wiFi = "Wi\u{2060}-\u{2060}Fi"
 
 extension ModelDownloadState {
   /// Where it stands in a few words.

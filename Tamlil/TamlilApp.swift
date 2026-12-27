@@ -19,13 +19,10 @@ struct TamlilApp: App {
       )
       .tint(Theme.blue)
       .environment(textSize)
-      .environment(SharedSummaryModel.download)
+      .environment(SharedSummaryModels.models)
       .task { await SharedLine.loader.load() }
-      .task {
-        // Without anything to write with it, the model is of no use to the person.
-        if SharedLibrary.library.canSummarize { SharedSummaryModel.download.start() }
-      }
-      .onChange(of: SharedSummaryModel.download.state.isDownloading) { _, isDownloading in
+      .task { SharedSummaryModels.models.start() }
+      .onChange(of: SharedSummaryModels.models.isDownloading) { _, isDownloading in
         // The system may end it early once the phone locks, so the phone does not do that by
         // itself while Tamlil is open.
         UIApplication.shared.isIdleTimerDisabled = isDownloading
@@ -35,7 +32,7 @@ struct TamlilApp: App {
         switch scenePhase {
         case .active:
           SharedLine.line.returnedToForeground()
-          SharedSummaryModel.download.returnedToForeground()
+          SharedSummaryModels.models.returnedToForeground()
         // Not when it is only inactive, as it is while Control Center is open or
         // a notification is pulled down.
         case .background: SharedPlayer.player.pause()

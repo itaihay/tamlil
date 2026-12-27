@@ -21,10 +21,4 @@ struct ModelCredit {
     name: "ivrit-ai zipformer2-66m-streaming-he", licence: "CC-BY-4.0",
     page: URL(string: "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he")!
   )
-
-  /// The credit for the model that is downloaded to write Summaries, `PinnedModel.summary`.
-  static let summaryModel = ModelCredit(
-    name: "unsloth gemma-4-E4B-it-qat-GGUF", licence: "Apache 2.0",
-    page: URL(string: "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF")!
-  )
 }

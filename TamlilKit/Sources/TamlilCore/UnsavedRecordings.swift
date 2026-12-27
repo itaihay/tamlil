@@ -293,8 +293,6 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
 }
 
 extension UnsavedRecordings: RecordingKeeper {
-  public var canSummarize: Bool { store.writer != nil }
-
   public func audio(of id: UnsavedRecording.ID) -> URL? { store.audio(of: id) }
 
   public func transcript(of id: UnsavedRecording.ID) -> Transcript? { store.transcript(of: id) }

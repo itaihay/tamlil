@@ -64,6 +64,15 @@ struct SummaryTemplateTests {
     #expect(!prompt.contains("{") && !prompt.contains("["))
   }
 
+  @Test func fillsInEveryPlaceOfTheShortTemplate() {
+    let prompt = prompt("הטקסט עצמו", description: "פגישה", by: .short)
+    #expect(prompt.contains("- לא יותר מ־5 שורות"))
+    #expect(prompt.contains("לא יותר מ־100 מילים"))
+    #expect(prompt.contains("מי שביקש את הסיכום: פגישה\n"))
+    #expect(prompt.contains("<טקסט>\nהטקסט עצמו\n</טקסט>"))
+    #expect(!prompt.contains("{") && !prompt.contains("["))
+  }
+
   @Test func fillsInEveryPlaceOfTheTemplateForNotes() {
     let prompt = prompt("הטקסט עצמו", description: "פגישה", by: .notes)
     #expect(prompt.contains("עד 250 מילים."))

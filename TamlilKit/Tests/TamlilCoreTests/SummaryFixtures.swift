@@ -9,9 +9,13 @@ final class FakeWriter: SummaryWriter, Sendable {
   struct Failure: Error {}
 
   let model: ModelID
+  let templates: SummaryTemplates
 
   /// What it writes, or `nil` for it to fail instead.
   let script: String?
+
+  /// What it fails with if it writes nothing.
+  let failure: any Error & Sendable
 
   /// What it says about how far it is, one after another, before it is held.
   let updates: [WriterUpdate]
@@ -31,19 +35,24 @@ final class FakeWriter: SummaryWriter, Sendable {
   /// What lets each request that was held carry on, in order.
   private let gates = OSAllocatedUnfairLock<[AsyncStream<Void>.Continuation]>(initialState: [])
   private let cancelled = OSAllocatedUnfairLock<Int>(initialState: 0)
+  private let released = OSAllocatedUnfairLock<Int>(initialState: 0)
   private let noted = OSAllocatedUnfairLock<[SummaryRequest]>(initialState: [])
 
-  /// Create a writer that will write `script`, having reported `updates`, and `note` of
-  /// each part of a text that has more than `capacity` words.
+  /// Create a writer that will write `script` by `templates`, having reported `updates`,
+  /// and `note` of each part of a text that has more than `capacity` words.
   ///
   /// With `holding`, each request stalls once those are reported, until
   /// `letThrough()` or the cancellation of the task that made it.
   init(
-    writing script: String?, model commit: String = "1", reporting updates: [WriterUpdate] = [],
-    capacity: Int = .max, noting note: @escaping @Sendable (String) -> String = { $0 },
-    holding: Bool = false
+    writing script: String?, failing failure: any Error & Sendable = Failure(),
+    model commit: String = "1",
+    reporting updates: [WriterUpdate] = [],
+    by templates: SummaryTemplates = .standard, capacity: Int = .max,
+    noting note: @escaping @Sendable (String) -> String = { $0 }, holding: Bool = false
   ) {
     self.script = script
+    self.failure = failure
+    self.templates = templates
     self.updates = updates
     self.capacity = capacity
     self.note = note
@@ -71,9 +80,14 @@ final class FakeWriter: SummaryWriter, Sendable {
         throw CancellationError()
       }
     }
-    guard let script else { throw Failure() }
-    return request.template == .current ? script : note(request.text)
+    guard let script else { throw failure }
+    return request.template == templates.summary ? script : note(request.text)
   }
+
+  func release() { released.withLock { $0 += 1 } }
+
+  /// How often it was told to let go of its model.
+  var releases: Int { released.withLock { $0 } }
 
   /// Let the request that was held last carry on.
   func letThrough() { gates.withLock { $0.last }?.yield() }

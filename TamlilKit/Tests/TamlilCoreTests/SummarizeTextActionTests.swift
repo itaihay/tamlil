@@ -38,31 +38,35 @@ private final class WatchedSource: ModelSource, Sendable {
       files: empty ? [] : [PinnedModel.File(path: "weights.gguf", size: 10, sha256: "")])
   }
 
-  /// Open the download of `model` as the app does when a shortcut launches it: no screen
-  /// calls `start()`.
-  private func download(
-    of model: PinnedModel, from source: WatchedSource = WatchedSource()
-  ) -> ModelDownload {
-    ModelDownload(model, in: root.appending(path: "Models"), from: source) { nil }
+  /// Offer `model`, with `writer` to write with it, as the app does when a shortcut launches
+  /// it: no screen calls `start()`.
+  private func models(
+    _ model: PinnedModel, writing writer: FakeWriter = FakeWriter(writing: "סיכום"),
+    from source: WatchedSource = WatchedSource()
+  ) -> SummaryModels {
+    SummaryModels(
+      [model], in: { _ in root.appending(path: "Models") }, from: source,
+      settings: freshSettings(), freeSpace: { nil }, isAtWork: { _ in false },
+      writer: { _ in writer })
   }
 
-  /// Put a model on the phone in an earlier run of the app, and return the download as a
-  /// shortcut finds it.
-  private func modelOnThePhone() async throws -> ModelDownload {
-    let earlier = download(of: pin(empty: true))
+  /// Put a model on the phone in an earlier run of the app.
+  private func putModelOnThePhone() async throws {
+    let earlier = models(pin(empty: true)).chosen
     earlier.start()
     earlier.download()
     try await wait { earlier.state == .done }
-    return download(of: pin(empty: true))
   }
 
   /// Make an Action whose model is on the phone, with a Line of its own unless given one.
   private func action(
     writing writer: FakeWriter, in line: Line<FakeRecognizer>? = nil
   ) async throws -> SummarizeTextAction<FakeRecognizer> {
-    SummarizeTextAction(
-      line: line ?? Line { Transcriber(recognizer: FakeRecognizer()) }, writer: writer,
-      model: try await modelOnThePhone())
+    try await putModelOnThePhone()
+    let models = models(pin(empty: true), writing: writer)
+    return SummarizeTextAction(
+      line: line ?? Line { Transcriber(recognizer: FakeRecognizer()) },
+      writer: { models.writer })
   }
 
   /// Wait until `isSo`, or give up.
@@ -125,15 +129,15 @@ private final class WatchedSource: ModelSource, Sendable {
   @Test(arguments: [nil, false, true])
   func saysToOpenTamlilWhileTheModelIsMissing(_ isWanted: Bool?) async throws {
     if let isWanted {
-      let earlier = download(of: pin())
+      let earlier = models(pin()).chosen
       if isWanted { earlier.download() } else { earlier.refuse() }
     }
     let writer = FakeWriter(writing: "סיכום")
     let source = WatchedSource()
-    let model = download(of: pin(), from: source)
-    let before = model.state
+    let models = models(pin(), writing: writer, from: source)
+    let before = models.chosen.state
     let action = SummarizeTextAction(
-      line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: writer, model: model)
+      line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: { models.writer })
 
     await #expect(throws: SummaryFailure.modelMissing) {
       try await action.summary(of: "דיברנו", description: nil)
@@ -143,20 +147,19 @@ private final class WatchedSource: ModelSource, Sendable {
       SummaryFailure.modelMissing.message
         == "The summary model isn't on this iPhone. Open Tamlil to download it.")
     #expect(writer.requests.isEmpty)
-    #expect(model.state == before)
+    #expect(models.chosen.state == before)
     #expect(!source.wasAsked)
   }
 
   /// Guard an update of the app that pins another version of the model: the one that is on
   /// the phone is used until that has arrived.
   @Test func usesTheModelThatIsThereWhileTheNextIsMissing() async throws {
-    _ = try await modelOnThePhone()
-    let updated = download(of: pin(commit: "2"))
-    #expect(updated.state != .done)
+    try await putModelOnThePhone()
+    let updated = models(pin(commit: "2"))
+    #expect(updated.chosen.state != .done)
 
     let summary = try await SummarizeTextAction(
-      line: Line { Transcriber(recognizer: FakeRecognizer()) },
-      writer: FakeWriter(writing: "סיכום"), model: updated
+      line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: { updated.writer }
     ).summary(of: "דיברנו", description: nil)
 
     #expect(summary == "סיכום")
@@ -373,7 +376,7 @@ private final class WatchedSource: ModelSource, Sendable {
     let library = Library(
       directory: root.appending(path: "Library"),
       model: ModelID(repository: "owner/model", commit: "1", variant: "int8"), line: line,
-      writer: writer)
+      writer: { writer })
 
     let transcript = try await TranscribeRecordingAction(line: line)
       .text(of: try recording(), includingTimestamps: true)

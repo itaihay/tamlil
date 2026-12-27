@@ -62,7 +62,8 @@ extension KeptRecording {
     case .waiting: "Waiting to be summarized"
     case .making(let update): "Summarizing \(percentageText(update.fraction))"
     case .ended(.interrupted): "Summary interrupted"
-    case .ended(.notWritten), .ended(.notSaved), .ended(.noText), .ended(.modelMissing):
+    case .ended(.notWritten), .ended(.notSaved), .ended(.noText), .ended(.modelMissing),
+      .ended(.modelNotLoaded):
       "Summary failed"
     case .idle, .ended(.cancelled): nil
     }
@@ -89,9 +90,6 @@ extension KeptRecording {
 /// page asks.
 @MainActor
 public protocol RecordingKeeper: AnyObject {
-  /// Whether there is anything to write Summaries with.
-  var canSummarize: Bool { get }
-
   /// Return where the audio of the Recording `id` is, or `nil` if it is not kept here.
   func audio(of id: UUID) -> URL?
 

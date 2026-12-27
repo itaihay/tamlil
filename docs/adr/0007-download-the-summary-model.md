@@ -1,6 +1,8 @@
 # Download the summary model once the person agrees, not with the app
 
-A **Summary** is written by a language model that runs on the phone. Apple's own model does not know Hebrew, so Tamlil brings one, and every model that writes usable Hebrew is 1 GB or more: the one chosen is 4.2 GB. Unlike the speech model, which is copied into the app at build time, this one is downloaded, and only after the person agrees to its size. Tamlil asks when the app first opens. The person can refuse, and is then asked only when they tap **Summary**. It comes over Wi-Fi alone: on cellular or a personal hotspot the download waits. The files come from one pinned commit of the model's Hugging Face repository and each is checked against a recorded SHA-256. Shipping gigabytes inside the app would make every hourly TestFlight build upload and install them again.
+A **Summary** is written by a language model that runs on the phone. Apple's own model does not know Hebrew, so Tamlil brings one, and every model that writes usable Hebrew is 1 GB or more: the one used by default, Gemma 4 E4B, is 4.2 GB. Unlike the speech model, which is copied into the app at build time, this one is downloaded, and only after the person agrees to its size. Tamlil asks when the app first opens. The person can refuse, and is then asked only when they tap **Summary**. It comes over Wi-Fi alone: on cellular or a personal hotspot the download waits. The files come from one pinned commit of the model's Hugging Face repository and each is checked against a recorded SHA-256. Shipping gigabytes inside the app would make every hourly TestFlight build upload and install them again.
+
+In Settings the person can choose Gemma 4 E2B instead, which is 2.6 GB and faster. Choosing it is agreeing to its size, which is shown beside it. Until it is there the other is used, and both then stay until the person deletes the one that is not in use.
 
 ## Considered Options
 

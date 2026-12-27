@@ -25,7 +25,7 @@ struct SummarySheet: View {
   @State private var isAskingAgain = false
 
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(ModelDownload.self) private var model
+  @Environment(SummaryModels.self) private var models
 
   var body: some View {
     NavigationStack {
@@ -36,7 +36,7 @@ struct SummarySheet: View {
     }
     .presentationDetents(needsAllOfIt ? [.large] : [.medium, .large])
     .onChange(of: stage) { old, new in announce(new, after: old) }
-    .onChange(of: model.state) { old, new in announce(new, after: old) }
+    .onChange(of: models.chosen.state) { old, new in announce(new, after: old) }
   }
 
   private var stage: SummaryStage { source.recording.summaryStage }
@@ -90,8 +90,8 @@ struct SummarySheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
       }
-    } else if model.downloaded == nil {
-      ModelDownloadView(download: model)
+    } else if models.current == nil {
+      ModelDownloadView(models: models)
         .navigationTitle("Summary")
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("Close", action: backOut) }

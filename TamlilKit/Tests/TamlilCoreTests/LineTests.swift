@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 import TamlilCore
 
@@ -350,5 +351,86 @@ import TamlilCore
 
     #expect(await shortcut.ending == .finished(Transcript(segments: [])))
     #expect(await waiting.ending == .finished(Transcript(segments: [])))
+  }
+
+  // MARK: The model of a Summary
+
+  /// Guard the memory a language model takes: it is let go when nothing is left to write with
+  /// it, and stays loaded between two Summaries that follow each other.
+  @Test func releasesTheModelOnceNoSummaryFollows() async throws {
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let line = makeLine(hearing: FakeRecognizer())
+
+    let first = line.summarize(request, with: writer, .atEnd, for: .screen)
+    let second = line.summarize(request, with: writer, .atEnd, for: .screen)
+    #expect(line.isWriting(with: writer.model))
+    for await _ in writer.held { break }
+    writer.letThrough()
+    _ = await first.ending
+    for await _ in writer.held { break }
+    #expect(writer.releases == 0)
+    writer.letThrough()
+    _ = await second.ending
+
+    try await waitUntilReleased(writer)
+    #expect(!line.isWriting(with: writer.model))
+  }
+
+  /// Guard one model at a time: it is let go before another is loaded, or a Recording is
+  /// transcribed.
+  @Test(arguments: [true, false])
+  func releasesTheModelBeforeOtherWork(_ isSummary: Bool) async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let line = makeLine(hearing: FakeRecognizer(hearing: segments))
+    _ = line.summarize(request, with: writer, .atEnd, for: .screen)
+    for await _ in writer.held { break }
+
+    let releases = OSAllocatedUnfairLock<Int?>(initialState: nil)
+    let note: @MainActor () -> Void = { releases.withLock { $0 = writer.releases } }
+    if isSummary {
+      let other = FakeWriter(writing: "אחר", model: "2")
+      line.summarize(request, with: other, .atEnd, for: .screen).onStart = note
+    } else {
+      line.transcribe(try recording(0.1), .atEnd, for: .screen).onStart = note
+    }
+    writer.letThrough()
+
+    for _ in 0..<400 where releases.withLock({ $0 }) == nil {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(releases.withLock { $0 } == 1)
+  }
+
+  /// Guard a Summary that is cancelled: its model counts as at work until it has stopped, and
+  /// is then let go. One that is cancelled while it waits needs none.
+  @Test func releasesTheModelOfACancelledSummary() async throws {
+    let writer = FakeWriter(writing: "סיכום", holding: true)
+    let other = FakeWriter(writing: "אחר", model: "2")
+    let line = makeLine(hearing: FakeRecognizer())
+    let running = line.summarize(request, with: writer, .atEnd, for: .screen)
+    let waiting = line.summarize(request, with: other, .atEnd, for: .screen)
+    for await _ in writer.held { break }
+    #expect(line.isWriting(with: other.model))
+
+    waiting.cancel()
+    #expect(!line.isWriting(with: other.model))
+    running.cancel()
+    #expect(line.isWriting(with: writer.model))
+
+    try await waitUntilReleased(writer)
+    #expect(!line.isWriting(with: writer.model))
+    #expect(other.requests.isEmpty)
+  }
+
+  private let request = SummaryRequest(text: "שלום", template: .current)
+
+  private func waitUntilReleased(_ writer: FakeWriter) async throws {
+    for _ in 0..<400 where writer.releases == 0 {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    // The Line goes on right after.
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(writer.releases == 1)
   }
 }

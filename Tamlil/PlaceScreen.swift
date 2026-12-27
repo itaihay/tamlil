@@ -38,6 +38,8 @@ enum OpenPage: Hashable {
   case recording(UUID, openingWords: OpeningWords?)
   /// What Tamlil is made of, which can be opened from any place.
   case about
+  /// What applies to all of Tamlil, which can be opened from any place too.
+  case settings
   /// How to bring a Recording in from another app, which the empty Library explains.
   case guide(Guide)
 }
@@ -46,6 +48,7 @@ enum OpenPage: Hashable {
 /// screen to settle.
 enum LibraryRequest {
   case about
+  case settings
   /// Pick a Recording from Files.
   case addFile
   case newFolder
@@ -619,6 +622,7 @@ private struct MoreMenu: View, Equatable {
         Button("Rename Tag", systemImage: "pencil") { ask(.renameTag(tag)) }
         Button("Remove Tag", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
       }
+      Button("Settings", systemImage: "gearshape") { ask(.settings) }
       Button("About", systemImage: "info.circle") { ask(.about) }
     }
   }

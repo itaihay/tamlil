@@ -18,7 +18,6 @@ extension LibraryTests {
     let library = openLibrary(writingWith: writer)
     let unsaved = openUnsaved(beside: library)
     let id = try await shareFinished(to: unsaved).id
-    #expect(unsaved.canSummarize)
     #expect(unsaved.recordings[0].canBeSummarized)
     #expect(!unsaved.recordings[0].hasSummary)
 
@@ -42,18 +41,41 @@ extension LibraryTests {
     #expect(library.entries.isEmpty)
   }
 
-  /// Guard which are offered a Summary: only those with speech in them, and only where there
-  /// is something to write it with.
-  @Test func offersNoSummaryWithoutSpeechOrAWriter() async throws {
+  /// Guard which are offered a Summary: only those with speech in them.
+  @Test func offersNoSummaryWithoutSpeech() async throws {
     defer { removeRoot() }
     let unsaved = openUnsaved(beside: openLibrary())
 
     let silence = try await shareFinished("silence", to: unsaved)
 
     #expect(!silence.canBeSummarized)
-    #expect(!unsaved.canSummarize)
     unsaved.summarize(silence.id, description: nil)
     #expect(unsaved.recordings[0].summaryStage == .idle)
+  }
+
+  /// Guard a Recording shared before the model is on the phone, or before another is chosen:
+  /// what writes its Summary is settled when that is asked for, and stays when it is saved.
+  @Test func writesWithTheModelThereIsWhenItIsAskedFor() async throws {
+    defer { removeRoot() }
+    var writer: FakeWriter?
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) },
+      writer: { writer })
+    let unsaved = openUnsaved(beside: library)
+    let id = try await shareFinished(to: unsaved).id
+    unsaved.summarize(id, description: nil)
+    #expect(unsaved.recordings[0].summaryStage == .idle)
+
+    let first = FakeWriter(writing: "סיכום", model: "1", holding: true)
+    writer = first
+    unsaved.summarize(id, description: nil)
+    for await _ in first.held { break }
+    writer = FakeWriter(writing: "אחר", model: "2")
+    _ = await unsaved.save(id)
+    first.letThrough()
+    try await wait { library.entries[0].hasSummary }
+    #expect(library.summary(of: library.entries[0].id)?.model == first.model)
   }
 
   /// Guard cancelling, and a second try: what was there before stays.

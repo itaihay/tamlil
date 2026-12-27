@@ -5,7 +5,7 @@ import TamlilEngine
 /// Show the Library, open in it the page of each Recording that is shared from another app, and
 /// hand it what has to be seen on every screen: the notices, and what is playing.
 struct MainScreen: View {
-  @Environment(ModelDownload.self) private var summaryModel
+  @Environment(SummaryModels.self) private var summaryModels
 
   let library: Library<SpeechModel>
   let unsaved: UnsavedRecordings<SpeechModel>
@@ -40,7 +40,7 @@ struct MainScreen: View {
       Playing(player: player, name: name(of:), open: { recordingToOpen = $0.id })
     )
     .announcing(notices)
-    .askingToDownload(summaryModel)
+    .askingToDownload(summaryModels.chosen)
     // Asked on appearing too, for a Recording whose sharing launched the app.
     .onChange(of: unsaved.arrivals, initial: true) { openArrivals() }
   }

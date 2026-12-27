@@ -14,7 +14,7 @@ extension LibraryTests {
       directory: root.appending(path: "Library"), model: modelID("1"),
       line: Line(scheduler: scheduler) { [segments] in
         Transcriber(recognizer: FakeRecognizer(hearing: segments))
-      }, writer: writer)
+      }, writer: { writer })
   }
 
   /// Add a Recording and return its Entry once that is finished.
@@ -108,6 +108,77 @@ extension LibraryTests {
     #expect(writer.requests.count == 1)
   }
 
+  /// Guard choosing another model: a Summary that waits keeps the one it was asked for with,
+  /// and records it with the template that model writes by.
+  @Test func keepsToTheWriterASummaryWasAskedForWith() async throws {
+    defer { removeRoot() }
+    let first = FakeWriter(writing: "ראשון", model: "1", holding: true)
+    let second = FakeWriter(writing: "שני", model: "2", by: .short)
+    var writer = first
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) },
+      writer: { writer })
+    let ids = [
+      try await addFinished("one", level: 0.1, to: library).id,
+      try await addFinished("two", level: 0.2, to: library).id,
+      try await addFinished("three", level: 0.3, to: library).id,
+    ]
+
+    library.summarize(ids[0], description: nil)
+    library.summarize(ids[1], description: nil)
+    writer = second
+    library.summarize(ids[2], description: nil)
+    for _ in 1...2 {
+      for await _ in first.held { break }
+      first.letThrough()
+    }
+    try await wait { library.entries.allSatisfy(\.hasSummary) }
+
+    let summaries = ids.map { library.summary(of: $0) }
+    #expect(summaries.map { $0?.text } == ["ראשון", "ראשון", "שני"])
+    #expect(summaries.map { $0?.model } == [first.model, first.model, second.model])
+    #expect(
+      summaries.map { $0?.template } == [
+        SummaryTemplates.standard.summary.id, SummaryTemplates.standard.summary.id,
+        SummaryTemplates.short.summary.id,
+      ])
+  }
+
+  /// Guard a model that cannot be loaded: the Entry says so, and is otherwise as it was, with
+  /// the Summary it had.
+  @Test func saysThatTheModelCouldNotBeLoaded() async throws {
+    defer { removeRoot() }
+    let first = openLibrary(writingWith: FakeWriter(writing: "סיכום"))
+    let id = try await addFinished(to: first).id
+    first.summarize(id, description: nil)
+    try await wait { first.entries[0].hasSummary }
+
+    let library = openLibrary(
+      writingWith: FakeWriter(writing: nil, failing: SummaryFailure.modelNotLoaded))
+    library.summarize(id, description: nil)
+    try await wait { library.entries[0].summaryStage == .ended(.modelNotLoaded) }
+
+    #expect(SummaryFailure.modelNotLoaded.message.hasPrefix("The summary model couldn't be loaded."))
+    #expect(try entry(id, in: library).summaryText == "Summary failed")
+    #expect(try entry(id, in: library).state == .finished)
+    #expect(library.summary(of: id)?.text == "סיכום")
+  }
+
+  /// Guard a phone without the model: nothing is asked for, and the Entry stays as it was.
+  @Test func makesNoSummaryWhileThereIsNothingToWriteWith() async throws {
+    defer { removeRoot() }
+    let library = Library(
+      directory: root.appending(path: "Library"), model: modelID("1"),
+      line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) })
+    let id = try await addFinished(to: library).id
+
+    library.summarize(id, description: nil)
+
+    #expect(try entry(id, in: library).summaryStage == .idle)
+    #expect(!library.isUnderway)
+  }
+
   // MARK: Entries without a Summary
 
   /// Guard which Entries are offered a Summary: only those with a Transcript that has
@@ -133,7 +204,7 @@ extension LibraryTests {
     let writer = FakeWriter(writing: "סיכום")
     let library = Library<FakeRecognizer>(
       directory: root.appending(path: "Library"), model: modelID("1"),
-      line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: writer)
+      line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: { writer })
     let id = try await addFinished(to: library).id
 
     library.summarize(id, description: nil)
@@ -284,7 +355,8 @@ extension LibraryTests {
     let writer = FakeWriter(writing: "סיכום", holding: true)
     let library = Library(
       directory: root.appending(path: "Library"), model: modelID("1"),
-      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }, writer: writer)
+      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) },
+      writer: { writer })
     let second = try await add(recording("second", level: 0.2), to: library)
     for await _ in recognizer.firstBlockHeld { break }
 
@@ -338,7 +410,7 @@ extension LibraryTests {
     let library = Library<FakeRecognizer>(
       directory: root.appending(path: "Library"), model: modelID("1"),
       line: Line { throw TranscriptionFailure.modelUnavailable },
-      writer: FakeWriter(writing: "סיכום"))
+      writer: { FakeWriter(writing: "סיכום") })
     _ = try await add(recording("waiting", level: 0.1), to: library)
 
     library.summarize(id, description: nil)
