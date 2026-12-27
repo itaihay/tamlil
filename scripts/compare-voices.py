@@ -17,6 +17,11 @@ and how long that took. If `<name>.tsv` lies beside `<name>.m4a`, with columns n
 end and speaker as in fixtures/conversation.tsv, it also prints the share of the marked
 speech that was given to the wrong Speaker.
 
+    scripts/compare-voices.py --stretch 1 3 5 <folder of Recordings>
+
+This takes each Recording in Stretches of at most 1 minute, then of 3 and of 5, and matches
+the Speakers across them, as ADR 0002 describes.
+
 It needs uv (`brew install uv`), which gets the packages listed above, and about 170 MB for
 the models, which are downloaded once. sherpa-onnx is the version that the app pins, so
 raise the two together.
@@ -29,6 +34,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import math
 import os
 import subprocess
 import sys
@@ -40,7 +46,9 @@ from pathlib import Path
 import av
 import numpy as np
 import sherpa_onnx
+from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.optimize import linear_sum_assignment
+from scipy.spatial.distance import squareform
 
 RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 
@@ -121,31 +129,103 @@ def read_audio(path: Path) -> np.ndarray:
     return np.concatenate(blocks)
 
 
-def load(segmentation: Path, voices: Path, threshold: float, threads: int):
-    """Return the engine's speaker pass with one voice model."""
-    configuration = sherpa_onnx.OfflineSpeakerDiarizationConfig(
-        segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
-            pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
-                model=str(segmentation)
-            ),
-            num_threads=threads,
-        ),
-        embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+class Detector:
+    """Speaker Detection with one voice model."""
+
+    def __init__(self, segmentation: Path, voices: Path, threshold: float, threads: int):
+        embedding = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
             model=str(voices), num_threads=threads
-        ),
-        clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=threshold),
-    )
-    if not configuration.validate():
-        sys.exit(f"error: {voices.name} could not be loaded")
-    return sherpa_onnx.OfflineSpeakerDiarization(configuration)
+        )
+        configuration = sherpa_onnx.OfflineSpeakerDiarizationConfig(
+            segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
+                pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
+                    model=str(segmentation)
+                ),
+                num_threads=threads,
+            ),
+            embedding=embedding,
+            clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=threshold),
+        )
+        if not configuration.validate():
+            sys.exit(f"error: {voices.name} could not be loaded")
+        self.engine = sherpa_onnx.OfflineSpeakerDiarization(configuration)
+        self.extractor = sherpa_onnx.SpeakerEmbeddingExtractor(embedding)
+
+    def detect(
+        self, samples: np.ndarray, stretch: float | None, match_threshold: float
+    ) -> list[Turn]:
+        """Return who speaks when, with Speakers numbered from 1 by first appearance.
+
+        `stretch` is the longest a Stretch may be, in seconds, or None to give the engine the
+        whole Recording at once.
+        """
+        if stretch is None:
+            return numbered(self.search(samples))
+
+        # Equal Stretches, so that the last is not too short to hear anybody clearly.
+        count = max(1, math.ceil(len(samples) / (stretch * SAMPLE_RATE)))
+        bounds = [len(samples) * index // count for index in range(count + 1)]
+        turns, voices, stretches = [], [], []
+        for index, (start, end) in enumerate(zip(bounds, bounds[1:])):
+            part = samples[start:end]
+            found = self.search(part)
+            for speaker in sorted({turn.speaker for turn in found}):
+                offset = start / SAMPLE_RATE
+                turns += [
+                    Turn(turn.start + offset, turn.end + offset, len(voices))
+                    for turn in found
+                    if turn.speaker == speaker
+                ]
+                voices.append(self.embed(part, found, speaker))
+                stretches.append(index)
+        speakers = match(voices, stretches, match_threshold)
+        return numbered([Turn(t.start, t.end, speakers[t.speaker]) for t in turns])
+
+    def search(self, samples: np.ndarray) -> list[Turn]:
+        return [
+            Turn(turn.start, turn.end, turn.speaker)
+            for turn in self.engine.process(samples).sort_by_start_time()
+        ]
+
+    def embed(self, samples: np.ndarray, turns: list[Turn], speaker: int) -> np.ndarray:
+        """Return the voice of one Speaker, from where nobody else talks if there is such."""
+        own = np.zeros(len(samples), dtype=bool)
+        others = np.zeros(len(samples), dtype=bool)
+        for turn in turns:
+            talking = own if turn.speaker == speaker else others
+            talking[round(turn.start * SAMPLE_RATE) : round(turn.end * SAMPLE_RATE)] = True
+        alone = own & ~others
+        stream = self.extractor.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, samples[alone if alone.any() else own])
+        stream.input_finished()
+        voice = np.array(self.extractor.compute(stream))
+        return voice / np.linalg.norm(voice)
 
 
-def detect(engine, samples: np.ndarray) -> list[Turn]:
-    """Return who speaks when, with Speakers numbered from 1 by first appearance."""
+def match(voices: list[np.ndarray], stretches: list[int], threshold: float) -> list[int]:
+    """Return which Speaker each voice is, given the Stretch that it was found in.
+
+    Voices are joined as the engine joins them within a Stretch: only while even the two
+    least alike are within the threshold. Two of the same Stretch are never joined, because
+    a person can merge two Speakers but not separate two people taken for one.
+    """
+    if len(voices) < 2:
+        return [0] * len(voices)
+    distances = 1 - np.array(voices) @ np.array(voices).T
+    same_stretch = np.equal.outer(stretches, stretches)
+    # Two voices are at most 2 apart, so no threshold reaches this.
+    distances[same_stretch] = 1000
+    np.fill_diagonal(distances, 0)
+    tree = linkage(squareform(distances, checks=False), method="complete")
+    return fcluster(tree, threshold, criterion="distance").tolist()
+
+
+def numbered(turns: list[Turn]) -> list[Turn]:
+    """Return the turns in order, with Speakers numbered from 1 by first appearance."""
     numbers: dict[int, int] = {}
     return [
         Turn(turn.start, turn.end, numbers.setdefault(turn.speaker, len(numbers) + 1))
-        for turn in engine.process(samples).sort_by_start_time()
+        for turn in sorted(turns, key=lambda turn: turn.start)
     ]
 
 
@@ -256,6 +336,20 @@ def main() -> None:
         "lower finds more Speakers (default: %(default)s)",
     )
     parser.add_argument(
+        "--stretch",
+        type=float,
+        nargs="+",
+        metavar="MINUTES",
+        help="the longest a Stretch may be; several lengths are compared (default: the whole "
+        "Recording at once)",
+    )
+    parser.add_argument(
+        "--match-threshold",
+        type=float,
+        default=0.7,
+        help="the same as --threshold, for voices of different Stretches (default: %(default)s)",
+    )
+    parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1), help="default: %(default)s"
     )
     parser.add_argument(
@@ -266,6 +360,8 @@ def main() -> None:
     )
     options = parser.parse_args()
 
+    if options.stretch and min(options.stretch) <= 0:
+        sys.exit("error: a Stretch must be longer than 0 minutes")
     if not options.recordings.is_dir():
         sys.exit(f"error: {options.recordings} is not a folder")
     paths = sorted(p for p in options.recordings.iterdir() if p.suffix.lower() in RECORDINGS)
@@ -282,16 +378,21 @@ def main() -> None:
         print(f"\n# {path.name}, {clock(len(samples) / SAMPLE_RATE)}")
         summary = []
         for model, file in zip(MODELS, files):
-            engine = load(segmentation, file, options.threshold, options.threads)
-            # Loading is left out: how long it takes depends on what the disk has cached.
-            start = time.monotonic()
-            turns = detect(engine, samples)
-            line = report(turns, time.monotonic() - start, marked)
-            summary.append(f"{model['name']:26}{line}")
-            print(f"\n## {model['name']}: {line}\n")
-            for turn in turns:
-                print(f"{clock(turn.start):>8} - {clock(turn.end):>8}  Speaker {turn.speaker}")
-            sys.stdout.flush()
+            detector = Detector(segmentation, file, options.threshold, options.threads)
+            for minutes in options.stretch or [None]:
+                name = model["name"] + (f", {minutes:g} min" if minutes else "")
+                # Loading is left out: how long it takes depends on what the disk has cached.
+                start = time.monotonic()
+                turns = detector.detect(
+                    samples, minutes and minutes * 60, options.match_threshold
+                )
+                line = report(turns, time.monotonic() - start, marked)
+                summary.append(f"{name:34}{line}")
+                print(f"\n## {name}: {line}\n")
+                for turn in turns:
+                    span = f"{clock(turn.start):>8} - {clock(turn.end):>8}"
+                    print(f"{span}  Speaker {turn.speaker}")
+                sys.stdout.flush()
         print(f"\n## All models on {path.name}\n")
         print("\n".join(summary), flush=True)
 
