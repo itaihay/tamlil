@@ -16,8 +16,9 @@ enum SharedLibrary {
     line: SharedLine.line, player: SharedPlayer.player,
     writer: writer)
 
-  /// What writes Summaries. Until there is a model for it (#93) that is a stand-in, which
-  /// only someone building the app gets to see.
+  /// What writes Summaries. Until the downloaded model does (#93) that is a stand-in, which
+  /// only someone building the app gets to see. The model is asked for all the same, though the
+  /// stand-in does without it.
   #if DEBUG
     private static let writer: (any SummaryWriter)? = StandInWriter()
   #else

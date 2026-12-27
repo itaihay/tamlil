@@ -4,9 +4,10 @@ import TamlilEngine
 import UIKit
 
 /// Show the Summary of a finished Entry. Without one, or to make it again, ask first, and
-/// then show how far it is and the text as it is written.
+/// then show how far it is and the text as it is written. While there is no model to write it,
+/// offer to download that, and show how the download is getting on.
 ///
-/// Closing the sheet leaves a Summary that is being made to go on.
+/// Closing the sheet leaves a Summary that is being made, or a download, to go on.
 struct SummarySheet: View {
   let library: Library<SpeechModel>
   let entry: Entry
@@ -21,6 +22,7 @@ struct SummarySheet: View {
   @State private var isAskingAgain = false
 
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(ModelDownload.self) private var model
 
   var body: some View {
     NavigationStack {
@@ -31,6 +33,7 @@ struct SummarySheet: View {
     }
     .presentationDetents(needsAllOfIt ? [.large] : [.medium, .large])
     .onChange(of: entry.summaryStage) { old, new in announce(new, after: old) }
+    .onChange(of: model.state) { old, new in announce(new, after: old) }
   }
 
   /// Whether half a screen has no room for what there is to show.
@@ -80,9 +83,20 @@ struct SummarySheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
       }
+    } else if model.downloaded == nil {
+      ModelDownloadView(download: model)
+        .navigationTitle("Summary")
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Close", action: backOut) }
+        }
     } else {
       question
     }
+  }
+
+  /// Go back to the Summary there is, or close the sheet without one.
+  private func backOut() {
+    if isAskingAgain { isAskingAgain = false } else { close() }
   }
 
   /// Ask whether to summarize the Recording, and what it was.
@@ -123,9 +137,7 @@ struct SummarySheet: View {
     .navigationTitle(isAskingAgain ? "Summarize Again?" : "Summarize Recording?")
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
-        Button("Cancel") {
-          if isAskingAgain { isAskingAgain = false } else { close() }
-        }
+        Button("Cancel", action: backOut)
       }
     }
   }
@@ -154,6 +166,17 @@ struct SummarySheet: View {
     case .waiting, .making: break
     case .idle: AccessibilityNotification.Announcement("The summary is ready.").post()
     case .ended(let failure): AccessibilityNotification.Announcement(failure.message).post()
+    }
+  }
+
+  /// Have VoiceOver say how the download of the model ended.
+  private func announce(_ state: ModelDownloadState, after previous: ModelDownloadState) {
+    guard previous.isDownloading else { return }
+    switch state {
+    case .done:
+      AccessibilityNotification.Announcement("The summary model is downloaded.").post()
+    case .failed(let failure): AccessibilityNotification.Announcement(failure.message).post()
+    case .missing, .waitingForWiFi, .downloading: break
     }
   }
 }

@@ -3,14 +3,16 @@ import TamlilCore
 import TamlilEngine
 
 /// Say what Tamlil is made of: that it works on the phone alone, where Shortcuts
-/// finds its Action, which speech model it uses, with the credit that the model's
-/// licence requires and whether it is loaded, and which typeface it sets Transcripts in.
+/// finds its Action, which models it uses, with the credit that their
+/// licences require and how each stands, and which typeface it sets Transcripts in.
 struct AboutScreen: View {
   let loader: ModelLoader<Transcriber<SpeechModel>>
 
-  @Environment(\.dynamicTypeSize) private var typeSize
+  /// Whether this build writes Summaries, and so has a model for them.
+  let usesSummaryModel: Bool
 
-  private let credit = ModelCredit.speechModel
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(ModelDownload.self) private var summaryModel
 
   /// Where the face of the Transcripts comes from, with its authors and its licence. The
   /// licence is also in the bundle, beside the face, as it asks to be.
@@ -64,21 +66,14 @@ struct AboutScreen: View {
         .accessibilityHint("Opens Shortcuts")
       }
       .sheetCells()
-      Section {
-        Link(destination: credit.page) {
-          HStack(spacing: Theme.Distance.besideText) {
-            lines(credit.name, detail: credit.licence)
-              .frame(maxWidth: .infinity, alignment: .leading)
-            leavesTheApp
-          }
-        }
-        .accessibilityHint("Opens the model's page")
-        status
-      } header: {
-        Text("Speech model")
-          .foregroundStyle(Theme.ink2)
+      model(
+        "Speech model", credit: .speechModel, status: loader.status.label,
+        symbol: loader.status.symbol, isFailure: loader.status == .failed)
+      if usesSummaryModel {
+        model(
+          "Summary model", credit: .summaryModel, status: summaryModel.state.label,
+          symbol: summaryModel.state.symbol, isFailure: summaryModel.state.isFailure)
       }
-      .sheetCells()
       Section {
         Link(destination: Self.facePage) {
           HStack(spacing: Theme.Distance.besideText) {
@@ -104,19 +99,40 @@ struct AboutScreen: View {
     .navigationBarTitleDisplayMode(.inline)
   }
 
-  /// Say whether the model is loaded.
+  /// Credit one of the models, and say how it stands.
+  private func model(
+    _ title: String, credit: ModelCredit, status: String, symbol: String, isFailure: Bool
+  ) -> some View {
+    Section {
+      Link(destination: credit.page) {
+        HStack(spacing: Theme.Distance.besideText) {
+          lines(credit.name, detail: credit.licence)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          leavesTheApp
+        }
+      }
+      .accessibilityHint("Opens the model's page")
+      row(status: status, symbol: symbol, isFailure: isFailure)
+    } header: {
+      Text(title)
+        .foregroundStyle(Theme.ink2)
+    }
+    .sheetCells()
+  }
+
+  /// Say how a model stands.
   ///
   /// Not with the system's `LabeledContent`, which makes the row far too high with a symbol
   /// in it.
-  private var status: some View {
+  private func row(status: String, symbol: String, isFailure: Bool) -> some View {
     let layout = typeSize.sideBySide(alignment: .firstTextBaseline)
     return layout {
       Text("Status")
         .foregroundStyle(Theme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-      Label(loader.status.label, systemImage: loader.status.symbol)
+      Label(status, systemImage: symbol)
         .labelStyle(CloseLabelStyle())
-        .foregroundStyle(loader.status == .failed ? Theme.warning : Theme.ink2)
+        .foregroundStyle(isFailure ? Theme.warning : Theme.ink2)
     }
     .font(Theme.Style.body)
     .accessibilityElement(children: .combine)

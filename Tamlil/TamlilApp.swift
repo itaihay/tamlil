@@ -28,11 +28,22 @@ struct TamlilApp: App {
       )
       .tint(Theme.blue)
       .environment(textSize)
+      .environment(SharedSummaryModel.download)
       .task { await SharedLine.loader.load() }
+      .task {
+        // Without anything to write with it, the model is of no use to the person.
+        if SharedLibrary.library.canSummarize { SharedSummaryModel.download.start() }
+      }
+      .onChange(of: SharedSummaryModel.download.state.isDownloading) { _, isDownloading in
+        // It stops when the phone locks, which it would do by itself long before the end.
+        UIApplication.shared.isIdleTimerDisabled = isDownloading
+      }
       .onOpenURL { Self.sharedRecordings.receive($0) }
       .onChange(of: scenePhase, initial: true) {
         switch scenePhase {
-        case .active: SharedLine.line.returnedToForeground()
+        case .active:
+          SharedLine.line.returnedToForeground()
+          SharedSummaryModel.download.returnedToForeground()
         // Not when it is only inactive, as it is while Control Center is open or
         // a notification is pulled down.
         case .background: SharedPlayer.player.pause()

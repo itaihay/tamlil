@@ -213,15 +213,16 @@ Open Tamlil to transcribe this recording."
 
 **About**, in the menu at the top of the Library and of every Folder, credits the
 speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded. It says that Tamlil sends nothing to a server, and leads to
+says whether it is loaded. It does the same for the [summary model](#summaries), and says
+whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
 [Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
 ### Summaries
 
 This is not in the app from TestFlight yet, only in a debug build, where a stand-in writes
-the same made-up text for every Recording. The model that will write them is still to be
-chosen.
+the same made-up text for every Recording. That build downloads the model that will write
+them, but does not use it yet.
 
 A finished Transcript with speech in it can be summarized in Hebrew: tap **Summary**, in
 the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a few words what
@@ -234,6 +235,18 @@ in the background as a Transcription is, and its Entry says so in the list. One 
 cut off by closing Tamlil is not taken up again. From then on **Summary** shows what was
 saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
 and shows the old Summary until the new one replaces it.
+
+The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app
+([ADR 0007](docs/adr/0007-download-the-summary-model.md)). Tamlil asks whether to download it
+when it is first open. With **Not Now** it does not ask again by itself, and nothing is
+downloaded. For as long as the model is not on the phone, **Summary** offers the download
+instead of a Summary. It is only ever downloaded on Wi-Fi, and never over cellular or a
+personal hotspot: elsewhere it waits, and starts by itself once there is Wi-Fi.
+
+Keep Tamlil open during the download. The phone does not lock by itself meanwhile, and
+**Summary** and **About** show how far it is. If it is cut off, it goes on from there when you
+come back. **Cancel Download** deletes what has arrived. Every file is checked before it is
+used, and after that no internet is needed.
 
 ### Playing
 
