@@ -17,8 +17,8 @@ private final class FakeSource: ModelSource, Sendable {
     var files: [String: Data]
     var requests: [Request] = []
 
-    /// The file at which the connection is lost, once, and after how many bytes of it.
-    var losing: (file: String, after: Int)?
+    /// The file at which the connection is lost, and after how many bytes each time.
+    var losing: (file: String, after: [Int])?
 
     /// How many bytes to give of the next file before nothing more comes.
     var stallingAfter: Int?
@@ -34,8 +34,11 @@ private final class FakeSource: ModelSource, Sendable {
   var requests: [Request] { state.withLock { $0.requests } }
 
   func connect(toWiFi isOnWiFi: Bool) { changes.continuation.yield(isOnWiFi) }
-  func lose(_ file: String = "weights.gguf", after count: Int) {
-    state.withLock { $0.losing = (file, count) }
+
+  /// Lose the connection after `count` bytes of `file`, and then again before any byte unless
+  /// it is lost only `once`.
+  func lose(_ file: String = "weights.gguf", after count: Int, once: Bool = false) {
+    state.withLock { $0.losing = (file, once ? [count] : [count, 0]) }
   }
   func stall(after count: Int) { state.withLock { $0.stallingAfter = count } }
   func replace(_ file: String, with data: Data) { state.withLock { $0.files[file] = data } }
@@ -46,8 +49,10 @@ private final class FakeSource: ModelSource, Sendable {
     let file = address.lastPathComponent
     let (data, losing, stalling) = state.withLock { state in
       state.requests.append(Request(file: file, offset: offset))
-      let losing = state.losing?.file == file ? state.losing?.after : nil
-      if losing != nil { state.losing = nil }
+      var losing: Int?
+      if state.losing?.file == file, state.losing?.after.isEmpty == false {
+        losing = state.losing?.after.removeFirst()
+      }
       defer { state.stallingAfter = nil }
       return (state.files[file], losing, state.stallingAfter)
     }
@@ -95,9 +100,12 @@ private final class FakeSource: ModelSource, Sendable {
   }
 
   private func download(
-    _ model: PinnedModel? = nil, from source: FakeSource? = nil, free: Int64? = nil
+    _ model: PinnedModel? = nil, from source: FakeSource? = nil,
+    scheduler: FakeScheduler? = nil, free: Int64? = nil
   ) throws -> ModelDownload {
-    ModelDownload(try model ?? pin(), in: directory, from: source ?? self.source) { free }
+    ModelDownload(
+      try model ?? pin(), in: directory, from: source ?? self.source, scheduler: scheduler
+    ) { free }
   }
 
   /// Have the person ask for the download, as the app does.
@@ -381,7 +389,92 @@ private final class FakeSource: ModelSource, Sendable {
     try await wait(for: download) { $0 == .done }
     #expect(
       source.requests.map { "\($0.file) \($0.offset)" }
-        == ["weights.gguf 0", "weights.gguf 7", "words.txt 0"])
+        == ["weights.gguf 0", "weights.gguf 7", "weights.gguf 7", "words.txt 0"])
+  }
+
+  /// Guard a connection that is lost for a moment, as when the app was suspended: the rest is
+  /// asked for by itself.
+  @Test func goesOnByItselfAfterAMoment() async throws {
+    let download = try download()
+    source.lose(after: 7, once: true)
+    ask(for: download)
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .done }
+    #expect(source.requests.map(\.offset) == [0, 7, 0])
+  }
+
+  /// Guard leaving the app: one background task shows how far the download is, and is
+  /// completed with it.
+  @Test func goesOnInTheBackground() async throws {
+    let scheduler = FakeScheduler()
+    let download = try download(scheduler: scheduler)
+    source.stall(after: 4)
+    ask(for: download)
+    #expect(scheduler.requests == 0)
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .downloading(0.25) }
+    #expect(scheduler.requests == 1)
+    let task = scheduler.launch()
+    #expect(abs(task.progress.fractionCompleted - 0.25) < 0.01)
+
+    // Without Wi-Fi there is nothing to keep going.
+    source.connect(toWiFi: false)
+    try await wait(for: download) { $0 == .waitingForWiFi }
+    #expect(task.completions == [false])
+
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .done }
+    #expect(scheduler.requests == 2)
+    #expect(scheduler.withdrawals == 1)
+  }
+
+  /// Guard a background task that is there until the end: the system is told of the success.
+  @Test func completesTheBackgroundTaskWithTheDownload() async throws {
+    let scheduler = FakeScheduler()
+    let download = try download(scheduler: scheduler)
+    scheduler.launchesAtOnce = true
+    ask(for: download)
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .done }
+    #expect(scheduler.launched.map(\.completions) == [[true]])
+  }
+
+  /// Guard the end of the background task, by the system or in its interface: the download
+  /// stops, and goes on from there when the person comes back.
+  @Test func stopsWithTheBackgroundTaskUntilThePersonReturns() async throws {
+    let scheduler = FakeScheduler()
+    let download = try download(scheduler: scheduler)
+    source.stall(after: 4)
+    ask(for: download)
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .downloading(0.25) }
+    let task = scheduler.launch()
+
+    task.onExpiry?()
+    #expect(download.state == .failed(.interrupted))
+    #expect(task.completions == [false])
+    #expect(source.requests.count == 1)
+
+    download.returnedToForeground()
+    try await wait(for: download) { $0 == .done }
+    #expect(source.requests[1].offset == 4)
+  }
+
+  /// Guard a refusal of the background task: the download is not disturbed, and coming back
+  /// asks again.
+  @Test func downloadsWithoutABackgroundTask() async throws {
+    let scheduler = FakeScheduler()
+    scheduler.refuses = true
+    let download = try download(scheduler: scheduler)
+    source.stall(after: 4)
+    ask(for: download)
+    source.connect(toWiFi: true)
+    try await wait(for: download) { $0 == .downloading(0.25) }
+
+    scheduler.refuses = false
+    download.returnedToForeground()
+    #expect(download.state == .downloading(0.25))
+    #expect(scheduler.requests == 2)
   }
 
   /// Guard coming back to the app, and to the network, after the connection was lost:

@@ -38,7 +38,8 @@ public protocol BackgroundTaskScheduler {
 /// Keep Transcriptions, and Summaries being made, going when the person leaves the
 /// app, for as long as the system allows.
 ///
-/// What is said of a Transcription here goes for a Summary as well.
+/// What is said of a Transcription here goes for a Summary as well, and for the download of
+/// a model, which has a holder and a background task of its own.
 ///
 /// All of them share one background task. The system ends a task that reports
 /// no progress, so a Transcription that is waiting its turn could not keep a

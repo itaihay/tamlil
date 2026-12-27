@@ -35,7 +35,8 @@ struct TamlilApp: App {
         if SharedLibrary.library.canSummarize { SharedSummaryModel.download.start() }
       }
       .onChange(of: SharedSummaryModel.download.state.isDownloading) { _, isDownloading in
-        // It stops when the phone locks, which it would do by itself long before the end.
+        // The system may end it early once the phone locks, so the phone does not do that by
+        // itself while Tamlil is open.
         UIApplication.shared.isIdleTimerDisabled = isDownloading
       }
       .onOpenURL { Self.sharedRecordings.receive($0) }

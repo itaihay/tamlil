@@ -64,8 +64,8 @@ struct ModelDownloadView: View {
       return "The \(size) model downloads by itself once this iPhone is on \(wiFi) and Tamlil is "
         + "open. A personal hotspot doesn't count."
     case .downloading:
-      return "The model is \(size). Keep Tamlil open until it is here. If you leave, the "
-        + "download goes on when you come back."
+      return "The model is \(size). The download goes on when you leave Tamlil. If it is cut "
+        + "off, it goes on when you come back."
     case .failed(let failure): return failure.message
     case .done: return "Summaries are made on this iPhone."
     }

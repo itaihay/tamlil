@@ -13,6 +13,6 @@ A **Summary** is written by a language model that runs on the phone. Apple's own
 ## Consequences
 
 - Tamlil needs internet once before it can summarize, and has to say so wherever a Summary is asked for before the model is there.
-- The app gains a downloader that checks free space, resumes and verifies. Models from Hugging Face (#14) can build on it.
+- The app gains a downloader that checks free space, resumes and verifies. In the background it goes on under a continued-processing task, as a **Transcription** does, and not in a background session of the system's: the person sees how far it is, and one way of downloading serves both. Models from Hugging Face (#14) can build on it.
 - Which model and which engine runs it are chosen by comparing candidates on real **Transcripts**, so both sit behind a seam and the pinned commit is expected to change.
 - When an update pins another version of the model, a phone that has the old one downloads the new one by itself, since the person has agreed to have it. The old one keeps working until then.

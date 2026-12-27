@@ -8,6 +8,10 @@ import TamlilCore
 final class FakeScheduler: BackgroundTaskScheduler {
   /// Whether each request is refused at once.
   var refuses = false
+
+  /// Whether each task starts as soon as it is requested.
+  var launchesAtOnce = false
+  private(set) var launched: [FakeTask] = []
   private(set) var requests = 0
   private(set) var withdrawals = 0
   private var launchHandler: (@MainActor (any BackgroundTask) -> Void)?
@@ -23,6 +27,7 @@ final class FakeScheduler: BackgroundTaskScheduler {
       refusal()
     } else {
       launchHandler = launch
+      if launchesAtOnce { _ = self.launch() }
     }
   }
 
@@ -38,6 +43,7 @@ final class FakeScheduler: BackgroundTaskScheduler {
   /// Start the task that was last requested.
   func launch() -> FakeTask {
     let task = FakeTask()
+    launched.append(task)
     launchHandler?(task)
     return task
   }
