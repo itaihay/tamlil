@@ -31,6 +31,29 @@ protocol RecordingDetails: Codable, Sendable {
   var length: TimeInterval? { get }
 }
 
+/// Hold what is written to disk of a Recording that was shared and is not listed yet, beside its
+/// audio, for it not to be lost if the app is closed before it is.
+struct ArrivalNote: Codable {
+  static let currentFormat = 1
+
+  var formatVersion = currentFormat
+  let name: String
+
+  /// The name of the audio file within the folder that is being put together.
+  let audioFile: String
+
+  let dateArrived: Date
+
+  /// Its place among those that are arriving: the lowest came first. A clock may be set back.
+  let order: Int
+
+  let includesTimestamps: Bool
+
+  /// Whether a later launch has begun to take it in again. If it is still there after that, it
+  /// may be what stopped the app.
+  var wasTakenUpAgain = false
+}
+
 /// Hold what is written to disk of one Transcript.
 private struct SavedTranscript: Codable {
   /// 2 added `words`.
@@ -143,6 +166,33 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     return audio
   }
 
+  /// Keep the folder `id`, which has its audio but is still being put together, for the next
+  /// launch to go on with if this one does not get to it.
+  func write(_ note: ArrivalNote, of id: UUID) throws {
+    try JSONEncoder().encode(note).write(to: noteFile(of: id), options: .atomic)
+  }
+
+  /// Read the notes of the Recordings that were still arriving when the app was closed, in the
+  /// order they came. One that cannot be understood is passed over, as in `readAll()`.
+  func readNotes() -> [(id: UUID, note: ArrivalNote)] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: incoming.path)) ?? []
+    return names.compactMap { name -> (id: UUID, note: ArrivalNote)? in
+      guard let id = UUID(uuidString: name),
+        let data = try? Data(contentsOf: noteFile(of: id)),
+        let note = try? JSONDecoder().decode(ArrivalNote.self, from: data),
+        note.formatVersion <= ArrivalNote.currentFormat
+      else { return nil }
+      return (id, note)
+    }
+    .sorted { $0.note.order < $1.note.order }
+  }
+
+  /// Return where the audio is of the folder `id` that is being put together, as its `note`
+  /// says.
+  func incomingAudio(of id: UUID, note: ArrivalNote) -> URL {
+    staging(of: id).appending(path: note.audioFile)
+  }
+
   /// Give the folder `id`, which is being put together, its `details`, and move it into place.
   func finish(_ id: UUID, with details: Details) throws {
     let files = FileManager.default
@@ -154,8 +204,11 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     try files.moveItem(at: staging, to: folder(of: id))
   }
 
-  /// Delete what there is of a folder `id` that is still being put together, if anything.
+  /// Delete what there is of a folder `id` that is still being put together, if anything, and
+  /// the note on it.
   func removeIncoming(_ id: UUID) {
+    // First, or a folder that is half deleted could be gone on with.
+    try? FileManager.default.removeItem(at: noteFile(of: id))
     try? FileManager.default.removeItem(at: staging(of: id))
   }
 
@@ -176,9 +229,18 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   static func audioName(for file: URL) -> String { "audio.\(file.pathExtension)" }
 
   /// Delete what was left behind by an addition or a deletion that was cut
-  /// short.
+  /// short. A folder with a note stays, since its audio may be the only copy there is.
   func removeLeftovers() {
-    try? FileManager.default.removeItem(at: incoming)
+    let files = FileManager.default
+    for name in (try? files.contentsOfDirectory(atPath: incoming.path)) ?? [] {
+      if let id = UUID(uuidString: (name as NSString).deletingPathExtension),
+        files.fileExists(atPath: staging(of: id).path),
+        files.fileExists(atPath: noteFile(of: id).path)
+      {
+        continue
+      }
+      try? files.removeItem(at: incoming.appending(path: name))
+    }
   }
 
   /// Read the details of every Recording, in no particular order.
@@ -324,6 +386,11 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
 
   private func staging(of id: UUID) -> URL {
     incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
+  }
+
+  /// It lies beside the folder and not in it, so that it does not move into place with that.
+  private func noteFile(of id: UUID) -> URL {
+    incoming.appending(path: "\(id.uuidString).json")
   }
 
   private func folder(of id: UUID) -> URL {

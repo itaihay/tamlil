@@ -101,16 +101,23 @@ struct UnsavedDetails: RecordingDetails {
   /// When it arrived.
   let dateAdded: Date
 
-  let audioDigest: String
+  /// The SHA-256 of the audio in hexadecimal, or empty in one that was not looked at because
+  /// that may be what stopped the app.
+  var audioDigest: String
+
   let audioFile: String
   var state: Entry.State
   var turn: Int?
   var includesTimestamps: Bool
-  let length: TimeInterval?
+  var length: TimeInterval?
   var openingLine: String?
 
-  /// Whether the file could not be opened as audio when it arrived.
-  let isUnreadable: Bool
+  /// Whether the file could not be opened as audio when it was looked at.
+  var isUnreadable: Bool
+
+  /// Whether its audio has been looked at, without which its digest and its length are not
+  /// known, nor whether it is audio at all.
+  var isExamined: Bool { !audioDigest.isEmpty }
 
   var options: TranscriptionOptions {
     get { TranscriptionOptions(includesTimestamps: includesTimestamps) }
