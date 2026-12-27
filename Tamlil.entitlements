@@ -3,10 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- A summary model takes up to about 5 GB, which is more than iOS lets an app use
-	     without these. -->
+	     without this. -->
 	<key>com.apple.developer.kernel.increased-memory-limit</key>
-	<true/>
-	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
 	<true/>
 </dict>
 </plist>
