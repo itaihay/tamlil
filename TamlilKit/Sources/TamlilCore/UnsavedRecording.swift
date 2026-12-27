@@ -38,13 +38,13 @@ public struct UnsavedRecording: KeptRecording, Equatable {
     switch state {
     case .transcribing:
       return Dismissal(
-        recordings: [id], question: question,
+        scope: .one(id), counted: [id], question: question,
         explanation: "It is still being transcribed. Its audio and text will be removed from "
           + "Tamlil. This can't be undone.")
     case .finished:
       let lost = hasSummary ? "audio, transcript and summary" : "audio and transcript"
       return Dismissal(
-        recordings: [id], question: question,
+        scope: .one(id), counted: [id], question: question,
         explanation: "It isn't saved to the Library. Its \(lost) will be removed from Tamlil. "
           + "This can't be undone.")
     case .waiting, .failed, .cancelled, .interrupted: return nil
@@ -54,13 +54,49 @@ public struct UnsavedRecording: KeptRecording, Equatable {
 
 /// How a person is asked about dismissing what is not saved.
 public struct Dismissal: Equatable, Sendable {
-  /// The Unsaved Recordings that would be gone.
-  public let recordings: Set<UnsavedRecording.ID>
+  /// What the person asked to have dismissed.
+  public enum Scope: Equatable, Sendable {
+    case one(UnsavedRecording.ID)
+    /// Every Unsaved Recording there was.
+    case all(Set<UnsavedRecording.ID>)
+  }
+
+  public let scope: Scope
+
+  /// Those whose text the question counts among what would be lost.
+  fileprivate let counted: Set<UnsavedRecording.ID>
 
   public let question: String
 
   /// What would be lost.
   public let explanation: String
+
+  /// The Unsaved Recordings that would be gone.
+  public var recordings: Set<UnsavedRecording.ID> {
+    switch scope {
+    case .one(let id): [id]
+    case .all(let ids): ids
+    }
+  }
+
+  /// Whether the person can still be asked this when `current` are the Unsaved Recordings there
+  /// are.
+  ///
+  /// They cannot once what they were asked about is not what there is, or when one has got its
+  /// Transcript that the question did not count. The next in the Line starting is no reason to
+  /// take the question away from them.
+  public func holds(for current: [UnsavedRecording]) -> Bool {
+    let there = Set(current.map(\.id))
+    let isAboutWhatThereIs =
+      switch scope {
+      case .one(let id): there.contains(id)
+      case .all(let ids): there == ids
+      }
+    return isAboutWhatThereIs
+      && !current.contains {
+        recordings.contains($0.id) && $0.state == .finished && !counted.contains($0.id)
+      }
+  }
 }
 
 extension Dismissal {
@@ -70,8 +106,9 @@ extension Dismissal {
   /// one is dismissed by itself, one that is being transcribed counts as having a text.
   init?(ofAll recordings: [UnsavedRecording]) {
     guard let first = recordings.first else { return nil }
-    self.recordings = Set(recordings.map(\.id))
-    let textCount = recordings.count { $0.dismissal != nil }
+    scope = .all(Set(recordings.map(\.id)))
+    counted = Set(recordings.filter { $0.dismissal != nil }.map(\.id))
+    let textCount = counted.count
     let lost: String
     if recordings.count == 1 {
       question = "Dismiss \(quoted(first.name))?"
