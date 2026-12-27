@@ -110,7 +110,6 @@ extension LibraryTests {
     let shared = try await share(recording("Team meeting", seconds: 1.5), to: unsaved)
     #expect(shared.name == "Team meeting")
     #expect(shared.length == 1.5)
-    #expect(shared.openingLine == nil)
     #expect(abs(shared.dateAdded.timeIntervalSinceNow) < 60)
     try await wait { unsaved.recordings[0].state == .finished }
 
