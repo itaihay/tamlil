@@ -7,7 +7,7 @@ import TamlilEngine
 ///
 /// It is neither an alert, because one cannot appear while the screen is presenting
 /// something else, such as a files picker on its way out, nor a toast, because a
-/// refusal that goes unseen looks like a Recording that was lost.
+/// failure that goes unseen looks like a Recording that was lost.
 struct NoticeContent: Identifiable {
   enum Kind {
     /// Something could not be done.

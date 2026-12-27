@@ -32,10 +32,10 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   public var canSummarize: Bool { store.writer != nil }
 
   /// How many pieces of work are ahead of the Transcription of an Entry which is yet to be
-  /// added: the Transcriptions and Summaries of the Entries, and whatever else is in the
-  /// Line, such as one a shortcut asked for.
+  /// added: whatever is in the Line, for an Entry, an Unsaved Recording or a shortcut, and the
+  /// Recordings that are waiting for want of a speech model.
   public var aheadCount: Int {
-    store.line.underwayCount + store.outsideLineCount
+    store.line.underwayCount + store.order.outsideLineCount
   }
 
   /// The Entries, kept in the order of `entries`.
@@ -51,7 +51,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   @ObservationIgnored private let folder: LibraryFolder
 
-  /// The addition asked for last, which the next one waits for.
+  /// The addition or the arrival asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Void, Never>?
 
   /// The words being searched for, while a search is on.
@@ -73,8 +73,10 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// The look through the Entries that was begun last.
   @ObservationIgnored private var lookup: Task<Void, Never>?
 
-  /// Open the Library kept in `directory`, and carry on with the Entries that
-  /// were waiting when it was last closed.
+  /// Open the Library kept in `directory`.
+  ///
+  /// The Entries that were waiting when it was last closed go on once `UnsavedRecordings` is
+  /// opened beside it, since some of those may have an earlier turn.
   ///
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
   /// model cannot be loaded. `model` identifies the model behind it, for the
@@ -94,10 +96,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
     store = RecordingStore(
       files: folder.entries, model: model, line: line, player: player, writer: writer,
-      playable: { .entry($0) })
+      order: Turns(), playable: { .entry($0) })
     unifyTags()
     store.onNewText = { [weak self] in self?.searchEntries() }
-    store.joinLine()
     completeEntries()
   }
 
@@ -147,7 +148,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       await self.withAccess(to: recording) {
         await self.makeEntry(of: recording, in: place, options: options)
       }
-    }
+    }.value
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -598,21 +599,24 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   // MARK: - Adding
 
-  /// Run `addition` once every one asked for before has ended.
+  /// Run `addition` once every one asked for before has ended, among them the arrivals of
+  /// shared Recordings.
   ///
   /// One at a time, or the same file added twice in quick succession would find no Entry of
-  /// its own either time. Once asked for, it goes on to its end even if the task that did is
-  /// cancelled.
-  private func inTurn<Outcome: Sendable>(
+  /// its own either time, and a short Recording would get its turn before a long one that was
+  /// asked for first and takes longer to look at. Once asked for, it goes on to its end even
+  /// if the task that did is cancelled.
+  @discardableResult
+  func inTurn<Outcome: Sendable>(
     _ addition: @escaping @MainActor () async -> Outcome
-  ) async -> Outcome {
+  ) -> Task<Outcome, Never> {
     let previous = lastAddition
     let task = Task {
       await previous?.value
       return await addition()
     }
     lastAddition = Task { _ = await task.value }
-    return await task.value
+    return task
   }
 
   /// Carry out one addition, while no other is running. The Entry goes to the end of the
@@ -638,13 +642,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
           name: Entry.firstName(for: recording), dateAdded: Date(),
           audioDigest: digest,
           audioFile: RecordingFiles<EntryDetails>.audioName(for: recording),
-          state: .waiting, turn: store.lastTurn,
+          state: .waiting, turn: store.order.last,
           includesTimestamps: options.includesTimestamps,
           folder: tree.existing(place), length: length))
       try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
-      store.joinLine()
+      store.order.joinLine()
       return .added(record.entry)
     } catch {
       return .failed(.notSaved)
@@ -678,7 +682,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       }
       self.searchEntries()
       return self.record(id).map { .added($0.entry) }
-    }
+    }.value
   }
 
   /// Run `work`, which reads `recording`, with permission to do so. A Recording
@@ -749,13 +753,14 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   func holds(_ id: UUID) -> Bool { record(id) != nil }
 
   /// Make a store for Recordings that are kept in `files` and not in the Library, whose work
-  /// is done by what does that of the Entries. `playable` tells what the player knows one by.
+  /// is done by what does that of the Entries, in one order with it. `playable` tells what the
+  /// player knows one by.
   func makeStore<Details>(
     of files: RecordingFiles<Details>, playable: @escaping (UUID) -> PlayableRecording
   ) -> RecordingStore<R, Details> {
     RecordingStore(
       files: files, model: store.model, line: store.line, player: store.player,
-      writer: store.writer, playable: playable)
+      writer: store.writer, order: store.order, playable: playable)
   }
 
   private func record(holding digest: String) -> Record? { store.record(holding: digest) }

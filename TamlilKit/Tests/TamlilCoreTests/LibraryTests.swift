@@ -13,7 +13,8 @@ extension Library {
 
 /// Specify what becomes of the Recordings a person adds to the Library.
 ///
-/// Closing and opening the app is a second Library made on the same directory.
+/// Closing and opening the app is a second Library made on the same directory. For what was
+/// waiting to go on, the Unsaved Recordings have to be opened beside it, as the app does.
 ///
 /// The tests run one after another for the reason `TranscriberTests` gives:
 /// some stall a thread of the concurrency pool inside the fake recognizer.
@@ -192,6 +193,7 @@ extension Library {
     try FileManager.default.removeItem(at: original)
 
     let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
+    _ = openUnsaved(beside: library)
     try await wait { !library.isUnderway }
 
     #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
@@ -581,6 +583,7 @@ extension Library {
 
     let recognizer = FakeRecognizer()
     let library = openLibrary(hearing: recognizer)
+    _ = openUnsaved(beside: library)
     try await wait { !library.isUnderway }
 
     #expect(state(of: first, in: library) == .cancelled)
@@ -601,6 +604,7 @@ extension Library {
 
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let library = openLibrary(hearing: recognizer)
+    _ = openUnsaved(beside: library)
     for await _ in recognizer.firstBlockHeld { break }
     library.tryAgain(first.id)
     library.tryAgain(second.id)
@@ -1254,6 +1258,7 @@ extension Library {
 
     let recognizer = FakeRecognizer(hearing: segments)
     let library = openLibrary(hearing: recognizer)
+    _ = openUnsaved(beside: library)
     try await wait { !library.isUnderway }
     #expect(state(of: first, in: library) == .interrupted)
     #expect(levelsHeard(by: recognizer) == [0.2, 0.3])

@@ -12,10 +12,6 @@ struct MainScreen: View {
   let loader: ModelLoader<Transcriber<SpeechModel>>
   let player: Player
 
-  /// Whether a shared Recording was refused, and the person has yet to
-  /// dismiss the message or go on to another Recording.
-  @State private var hasRefused = false
-
   /// Why an Entry kept its old name, until the person dismisses the message or
   /// goes on to rename again.
   @State private var renameFailure: String?
@@ -39,9 +35,7 @@ struct MainScreen: View {
       library: library, unsaved: unsaved, player: player, loader: loader,
       renameFailure: $renameFailure, unsavedNotices: $unsavedNotices,
       highlighted: $highlighted, recordingToOpen: $recordingToOpen, arrived: $arrived
-    ) {
-      hasRefused = false
-    }
+    )
     .background(Theme.paper)
     .environment(\.notices, notices)
     .environment(
@@ -54,16 +48,10 @@ struct MainScreen: View {
     .onChange(of: unsaved.arrivals, initial: true) { openArrivals() }
   }
 
-  /// Say what matters on every screen: a refused Recording, an Entry that could not
-  /// be renamed, and what could not be done with the Recordings that were shared.
+  /// Say what matters on every screen: an Entry that could not be renamed, and what could not
+  /// be done with the Recordings that were shared.
   private var notices: [NoticeContent] {
     var notices: [NoticeContent] = []
-    if hasRefused {
-      notices.append(
-        NoticeContent(
-          id: "refused", text: TranscriptionFailure.alreadyTranscribing.message,
-          dismiss: { hasRefused = false }))
-    }
     if let renameFailure {
       notices.append(
         NoticeContent(
@@ -98,11 +86,8 @@ struct MainScreen: View {
   private func openArrivals() {
     for arrival in unsaved.takeArrivals() {
       switch arrival {
-      case .kept(let id):
-        hasRefused = false
-        arrived = id
+      case .kept(let id): arrived = id
       case .notKept(let name): unsavedNotices.append(Notice(name: name, reason: .notKept))
-      case .refused: hasRefused = true
       }
     }
   }

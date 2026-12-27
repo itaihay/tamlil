@@ -8,7 +8,7 @@ import Observation
 /// earlier one used carries on from where that one was closed.
 @MainActor
 @Observable
-final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> {
+final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>: TurnTaker {
   /// One Recording: what is on disk, and how far the work on it has got.
   struct Record {
     let id: UUID
@@ -34,6 +34,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
   let player: Player?
   let writer: (any SummaryWriter)?
 
+  /// The order of all that are waiting, here and in the other stores that go by it.
+  let order: Turns
+
   /// Return what the player knows a Recording by.
   private let playable: (UUID) -> PlayableRecording
 
@@ -51,18 +54,20 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
   /// How often the Summary of each Recording was saved since the store was opened.
   @ObservationIgnored private(set) var summaryRevisions: [UUID: Int] = [:]
 
-  /// Open what is kept in `files`. Nothing is put in the Line before `joinLine()`.
+  /// Open what is kept in `files`. Nothing is put in the Line before `order.joinLine()`.
   ///
   /// `model` identifies the speech model behind the `line`, for the Transcripts it makes.
+  /// `order` is shared by every store whose Recordings wait in the same Line.
   init(
     files: RecordingFiles<Details>, model: ModelID, line: Line<R>, player: Player?,
-    writer: (any SummaryWriter)?, playable: @escaping (UUID) -> PlayableRecording
+    writer: (any SummaryWriter)?, order: Turns, playable: @escaping (UUID) -> PlayableRecording
   ) {
     self.files = files
     self.model = model
     self.line = line
     self.player = player
     self.writer = writer
+    self.order = order
     self.playable = playable
 
     files.removeLeftovers()
@@ -76,6 +81,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
     for record in records where record.details.state == .transcribing {
       move(record.id, to: .interrupted)
     }
+    order.include(self)
   }
 
   // MARK: - The Recordings
@@ -198,34 +204,20 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
 
   // MARK: - The queue
 
-  /// The turns of the Recordings that are waiting, by which their order outlasts the
-  /// app. They follow what is asked of the Line: the lowest for the next place in
-  /// it, the highest for its end.
-  private var turns: [Int] { records.compactMap(\.details.turn) }
+  var turns: [Int] { records.compactMap(\.details.turn) }
 
-  /// The turn of one that goes to the end of the Line.
-  var lastTurn: Int { (turns.max() ?? 0) + 1 }
-
-  /// How many Recordings are waiting without being in the Line, for want of a speech model.
-  var outsideLineCount: Int { records.count { $0.isUnderway && transcriptions[$0.id] == nil } }
-
-  /// Put every waiting Recording that is not in the Line at its end, by turn.
-  ///
-  /// Besides one just added, those are the ones the app was closed on, and the ones
-  /// left when the speech model could not be loaded.
-  func joinLine() {
-    let left = records.filter { $0.details.state == .waiting && transcriptions[$0.id] == nil }
-      .sorted { ($0.details.turn ?? 0) < ($1.details.turn ?? 0) }
-    for record in left { joinLine(with: record.id, .atEnd) }
+  var outsideLine: [(id: UUID, turn: Int)] {
+    records.filter { $0.details.state == .waiting && transcriptions[$0.id] == nil }
+      .map { ($0.id, $0.details.turn ?? 0) }
   }
 
   /// Transcribe the Recording `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
   func tryAgain(_ id: UUID) {
     guard record(id)?.details.state.canBeTriedAgain == true else { return }
-    move(id, to: .waiting, turn: (turns.min() ?? 0) - 1)
+    move(id, to: .waiting, turn: order.next)
     joinLine(with: id, .next)
-    joinLine()
+    order.joinLine()
   }
 
   /// Stop the Transcription of the Recording `id`, or skip its turn if it is still
@@ -242,7 +234,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
 
   /// Ask the Line to transcribe the Recording `id`, and keep it up to date with
   /// what comes of it.
-  private func joinLine(with id: UUID, _ position: LinePosition) {
+  func joinLine(with id: UUID, _ position: LinePosition) {
     guard let audio = audio(of: id) else { return }
     let transcription = line.transcribe(audio, position, for: .screen)
     transcriptions[id] = transcription

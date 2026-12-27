@@ -5,8 +5,8 @@ import TamlilEngine
 /// Hold the one Library of the whole process, and the Unsaved Recordings beside it.
 ///
 /// They are made when the first screen asks for them and not when the process
-/// starts, because opening them starts on what is waiting, and a shortcut can
-/// launch the app in the background only to run the Action.
+/// starts, because opening the second starts on what is waiting in both, and a shortcut
+/// can launch the app in the background only to run the Action.
 @MainActor
 enum SharedLibrary {
   /// The Library in Application Support, which the phone's backup includes, playing
