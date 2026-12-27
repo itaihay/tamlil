@@ -79,7 +79,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     case .waiting: "Waiting to be summarized"
     case .making(let update): "Summarizing \(percentageText(update.fraction))"
     case .ended(.interrupted): "Summary interrupted"
-    case .ended(.notWritten), .ended(.notSaved): "Summary failed"
+    case .ended(.notWritten), .ended(.notSaved), .ended(.noText), .ended(.modelMissing):
+      "Summary failed"
     case .idle, .ended(.cancelled): nil
     }
   }

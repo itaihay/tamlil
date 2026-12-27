@@ -258,6 +258,8 @@ show how far it is, and the phone does not lock by itself while Tamlil is open. 
 Download** ends it for good and deletes what has arrived. Every file is checked before it is
 used, and after that no internet is needed.
 
+A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
+
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is waiting,
@@ -379,18 +381,25 @@ and you are told. Doing the same again finishes it.
 
 ## Use from Shortcuts
 
-Tamlil offers Shortcuts one Action, **Transcribe Recording**: a shortcut
-hands it a Recording and receives the Transcript as text. **Include
+Tamlil offers Shortcuts two Actions. **Transcribe Recording** turns a Recording into its
+Transcript, and **Summarize Text** turns a text into its Summary. One shortcut can do both,
+by passing the text of the first on to the second.
+
+Both run without Tamlil coming to the foreground, and without the time limit an
+ordinary background Action has, because they do their work in iOS 27's long-running
+mode (see [ADR 0001](docs/adr/0001-ios-27-only-long-running-intent.md)). They report how
+far they have got, which that mode requires and the Lock Screen shows.
+
+They save nothing to the Library. All that Tamlil transcribes and summarizes goes through
+one Line, one piece at a time: a shortcut run while the app is already working is next once
+the piece in hand is done, and an Entry waits for a shortcut's in the same way.
+
+### Transcribe Recording
+
+A shortcut hands it a Recording and receives the Transcript as text. **Include
 Timestamps**, on by default, chooses between the timestamped lines the screen
 shows and the same lines without the prefix. It does not follow the options
 chosen in the app.
-
-The Action runs without Tamlil coming to the foreground, and without the
-time limit an ordinary background Action has, because it does its work in
-iOS 27's long-running mode (see
-[ADR 0001](docs/adr/0001-ios-27-only-long-running-intent.md)). It reports how
-far it has got throughout, which that mode requires and the Lock Screen
-shows.
 
 Stopping the shortcut cancels the Transcription. A Recording with no speech
 in it yields empty text; one that cannot be read fails the Action with "This
@@ -398,10 +407,19 @@ recording's format isn't supported."; and a run the system ends early fails
 with "Transcription was interrupted. Open Tamlil to transcribe this
 recording."
 
-The Action saves nothing to the Library. Both are transcribed through the one
-Line, so their Transcriptions never run at the same time: a shortcut run while
-the app is already transcribing is next once that is done, and an Entry waits
-for a shortcut's in the same way.
+### Summarize Text
+
+Like all [Summaries](#summaries), it is only in a debug build yet, and what it returns is
+made up.
+
+A shortcut hands it any text, typed or from another step, and receives a Hebrew Summary as
+plain text, as **Copy** gives it. **What It Is** can say in a few words what the text is, as
+the question in the app does, and can be left empty.
+
+While it waits its turn it reports progress as well, by how far the work ahead of it is.
+Stopping the shortcut stops the Summary. Empty text fails the Action with "There is no text
+to summarize." The Action never downloads the model: while that is not on the phone, it
+fails with "The summary model isn't on this iPhone. Open Tamlil to download it."
 
 ## Build and run
 
