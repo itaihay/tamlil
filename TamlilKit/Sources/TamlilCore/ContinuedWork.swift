@@ -24,10 +24,12 @@ public protocol BackgroundTask: AnyObject {
 public protocol BackgroundTaskScheduler {
   /// Ask for a background task, which `launch` receives once it starts.
   ///
-  /// That may be some time later, or never.
-  ///
-  /// - Throws: When the system refuses.
-  func request(launch: @escaping @MainActor (any BackgroundTask) -> Void) throws
+  /// That may be some time later, or never. If the system refuses, `refusal`
+  /// is called instead, during this call or at any time after it, even once
+  /// the request has been withdrawn or replaced by another.
+  func request(
+    launch: @escaping @MainActor (any BackgroundTask) -> Void,
+    refusal: @escaping @MainActor () -> Void)
 
   /// Take back a request whose task has not started.
   func withdraw()
@@ -85,10 +87,25 @@ final class ContinuedWork {
     }
   }
 
+  /// One request for the shared background task, told apart from the others by
+  /// identity, because the system may answer it when it no longer matters.
+  @MainActor
+  private final class Request {
+    /// Whether it was made because the one before it was refused.
+    let isRepeat: Bool
+
+    /// Whether there was a new occasion to ask while the system was deciding.
+    var wasWantedAgain = false
+
+    init(isRepeat: Bool) {
+      self.isRepeat = isRepeat
+    }
+  }
+
   /// Where the shared background task stands.
   private enum Stage {
     case none
-    case requested
+    case requested(Request)
     case running(any BackgroundTask)
   }
 
@@ -119,7 +136,7 @@ final class ContinuedWork {
   func add(onInterruption: @escaping @MainActor (Member) -> Void) -> Member {
     let member = Member(of: self, onInterruption: onInterruption)
     members.append(member)
-    requestTaskIfNone()
+    wantTask()
     showProgress()
     return member
   }
@@ -140,19 +157,40 @@ final class ContinuedWork {
   ///
   /// Call it whenever the app comes to the foreground.
   func returnedToForeground() {
-    requestTaskIfNone()
+    wantTask()
   }
 
-  /// Ask for the shared task if a Transcription needs it, unless it is running
-  /// or on its way. After a refusal the next occasion asks again.
-  private func requestTaskIfNone() {
-    guard case .none = stage, isNeeded else { return }
-    stage = .requested
-    do {
-      try scheduler.request { [weak self] in self?.launched($0) }
-    } catch {
-      stage = .none
+  /// Take an occasion to ask for the shared task, unless it is running. While
+  /// the system is still deciding on a request, only note the occasion, in case
+  /// it refuses.
+  private func wantTask() {
+    switch stage {
+    case .none: requestTask(isRepeat: false)
+    case .requested(let request): request.wasWantedAgain = true
+    case .running: break
     }
+  }
+
+  /// Ask for the shared task if a Transcription needs it.
+  private func requestTask(isRepeat: Bool) {
+    guard isNeeded else { return }
+    let request = Request(isRepeat: isRepeat)
+    stage = .requested(request)
+    scheduler.request(
+      launch: { [weak self] in self?.launched($0) },
+      refusal: { [weak self] in self?.refused(request) })
+  }
+
+  /// Give up a request that the system refused, unless it is no longer the
+  /// current one.
+  ///
+  /// The next occasion asks again. One that came while the system was deciding
+  /// counts, and asks at once, but a repeat is never itself repeated: the
+  /// system could otherwise be asked without end.
+  private func refused(_ request: Request) {
+    guard case .requested(let current) = stage, current === request else { return }
+    stage = .none
+    if request.wasWantedAgain, !request.isRepeat { requestTask(isRepeat: true) }
   }
 
   /// Take up a task that the system has started, or end it at once if

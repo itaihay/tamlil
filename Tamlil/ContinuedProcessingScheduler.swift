@@ -15,9 +15,6 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
   /// start with the bundle's own.
   static let identifier = (Bundle.main.bundleIdentifier ?? "") + ".transcription"
 
-  /// `Info.plist` does not permit the identifier.
-  struct NotPermitted: Error {}
-
   /// Whether the system accepted the launch handler, which is registered the
   /// first time this is asked.
   private(set) lazy var isRegistered = BGTaskScheduler.shared.register(
@@ -36,14 +33,26 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
   private init() {}
 
   /// Ask for a task, letting it start later if the system has no room now.
-  func request(launch: @escaping @MainActor (any BackgroundTask) -> Void) throws {
-    guard isRegistered else { throw NotPermitted() }
+  ///
+  /// Apple's documentation says not to submit from the main thread, but an
+  /// Apple engineer says that it is supported and that the note is likely
+  /// wrong: https://developer.apple.com/forums/thread/840876
+  func request(
+    launch: @escaping @MainActor (any BackgroundTask) -> Void,
+    refusal: @escaping @MainActor () -> Void
+  ) {
+    // `Info.plist` does not permit the identifier.
+    guard isRegistered else { return refusal() }
     self.launch = launch
     let request = BGContinuedProcessingTaskRequest(
       identifier: Self.identifier, title: "Working on your recordings",
       subtitle: "The text will be in Tamlil.")
     request.strategy = .queue
-    try BGTaskScheduler.shared.submit(request)
+    // The system may answer on any queue, and long after this returns.
+    BGTaskScheduler.shared.submitTaskRequest(request) { @Sendable error in
+      guard error != nil else { return }
+      Task { @MainActor in refusal() }
+    }
   }
 
   func withdraw() {
