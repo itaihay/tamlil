@@ -109,4 +109,20 @@ private final class Counter: @unchecked Sendable {
     await first.value
     await release.value
   }
+
+  /// Guard the notice on the Library, which has to say why nothing starts and to go
+  /// away by itself once the model is there.
+  @Test func hasANoticeUntilTheModelIsLoaded() {
+    #expect(ModelStatus.loading.notice == "Loading the speech model…")
+    #expect(ModelStatus.failed.notice == "The speech model couldn't be loaded.")
+    #expect(ModelStatus.loaded.notice == nil)
+  }
+
+  /// Guard the few words beside "Status" on the About page, which have to say the
+  /// same as the notice.
+  @Test func saysInAWordOrTwoHowTheModelStands() {
+    #expect(ModelStatus.loading.label == "Loading…")
+    #expect(ModelStatus.loaded.label == "Loaded")
+    #expect(ModelStatus.failed.label == "Couldn't be loaded")
+  }
 }

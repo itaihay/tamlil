@@ -14,6 +14,19 @@ public enum ModelStatus: Equatable, Sendable {
     case .failed: "The speech model couldn't be loaded."
     }
   }
+
+  /// The same in a word or two, for where it is clear that the model is meant.
+  public var label: String {
+    switch self {
+    case .loading: "Loading…"
+    case .loaded: "Loaded"
+    case .failed: "Couldn't be loaded"
+    }
+  }
+
+  /// The sentence that tells the person why nothing starts, or `nil` once there is
+  /// nothing in the way.
+  public var notice: String? { self == .loaded ? nil : message }
 }
 
 /// Own the app's one speech model and the status of obtaining it.

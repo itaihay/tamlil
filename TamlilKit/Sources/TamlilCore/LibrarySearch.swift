@@ -8,6 +8,43 @@ public struct SearchResults: Equatable, Sendable {
   /// Every Entry in whose name or Transcript the words occur, the most recently
   /// added first.
   public let entries: [FoundEntry]
+
+  /// How many Matches there are in all their Transcripts, in words, or `nil` if every
+  /// Entry was found by its name alone.
+  public var matchCountText: String? {
+    let count = entries.reduce(0) { $0 + ($1.spoken?.count ?? 0) }
+    return count > 0 ? matchesText(count) : nil
+  }
+}
+
+/// Write out how many Matches there are, in words.
+private func matchesText(_ count: Int) -> String {
+  count == 1 ? "1 match" : "\(count) matches"
+}
+
+/// Name what a search looks through.
+public enum SearchScope: Sendable {
+  /// Every Entry.
+  case library
+  /// The Entries in the Folder that is open, at any depth.
+  case folder
+  /// The Entries that have every picked Tag.
+  case pickedTags
+
+  /// What a person can try once nothing was found, and how to look further if only a
+  /// part of the Library was searched.
+  public var nothingFoundAdvice: String {
+    let advice = "Check the spelling, or try fewer words."
+    return switch self {
+    case .library:
+      advice
+    case .folder:
+      advice + " Only this folder was searched. To search everything, go back to the Library."
+    case .pickedTags:
+      advice + " Only recordings with the picked tags were searched. To search the others too, "
+        + "tap a picked tag to drop it."
+    }
+  }
 }
 
 /// Hold one Entry that a search of the Library has found, and why.
@@ -34,6 +71,9 @@ public struct FoundEntry: Identifiable, Equatable, Sendable {
 /// Sum up the Matches in one Transcript, of which there is at least one.
 public struct SpokenMatches: Equatable, Sendable {
   public let count: Int
+
+  /// How many there are, in words.
+  public var countText: String { matchesText(count) }
 
   /// The Segment in which the first Match begins.
   public let firstSegment: Segment

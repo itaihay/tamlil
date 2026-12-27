@@ -18,6 +18,13 @@ import TamlilCore
     #expect(segment.text == "מה שלומך?")
   }
 
+  /// Guard the time that stands beside a line: no brackets, and hours only once
+  /// there are any.
+  @Test(arguments: [(3.9, "0:03"), (740, "12:20"), (3765, "1:02:45")])
+  func writesOutWhenItStarts(start: Double, text: String) {
+    #expect(Segment(start: start, end: start + 1, text: "שלום").startText == text)
+  }
+
   /// Guard against empty lines in a Transcript: a pause that follows only
   /// silence ends no Segment.
   @Test func isAbsentWhenNothingWasSaid() {

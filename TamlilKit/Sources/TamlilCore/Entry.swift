@@ -28,6 +28,15 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   public let dateAdded: Date
 
+  /// How long its Recording is in seconds, or `nil` if that is not known: the audio
+  /// could not be read, or has yet to be, in an Entry saved before lengths were kept.
+  public let length: TimeInterval?
+
+  /// The first words of its Transcript, more than fit on one line of a list, or `nil`
+  /// while it has none, when nothing was said in it, or until they have been read in
+  /// an Entry saved before they were kept.
+  public let openingLine: String?
+
   public let state: State
 
   /// The fraction of the Recording processed so far, from 0 to 1, which means
@@ -43,6 +52,22 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   /// The Tags the person put on it, in order.
   public let tags: [Tag]
+
+  /// The words for where its Transcription stands, or `nil` once it is finished,
+  /// which is nothing to look at.
+  public var stateText: String? {
+    switch state {
+    case .waiting: "Waiting"
+    case .transcribing: "Running \(progressText)"
+    case .finished: nil
+    case .failed: "Failed"
+    case .cancelled: "Cancelled"
+    case .interrupted: "Interrupted"
+    }
+  }
+
+  /// Its `progress` as a percentage.
+  public var progressText: String { percentageText(progress) }
 
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
@@ -91,5 +116,22 @@ public enum AdditionFailure: Error, Equatable, Sendable {
     case .unreadableRecording: TranscriptionFailure.unreadableRecording.message
     case .notSaved: "It couldn't be copied. Check that there is enough free space."
     }
+  }
+}
+
+/// Hold what there is to tell of a file before anything is asked about it or saved.
+public struct ExaminedFile: Equatable, Sendable {
+  /// How long its Recording is in seconds, or `nil` if the file does not tell.
+  public let length: TimeInterval?
+
+  /// How large it is in bytes, or `nil` if that cannot be found out.
+  public let size: Int?
+
+  /// The Entry that already holds the same audio, perhaps under another name.
+  public let existing: Entry?
+
+  /// Its length and its size, as far as they are known: "42 min · 19.6 MB".
+  public var detailsText: String {
+    [length.map(lengthText), size.map(sizeText)].compactMap(\.self).joined(separator: " · ")
   }
 }
