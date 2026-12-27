@@ -12,6 +12,9 @@ struct SummarySheet: View {
   let library: Library<SpeechModel>
   let entry: Entry
 
+  /// The words to highlight in the Summary, if a search found them there.
+  let words: SearchWords?
+
   /// Called when the person is done, or backs out.
   let close: () -> Void
 
@@ -48,7 +51,7 @@ struct SummarySheet: View {
 
   @ViewBuilder private var content: some View {
     if entry.hasSummary, !isAskingAgain, let summary = library.summary(of: entry.id) {
-      SummaryPage(summary: summary) {
+      SummaryPage(summary: summary, words: words) {
         // The old one can be read until the new one takes its place.
         if entry.summaryStage.isUnderway {
           standing
@@ -223,17 +226,29 @@ private struct SummaryBeingMade<Status: View>: View {
 private struct SummaryPage<Status: View>: View {
   let summary: Summary
 
+  /// What to highlight in it, and to open it at.
+  let words: SearchWords?
+
   /// What there is to say above it, if anything.
   @ViewBuilder let status: Status
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: Theme.Distance.parts) {
-        status
-        SummaryText(elements: summary.elements)
-          .textSelection(.enabled)
+    let elements = summary.elements
+    ScrollViewReader { reader in
+      ScrollView {
+        VStack(alignment: .leading, spacing: Theme.Distance.parts) {
+          status
+          SummaryText(elements: elements, words: words)
+            .textSelection(.enabled)
+        }
+        .padding(Theme.Distance.pageMargin)
       }
-      .padding(Theme.Distance.pageMargin)
+      .onAppear {
+        guard let words,
+          let line = elements.firstIndex(where: { !words.ranges(in: $0.text).isEmpty })
+        else { return }
+        reader.scrollTo(line, anchor: .center)
+      }
     }
     .toolbar {
       // One on each side, for the bar to stand in the middle.
@@ -257,11 +272,15 @@ private struct SummaryPage<Status: View>: View {
 private struct SummaryText: View {
   let elements: [Summary.Element]
 
+  /// What to highlight in them, if anything.
+  var words: SearchWords?
+
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Distance.close) {
       ForEach(elements.indices, id: \.self) { index in
         line(elements[index])
           .padding(.top, startsPart(index) ? Theme.Distance.parts : 0)
+          .id(index)
       }
     }
     .multilineTextAlignment(.leading)
@@ -273,7 +292,7 @@ private struct SummaryText: View {
   @ViewBuilder private func line(_ element: Summary.Element) -> some View {
     switch element {
     case .heading(let text):
-      Text(text)
+      Text(highlighted(text))
         .font(Theme.Style.entryName)
         .foregroundStyle(Theme.ink)
         .accessibilityAddTraits(.isHeader)
@@ -288,8 +307,12 @@ private struct SummaryText: View {
     }
   }
 
+  private func highlighted(_ text: String) -> AttributedString {
+    AttributedString(text, highlighting: words?.ranges(in: text) ?? [])
+  }
+
   private func sentence(_ text: String) -> some View {
-    Text(text)
+    Text(highlighted(text))
       .font(Theme.Style.body)
       .foregroundStyle(Theme.ink)
       .fixedSize(horizontal: false, vertical: true)

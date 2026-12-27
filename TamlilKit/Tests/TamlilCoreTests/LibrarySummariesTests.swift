@@ -420,4 +420,117 @@ extension LibraryTests {
     // The details, the audio, the Transcript and one Summary.
     #expect(try filesKept().count == 4)
   }
+
+  // MARK: Searching
+
+  /// Make the Summary of the Entry `id` and return once it is saved.
+  func makeSummary(of id: Entry.ID, in library: Library<FakeRecognizer>) async throws {
+    library.summarize(id, description: nil)
+    try await wait {
+      library.entries.contains { $0.id == id && $0.hasSummary && $0.summaryStage == .idle }
+    }
+  }
+
+  /// Guard words that nobody spoke: the Entry is found by the line of its Summary that has
+  /// them, without the mark of a list, and by the same rules as in a Transcript.
+  @Test func findsAnEntryByItsSummary() async throws {
+    defer { removeRoot() }
+    let writer = FakeWriter(writing: "## תקציר\nברכת בוקר.\n- דנה תזמין אוּלם, אולם גדול.")
+    let library = openLibrary(writingWith: writer)
+    let id = try await addFinished(to: library).id
+    try await makeSummary(of: id, in: library)
+
+    let found = try await search(library, for: "אולמ")
+
+    #expect(found.map(\.id) == [id])
+    #expect(found.first?.spoken == nil)
+    let written = try #require(found.first?.written)
+    #expect(written.firstLine == "דנה תזמין אוּלם, אולם גדול.")
+    #expect(written.firstLine[written.range] == "אוּלם")
+    #expect(written.countText == "2 matches")
+    #expect(library.searchResults?.spokenText == "1 recording, 2 matches")
+  }
+
+  /// Guard the lines of a Summary, which are not one text as those of a Transcript are.
+  @Test func findsNoPhraseAcrossTheLinesOfASummary() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "- דנה תזמין\n- אולם גדול"))
+    try await makeSummary(of: addFinished(to: library).id, in: library)
+
+    #expect(try await search(library, for: "תזמין אולם").isEmpty)
+  }
+
+  /// Guard an Entry in whose Transcript the words are: its Summary changes nothing.
+  @Test func findsAnEntryByItsTranscriptBeforeItsSummary() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "בוקר טוב, בוקר"))
+    let id = try await addFinished(to: library).id
+    try await makeSummary(of: id, in: library)
+
+    let found = try await search(library, for: "בוקר")
+
+    #expect(found.map(\.spoken?.firstSegment.text) == ["בוקר טוב"])
+    #expect(found.first?.written == nil)
+    #expect(library.searchResults?.matchCountText == "1 match")
+  }
+
+  /// Guard an Entry that has the words in its name: it is found by that, as without a
+  /// Summary, until it is renamed.
+  @Test func findsAnEntryByItsNameBeforeItsSummary() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "The budget"))
+    let id = try await addFinished("Budget", to: library).id
+    try await makeSummary(of: id, in: library)
+
+    let found = try await search(library, for: "budget")
+
+    #expect(found.map(\.nameRanges.count) == [1])
+    #expect(found.first?.written == nil)
+    #expect(library.searchResults?.matchCountText == nil)
+
+    #expect(library.rename(id, to: "Meeting"))
+    #expect(library.searchResults?.entries.first?.written?.firstLine == "The budget")
+  }
+
+  /// Guard a Summary that was saved before the app was last closed.
+  @Test func findsAnEntryByItsSummaryAfterARestart() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "תקציב"))
+    try await makeSummary(of: addFinished(to: library).id, in: library)
+
+    let found = try await search(openLibraryWithoutAModel(), for: "תקציב")
+
+    #expect(found.map(\.written?.firstLine) == ["תקציב"])
+  }
+
+  /// Guard a search that is on while a Summary is saved: the Entry joins the results
+  /// without another search, and leaves them when it is deleted.
+  @Test func followsASummaryThatIsSavedDuringASearch() async throws {
+    defer { removeRoot() }
+    let library = openLibrary(writingWith: FakeWriter(writing: "תקציב"))
+    let id = try await addFinished(to: library).id
+    #expect(try await search(library, for: "תקציב").isEmpty)
+
+    library.summarize(id, description: nil)
+    try await wait { library.searchResults?.entries.first?.written?.firstLine == "תקציב" }
+
+    try library.delete(id)
+    #expect(library.searchResults?.entries.isEmpty == true)
+  }
+
+  /// Guard a search that has read a Summary which is then replaced.
+  @Test func followsASummaryThatIsReplacedDuringASearch() async throws {
+    defer { removeRoot() }
+    let before = openLibrary(writingWith: FakeWriter(writing: "תקציב ישן"))
+    let id = try await addFinished(to: before).id
+    try await makeSummary(of: id, in: before)
+    let library = openLibrary(writingWith: FakeWriter(writing: "תקציב חדש"))
+    #expect(
+      try await search(library, for: "תקציב").map(\.written?.firstLine) == ["תקציב ישן"])
+
+    library.summarize(id, description: nil)
+    try await wait { library.searchResults?.entries.first?.written?.firstLine == "תקציב חדש" }
+
+    #expect(try await search(library, for: "ישן").isEmpty)
+  }
 }

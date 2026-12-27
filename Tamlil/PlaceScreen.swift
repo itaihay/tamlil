@@ -21,12 +21,20 @@ extension Set<LibraryContent> {
   }
 }
 
+/// The words by which a search found an Entry, as they were typed, for its page to open
+/// where they are.
+enum OpeningWords: Hashable {
+  /// They were spoken, and its Transcript is searched for them from the start.
+  case spoken(String)
+  /// They are only in its Summary, which is shown with them highlighted.
+  case written(String)
+}
+
 /// A screen of the Library that lies above the main page.
 enum OpenPage: Hashable {
   case folder(Folder.ID)
-  /// An Entry, with the words to search its Transcript for from the start, if
-  /// any.
-  case entry(Entry.ID, openingWords: String?)
+  /// An Entry, with the words a search found in its Transcript or its Summary, if any.
+  case entry(Entry.ID, openingWords: OpeningWords?)
   /// What Tamlil is made of, which can be opened from any place.
   case about
   /// How to bring a Recording in from another app, which the empty Library explains.
@@ -246,7 +254,7 @@ struct PlaceScreen<Controls: View>: View {
     .navigationBarBackButtonHidden(isSelecting)
     // At the bottom, where `bottomBar` puts it.
     .searchable(
-      text: $typed, isPresented: $isSearchPresented, prompt: "Names and Transcripts"
+      text: $typed, isPresented: $isSearchPresented, prompt: "Names and Text"
     )
     .autocorrectionDisabled()
     // Its place is taken by what can be done with the selection.
@@ -309,15 +317,13 @@ struct PlaceScreen<Controls: View>: View {
         .onPage()
         .listRowSeparator(.hidden, edges: .top)
       ForEach(results.entries) { found in
+        let typed = results.words.typed
         // One found by its name alone has nothing to search for in its
         // Transcript.
         if let spoken = found.spoken {
-          let page = OpenPage.entry(found.id, openingWords: results.words.typed)
-          row(of: .entry(found.id), opening: page) {
-            FoundEntryRow(found: found, spoken: spoken, now: now)
-          }
-          .onPage()
-          .navigationLinkIndicatorVisibility(.hidden)
+          foundRow(for: found, line: FoundLine(spoken), openingWords: .spoken(typed))
+        } else if let written = found.written {
+          foundRow(for: found, line: FoundLine(written), openingWords: .written(typed))
         } else {
           entryRow(
             for: found.entry, nameRanges: found.nameRanges, folderName: found.folderName,
@@ -438,11 +444,22 @@ struct PlaceScreen<Controls: View>: View {
     isSelecting && selection.contains(content)
   }
 
+  /// Show an Entry that was found by the `line` of its Transcript or its Summary.
+  private func foundRow(
+    for found: FoundEntry, line: FoundLine, openingWords: OpeningWords
+  ) -> some View {
+    row(of: .entry(found.id), opening: .entry(found.id, openingWords: openingWords)) {
+      FoundEntryRow(found: found, line: line, now: now)
+    }
+    .onPage()
+    .navigationLinkIndicatorVisibility(.hidden)
+  }
+
   /// Show `entry` as a row, in a band of its own while its Transcription is running,
   /// except while selecting, when only what is selected stands out.
   private func entryRow(
     for entry: Entry, nameRanges: [Range<String.Index>], folderName: String?,
-    openingWords: String?
+    openingWords: OpeningWords?
   ) -> some View {
     let isHighlighted = entry.id == highlighted || isSelected(.entry(entry.id))
     let isRunning = entry.state == .transcribing && !isSelecting

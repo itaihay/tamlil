@@ -34,6 +34,12 @@ public struct Summary: Equatable, Sendable {
     case item(String)
 
     case paragraph(String)
+
+    public var text: String {
+      switch self {
+      case .heading(let text), .item(let text), .paragraph(let text): text
+      }
+    }
   }
 
   /// Its lines in order, as the template asks for them: a heading after `##`, and a thing
