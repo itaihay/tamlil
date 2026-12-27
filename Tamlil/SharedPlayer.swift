@@ -4,5 +4,5 @@ import TamlilCore
 /// Library stops before it deletes what is playing.
 @MainActor
 enum SharedPlayer {
-  static let player = Player(audio: SystemAudio())
+  static let player = Player(audio: SystemAudio(), session: SystemAudioSession())
 }

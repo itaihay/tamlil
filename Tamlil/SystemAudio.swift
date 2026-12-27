@@ -12,9 +12,6 @@ final class SystemAudio: AudioOutput {
   /// not read twice when the person opens a Recording and then plays it.
   private var asset: AVURLAsset?
 
-  /// Whether other apps have been told to be silent.
-  private var isSessionActive = false
-
   func open(
     _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void
   ) {
@@ -22,22 +19,7 @@ final class SystemAudio: AudioOutput {
     opened = OpenedFile(asset(of: file), at: time, report: report)
   }
 
-  func play(at speed: Double) {
-    guard let opened else { return }
-    do {
-      // Only now, because until then another app may be playing something.
-      let session = AVAudioSession.sharedInstance()
-      // This category is what is heard with the phone on silent.
-      try session.setCategory(.playback)
-      try session.setActive(true)
-      isSessionActive = true
-    } catch {
-      // As during a phone call.
-      opened.report(.failed)
-      return
-    }
-    opened.play(at: Float(speed))
-  }
+  func play(at speed: Double) { opened?.play(at: Float(speed)) }
 
   func pause() { opened?.pause() }
 
@@ -47,10 +29,6 @@ final class SystemAudio: AudioOutput {
     opened?.close()
     opened = nil
     asset = nil
-    guard isSessionActive else { return }
-    isSessionActive = false
-    try? AVAudioSession.sharedInstance().setActive(
-      false, options: .notifyOthersOnDeactivation)
   }
 
   func length(of file: URL) async -> TimeInterval? {
@@ -184,10 +162,6 @@ private final class OpenedFile {
     notice(AVPlayer.rateDidChangeNotification, of: player) { notification in
       guard let reason = notification.userInfo?[reasonKey] as? String else { return nil }
       return unasked.contains(reason) ? .interrupted : nil
-    }
-    notice(AVAudioSession.interruptionNotification) { notification in
-      let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-      return type == AVAudioSession.InterruptionType.began.rawValue ? .interrupted : nil
     }
     notice(AVAudioSession.routeChangeNotification) { notification in
       // Headphones that are gone, after which it would play aloud.
