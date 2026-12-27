@@ -1,4 +1,6 @@
 import SwiftUI
+import TamlilCore
+import TamlilEngine
 
 /// Something the person has to be told, which stays at the top of the screen until
 /// they dismiss it or it is no longer so.
@@ -29,6 +31,37 @@ struct NoticeContent: Identifiable {
 
   /// Called when the person dismisses it, or `nil` for one that goes away by itself.
   var dismiss: (() -> Void)?
+}
+
+/// Something the person has to be told about a file they added or shared, about Recordings and
+/// Folders they wanted to save, delete or move, or about a Tag they wanted to change.
+struct Notice: Identifiable {
+  let id = UUID()
+
+  /// The name of the file or, if there is none, of the Entry, Folder or Tag.
+  /// It is empty when several things are concerned.
+  let name: String
+
+  let reason: NoticeReason
+
+  /// Say it, with a way to the Entry that already holds the file if it is about one, for which
+  /// `jump` shows that in its list.
+  @MainActor func content(
+    in library: Library<SpeechModel>, jump: @escaping (Entry.ID) -> Void,
+    dismiss: @escaping () -> Void
+  ) -> NoticeContent {
+    let entryName = reason.entry.flatMap { id in library.entries.first { $0.id == id }?.name }
+    var remedy: NoticeContent.Remedy?
+    if case .alreadySaved(let existing) = reason {
+      remedy = NoticeContent.Remedy(title: "Jump to Entry") {
+        dismiss()
+        jump(existing)
+      }
+    }
+    return NoticeContent(
+      id: id.uuidString, text: reason.text(about: name, entryName: entryName), remedy: remedy,
+      dismiss: dismiss)
+  }
 }
 
 /// The notices that matter whatever screen is open.

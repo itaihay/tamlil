@@ -6,8 +6,8 @@ public enum PlayableRecording: Hashable, Sendable {
   /// The Recording of this Entry of the Library.
   case entry(Entry.ID)
 
-  /// One shared from another app, by the held copy its screen shows.
-  case shared(URL)
+  /// This Unsaved Recording.
+  case unsaved(UnsavedRecording.ID)
 }
 
 /// How fast a Recording is played.

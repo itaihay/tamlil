@@ -405,19 +405,6 @@ extension LibraryTests {
     #expect(library.path(to: entry.id) == [work])
   }
 
-  /// Guard a shared Recording: it is saved to the main page.
-  @Test func savesATranscribedRecordingOnTheMainPage() async throws {
-    defer { removeRoot() }
-    let library = openLibrary()
-    try library.makeFolder(named: "Work", in: nil)
-
-    _ = await library.save(
-      try recording("shared"), with: Transcript(segments: segments),
-      options: TranscriptionOptions())
-
-    #expect(library.entries(in: nil).map(\.name) == ["shared"])
-  }
-
   /// Guard a Recording whose Folder goes while it is on its way there.
   @Test func addsToTheMainPageWhenTheFolderIsDeletedMeanwhile() async throws {
     defer { removeRoot() }

@@ -49,22 +49,6 @@ extension LibraryTests {
     #expect(library.entries.map(\.openingLine) == ["בוקר טוב מה שלומך?"])
   }
 
-  /// Guard a shared Recording that is saved: both are there at once, since its
-  /// Transcript is.
-  @Test func tellsTheLengthAndTheOpeningLineOfASavedSharedRecording() async throws {
-    defer { removeRoot() }
-    let library = openLibraryWithoutAModel()
-
-    let addition = await library.save(
-      try recording("shared", seconds: 1.5), with: Transcript(segments: segments),
-      options: TranscriptionOptions(includesTimestamps: true))
-
-    let entry = try #require(library.entries.first)
-    #expect(addition == .added(entry))
-    #expect(entry.length == 1.5)
-    #expect(entry.openingLine == "בוקר טוב מה שלומך?")
-  }
-
   /// Guard a Recording in which nothing was said: there is no line to show, not even an
   /// empty one, also after a restart.
   @Test func hasNoOpeningLineWithoutSpeech() async throws {

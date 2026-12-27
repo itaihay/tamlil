@@ -12,6 +12,18 @@ enum RecognizerRequest: Equatable {
   case finish
 }
 
+/// Hold what is said in Recordings, each of which is told by the level of its samples.
+final class Speech: Sendable {
+  private let segments = OSAllocatedUnfairLock<[Float: [Segment]]>(initialState: [:])
+
+  /// Have `segments` be said in the Recording whose every sample is `level`.
+  func say(_ segments: [Segment], at level: Float) {
+    self.segments.withLock { $0[level] = segments }
+  }
+
+  func segments(at level: Float) -> [Segment]? { segments.withLock { $0[level] } }
+}
+
 /// Stand in for the speech engine: note every request, and answer with
 /// scripted Segments when the audio is declared finished.
 ///
@@ -19,6 +31,9 @@ enum RecognizerRequest: Equatable {
 /// the Transcription it started runs elsewhere.
 final class FakeRecognizer: Recognizer, Sendable {
   let script: [Segment]
+
+  /// What is said in each Recording, in place of the script, for those that it knows.
+  let speech: Speech?
 
   /// What is reported as recognized so far after each Block, in order.
   let liveScript: [LiveText]
@@ -43,7 +58,8 @@ final class FakeRecognizer: Recognizer, Sendable {
   private let secondBlockGate = DispatchSemaphore(value: 0)
   private let noted = OSAllocatedUnfairLock<[RecognizerRequest]>(initialState: [])
 
-  /// Create a recognizer that will report having heard `script`, and until
+  /// Create a recognizer that will report having heard `script`, or what `speech` knows of
+  /// the Recording, and until
   /// then the text of `liveScript`, one entry per Block accepted. Once those
   /// run out, it reports no text.
   ///
@@ -55,11 +71,12 @@ final class FakeRecognizer: Recognizer, Sendable {
   /// out. With `failingFirstStream`, the first Transcription fails and any
   /// later one does not.
   init(
-    hearing script: [Segment] = [], reporting liveScript: [LiveText] = [],
+    hearing script: [Segment] = [], or speech: Speech? = nil, reporting liveScript: [LiveText] = [],
     cancellingAfter cancellationPoint: Int? = nil, holdingFirstBlock: Bool = false,
     holdingSecondBlock: Bool = false, failingFirstStream: Bool = false
   ) {
     self.script = script
+    self.speech = speech
     self.liveScript = liveScript
     self.cancellationPoint = cancellationPoint
     self.holdsFirstBlock = holdingFirstBlock
@@ -147,7 +164,9 @@ struct FakeStream: RecognizerStream {
 
   /// Note the end of the audio and report the scripted Segments.
   func finish() -> [Segment] {
+    // After the Recording comes silence.
+    let level = recognizer.acceptedBlocks.compactMap(\.samples.first).last { $0 != 0 }
     recognizer.note(.finish)
-    return recognizer.script
+    return level.flatMap { recognizer.speech?.segments(at: $0) } ?? recognizer.script
   }
 }

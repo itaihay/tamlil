@@ -1,0 +1,39 @@
+import Foundation
+import TamlilCore
+import TamlilEngine
+
+/// A Recording whose page is open, as it is now, with whoever keeps it: the Library, or
+/// `UnsavedRecordings` for as long as it is not saved.
+///
+/// It has the same id before and after, so its page stays the same one when it is saved.
+@MainActor
+struct OpenRecording {
+  let recording: any KeptRecording
+  let keeper: any RecordingKeeper
+
+  /// Its Entry, or `nil` if it is not saved.
+  let entry: Entry?
+
+  let id: UUID
+
+  /// What the player knows it by.
+  var playable: PlayableRecording { entry == nil ? .unsaved(id) : .entry(id) }
+
+  /// Look for the Recording `id` in both places. It is `nil` once it was deleted or dismissed.
+  init?(
+    _ id: UUID, in library: Library<SpeechModel>, or unsaved: UnsavedRecordings<SpeechModel>
+  ) {
+    self.id = id
+    if let entry = library.entries.first(where: { $0.id == id }) {
+      self.entry = entry
+      recording = entry
+      keeper = library
+    } else if let found = unsaved.recordings.first(where: { $0.id == id }) {
+      entry = nil
+      recording = found
+      keeper = unsaved
+    } else {
+      return nil
+    }
+  }
+}

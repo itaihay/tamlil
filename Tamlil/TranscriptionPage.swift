@@ -34,8 +34,7 @@ enum TranscriptionStage {
 /// with the text recognized so far, or why it did not finish.
 ///
 /// It is laid out as the page of the finished Transcript, which then takes its place
-/// without a jump: give that one `place` to open at. It knows nothing of the Library, so
-/// a shared Recording can have it too.
+/// without a jump: give that one `place` to open at.
 struct TranscriptionPage<Heading: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String

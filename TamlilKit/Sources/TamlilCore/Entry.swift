@@ -1,10 +1,10 @@
 import Foundation
 
 /// Hold one Recording's place in the Library, as the screens present it.
-public struct Entry: Identifiable, Equatable, Sendable {
-  /// Where the Transcription of an Entry stands.
+public struct Entry: KeptRecording, Equatable {
+  /// Where the Transcription of an Entry stands, or that of an Unsaved Recording.
   ///
-  /// The raw values are what the Library writes to disk, so a case may be
+  /// The raw values are what is written to disk, so a case may be
   /// added but never renamed.
   public enum State: String, Codable, Sendable {
     /// It has yet to be given its turn.
@@ -72,57 +72,15 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// What is being done about its Summary, apart from where its Transcription stands.
   public let summaryStage: SummaryStage
 
-  /// The words for where its Transcription stands, or `nil` once it is finished,
-  /// which is nothing to look at.
-  public var stateText: String? {
-    switch state {
-    case .waiting: "Waiting"
-    case .transcribing: "Running \(progressText)"
-    case .finished: nil
-    case .failed: "Failed"
-    case .cancelled: "Cancelled"
-    case .interrupted: "Interrupted"
-    }
-  }
+  public var standing: Standing? { state.standing }
 
-  /// The words for what is being done about its Summary or why it did not come about, or `nil`
-  /// when there is nothing to say. The person knows of one that they cancelled.
-  public var summaryText: String? {
-    switch summaryStage {
-    case .waiting: "Waiting to be summarized"
-    case .making(let update): "Summarizing \(percentageText(update.fraction))"
-    case .ended(.interrupted): "Summary interrupted"
-    case .ended(.notWritten), .ended(.notSaved), .ended(.noText), .ended(.modelMissing):
-      "Summary failed"
-    case .idle, .ended(.cancelled): nil
-    }
-  }
-
-  /// When it was added and, if that is known, how long it is, with `folderName` if that is to
-  /// be said too. `now` decides what today is.
-  public func addedText(in folderName: String? = nil, now: Date) -> String {
-    TamlilCore.addedText(dateAdded, length: length, folderName: folderName, now: now)
-  }
-
-  /// Its `progress` as a percentage.
-  public var progressText: String { percentageText(progress) }
+  public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
   public static func firstName(for recording: URL) -> String {
     recording.deletingPathExtension().lastPathComponent
   }
-
-  /// Whether its Transcription is still to come or still running, and will
-  /// end without the person doing anything more.
-  public var isUnderway: Bool { state.isUnderway }
-
-  /// Whether a Summary can be made of it: it has a Transcript, with speech in it.
-  public var canBeSummarized: Bool { state == .finished && openingLine != nil }
-
-  /// Whether its Transcription ended without a Transcript, and so can be
-  /// tried again.
-  public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 }
 
 /// What came of adding a Recording to the Library.

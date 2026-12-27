@@ -227,9 +227,8 @@ struct PlayingBar: View {
   let hint: String
 
   /// Called when the person taps the name: opens the Recording or, on its own page, goes back
-  /// to the player. It is `nil` for a shared Recording that is closed and still being saved,
-  /// which has no page until it is.
-  let open: (() -> Void)?
+  /// to the player.
+  let open: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -238,9 +237,7 @@ struct PlayingBar: View {
           .padding(.top, Theme.Distance.close)
       }
       HStack(spacing: Theme.Distance.close) {
-        Button {
-          open?()
-        } label: {
+        Button(action: open) {
           Text(name)
             .font(Theme.Style.playingName)
             .foregroundStyle(Theme.ink)
@@ -251,7 +248,6 @@ struct PlayingBar: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(open == nil)
         // The buttons beside it say only what they do.
         .accessibilityValue(player.isPlaying ? "Playing" : "Paused")
         .accessibilityHint(hint)

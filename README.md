@@ -40,10 +40,11 @@ yet.
 
 The main page is the Library: the Recordings you added or saved, each with its
 Transcript. At the top is a row with your [Tags](#tags), once you use them. Below it
-come your [Folders](#folders), by name, and then the Recordings that are in none, newest
-first. Search and **Add** are at the bottom, and **Select** and a menu at the top.
+come the Recordings that were [shared to Tamlil](#sharing-a-recording-to-tamlil) and are
+not saved, if there are any, then your [Folders](#folders), by name, and then the
+Recordings that are in none, newest first. Search and **Add** are at the bottom, and **Select** and a menu at the top.
 
-While the Library is empty, the page says instead what Tamlil does and the three ways to
+While the Library is empty and nothing is unsaved, the page says instead what Tamlil does and the three ways to
 bring a Recording in: a file, the share sheet of another app, and Shortcuts. **Add File**
 is then the large button at the bottom, and **New Folder** is in the menu at the top.
 
@@ -122,7 +123,7 @@ with the words highlighted. An Entry found only by its name opens at the top as 
 and going back returns to the results. With [Tags](#tags) picked, only the Entries that
 have them are searched. The names of Tags are not.
 
-To search one Transcript, also one of a shared Recording that is not saved, tap
+To search one Transcript, also one of a Recording that is not saved, tap
 the magnifying glass above it. The search opens at the bottom, in place of the
 bar with **Copy** and **Share**, and stays above the keyboard while you type. Every
 Match is marked in light violet and the current one in solid violet, with a count
@@ -184,32 +185,44 @@ Nothing is transcribed again.
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
 the Transcription at once, with the options you chose last for a file. It opens
-above the Library on the same page as an Entry, called **Shared Recording**, with
-the same progress, live text and **Cancel Transcription**, which closes it. Below its
-name are its length and, in violet, **Not saved**. If it cannot be transcribed, the page
-says why, and there is nothing to save. If you were
+the page of the Recording, which is that of an Entry, called **Unsaved Recording**, with
+the same progress, live text, **Cancel Transcription** and **Try Again**. Below its name
+are when it arrived, its length and, in violet, **Not saved**. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
 or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
-is closed too, and what you had already tapped there stays.
+is closed too, and what you had already tapped there stays. The page of another Recording
+that is not saved makes way for the new one.
 
-A shared Recording is not saved by itself (see [ADR
-0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is transcribed, **Save
-to Library**, the blue button at the bottom beside the symbols for Summary, Copy, Share and
-Text Options, adds an Entry to the main page with its audio and its Transcript, with
-timestamps shown or hidden as they are on the screen, and without transcribing it again.
-The button then says **Saved to Library**, and "Not saved" is gone. Beside Summary there is
-only room for the first word of the button's name. A Recording with no
-speech in it can be saved too. If the Library already holds the same audio, nothing is
-added, and the button is **Jump to Entry** instead, which closes the screen and shows
-where it is. If you save nothing, the Transcript is gone once you tap **Done**, and so
-is the copy of the audio that Tamlil works on. A copy left behind because the app was
-closed is deleted the next time it starts.
+A shared Recording is not in the Library (see [ADR
+0003](docs/adr/0003-save-only-what-the-person-keeps.md)), but it is kept until you save or
+dismiss it. You can leave its page at any time, and nothing is lost: it is on the main page
+under **Not Saved**, below your Tags and above your Folders, newest first, and its row shows
+what that of an Entry does. Tap it to open the page again. The section is not there while you
+search or have a Tag picked, and a search does not look through it. Such a Recording has no
+Folder and no Tags, and cannot be renamed or selected.
+
+- To save it, tap **Save to Library** on its page, the blue button at the bottom beside the
+  symbols for Summary, Copy, Share and Text Options, once it is transcribed. It becomes an
+  Entry on the main page, dated now, with its audio, its Transcript and its
+  [Summary](#summaries), and nothing is transcribed again. The page stays open where you are,
+  as that of the Entry. Beside Summary there is only room for the first word of the button's
+  name. A Recording with no speech in it can be saved too. If the phone is too full, or the
+  Library already holds the same audio, a notice says so and the Recording stays unsaved.
+- To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
+  left or touch and hold it. Its audio, Transcript and Summary are removed for good. Tamlil
+  asks first if it is being transcribed or has its Transcript.
+
+It is still there after the app is closed or the phone restarted, and is part of the phone's
+backup. One that was being transcribed is then marked as interrupted and left until you try it
+again, as an Entry is.
+
+A file that cannot be read as audio is listed as **Failed**. Its page says why, and all there
+is to do is to dismiss it. If the phone is too full to keep a shared Recording, a notice names
+it and nothing is listed: free some space, and share it again.
 
 A Recording shared while any other is waiting or being transcribed, whether in
-the Library, on the screen or by a shortcut, is refused with a message, and the
-others carry on. A shared Recording too is transcribed while you are in another
-app, and if that is ended early the screen shows "Transcription was interrupted.
-Open Tamlil to transcribe this recording."
+the Library, among those not saved or by a shortcut, is refused with a message, and the
+others carry on. A shared Recording too is transcribed while you are in another app.
 
 ### About
 
@@ -238,11 +251,10 @@ cut off by closing Tamlil is not taken up again. From then on **Summary** shows 
 saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
 and shows the old Summary until the new one replaces it.
 
-The Transcript of a [shared Recording](#sharing-a-recording-to-tamlil) can be summarized in the same
-way without saving it. **Save to Library** puts the Summary in the new Entry with what you
-said of the Recording, and one that is still being made goes on there. If the Library already
-holds the same audio, its Entry stays as it is. Closing the Recording without saving it stops
-its Summary, and nothing of it is kept.
+The Transcript of a [shared Recording](#sharing-a-recording-to-tamlil) can be summarized in the
+same way without saving it, and the Summary is kept with it. **Save to Library** puts it in the
+new Entry with what you said of the Recording, and one that is still being made goes on there.
+Dismissing the Recording stops its Summary, and nothing of it is kept.
 
 The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app
 ([ADR 0007](docs/adr/0007-download-the-summary-model.md)). Tamlil asks whether to download it
@@ -263,8 +275,7 @@ A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
 ### Playing
 
 Every Recording that Tamlil holds can be played, whether its Transcription is waiting,
-running, finished or ended without a Transcript, and a shared one for as long as it is
-on the screen. The player is below the name and above the text: a button to play and
+running, finished or ended without a Transcript, and whether or not it is saved. The player is below the name and above the text: a button to play and
 pause, a slider that moves to any point between the time played and the total length,
 buttons to skip 15 seconds back or forward, and one that shows the speed and offers
 0.75×, 1×, 1.25×, 1.5× and 2×. The speed applies to every Recording and is remembered.
@@ -278,21 +289,19 @@ button to pause it or play on, and one that stops it and closes the bar. On its 
 that bar is there once the player is scrolled away, so that you can pause where you are
 reading, and its name leads back up to the player. The sheets for a new file, for moving
 and for Tags do not have the bar. Opening another
-Recording changes nothing you hear until you press play there. If a shared Recording is
-on the screen and its text or its Summary is not saved, tapping the name asks before closing
-it.
+Recording changes nothing you hear until you press play there.
 
 Each Recording goes on from where you left it until Tamlil is closed, and then
 starts from the beginning. So does one that you play again after its end.
 
 Playing pauses when you lock the phone or switch to another app, when a call comes
 in, and when headphones are unplugged. It never starts again by itself. Deleting an
-Entry stops it. Closing a shared Recording stops it too, unless you saved it: then
-it plays on from its new Entry.
+Entry or dismissing a Recording stops it. Saving one does not: it plays on from its new
+Entry.
 
 #### Playing from a line
 
-In a finished Transcript, of an Entry or of a shared Recording, tap a line's
+In a finished Transcript, saved or not, tap a line's
 time, in blue, to play from there. With timestamps shown or hidden, touch and hold a line
 and choose **Play from Here**, beside **Copy** in the menu of the selection. It plays
 from the start of the line, and not from the word. If another Recording is playing,
@@ -343,6 +352,9 @@ Transcription failed or was interrupted, until you try it again or delete it.
 - To delete a Folder, swipe its row to the left, or touch and hold it, and choose
   **Delete**. If it holds anything, you choose whether to keep that, which moves it up
   one level, or delete it too.
+
+While something is [not saved](#sharing-a-recording-to-tamlil), the Folders on the main page
+have a heading of their own.
 
 If the list of Folders is ever lost or damaged, every Recording is on the main page. A
 damaged list, or one from a later version of Tamlil, is left as it is, and Folders

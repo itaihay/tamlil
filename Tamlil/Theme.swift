@@ -21,7 +21,7 @@ import UIKit
 enum Theme {
   // MARK: Backgrounds
 
-  /// The page: the Library, an open Entry, a shared Recording.
+  /// The page: the Library, an open Recording.
   static let paper = Color(Palette.paper)
 
   /// What is set off from the page: the background of a sheet and of the About page,
@@ -97,7 +97,7 @@ enum Theme {
   /// The bar or line that shows how far a Transcription or a Summary is.
   static let violetFill = Color(Palette.violetFill)
 
-  /// The band behind the Entry whose Transcription is running.
+  /// The band behind the row of a Recording whose Transcription is running.
   static let violetWash = Color(Palette.violetWash)
 
   /// Behind every Match but the current one. Its text stays `ink`.

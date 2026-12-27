@@ -122,6 +122,59 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     incoming = directory.appending(path: "Incoming", directoryHint: .isDirectory)
   }
 
+  /// Bring `recording` to where the folder `id` is put together, as the audio of that, by
+  /// `moving` it or else by copying it, and return where it is now. `finish(_:with:)` does
+  /// the rest. Nothing is left behind when this throws.
+  func bringIn(_ recording: URL, as id: UUID, moving: Bool) throws -> URL {
+    let files = FileManager.default
+    let staging = staging(of: id)
+    let audio = staging.appending(path: Self.audioName(for: recording))
+    do {
+      try files.createDirectory(at: staging, withIntermediateDirectories: true)
+      if moving {
+        try files.moveItem(at: recording, to: audio)
+      } else {
+        try files.copyItem(at: recording, to: audio)
+      }
+    } catch {
+      removeIncoming(id)
+      throw error
+    }
+    return audio
+  }
+
+  /// Give the folder `id`, which is being put together, its `details`, and move it into place.
+  func finish(_ id: UUID, with details: Details) throws {
+    let files = FileManager.default
+    let staging = staging(of: id)
+    // Replaced and not written over, since it may be linked to the file of another folder.
+    try JSONEncoder().encode(details)
+      .write(to: staging.appending(path: Self.detailsName), options: .atomic)
+    try files.createDirectory(at: complete, withIntermediateDirectories: true)
+    try files.moveItem(at: staging, to: folder(of: id))
+  }
+
+  /// Delete what there is of a folder `id` that is still being put together, if anything.
+  func removeIncoming(_ id: UUID) {
+    try? FileManager.default.removeItem(at: staging(of: id))
+  }
+
+  /// Make a folder `id` with these `details` and all the files that the folder of the same id
+  /// has in `others`, which has them too until it is removed. They take no space twice.
+  ///
+  /// The folder appears complete or, when this throws, not at all.
+  func link<Other>(_ id: UUID, from others: RecordingFiles<Other>, details: Details) throws {
+    defer { removeIncoming(id) }
+    let files = FileManager.default
+    try files.createDirectory(at: incoming, withIntermediateDirectories: true)
+    try files.linkItem(at: others.folder(of: id), to: staging(of: id))
+    try finish(id, with: details)
+  }
+
+  /// Name the audio file of a Recording that arrives as `file`. The extension is kept because
+  /// it helps the system tell the format.
+  static func audioName(for file: URL) -> String { "audio.\(file.pathExtension)" }
+
   /// Delete what was left behind by an addition or a deletion that was cut
   /// short.
   func removeLeftovers() {
@@ -153,26 +206,14 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     try JSONEncoder().encode(details).write(to: detailsFile(of: id), options: .atomic)
   }
 
-  /// Copy `recording` into a new folder `id` with these `details` and, if there
-  /// is one already, the `transcript` that `model` made of it and its `summary`.
+  /// Copy `recording` into a new folder `id` with these `details`.
   ///
   /// The folder appears complete or, when this throws, not at all. Being
   /// asynchronous and bound to no actor, the copying keeps off the main one.
-  func add(
-    _ recording: URL, as id: UUID, details: Details, transcript: Transcript?,
-    by model: ModelID, summary: Summary?
-  ) async throws {
-    let files = FileManager.default
-    let staging = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
-    defer { try? files.removeItem(at: staging) }
-
-    try files.createDirectory(at: staging, withIntermediateDirectories: true)
-    try files.copyItem(at: recording, to: staging.appending(path: details.audioFile))
-    try JSONEncoder().encode(details).write(to: staging.appending(path: Self.detailsName))
-    if let transcript { try write(transcript, by: model, in: staging) }
-    if let summary { try write(summary, in: staging) }
-    try files.createDirectory(at: complete, withIntermediateDirectories: true)
-    try files.moveItem(at: staging, to: folder(of: id))
+  func add(_ recording: URL, as id: UUID, details: Details) async throws {
+    defer { removeIncoming(id) }
+    _ = try bringIn(recording, as: id, moving: false)
+    try finish(id, with: details)
   }
 
   /// Delete the Recording `id`, with its audio, its Transcripts and its Summary.
@@ -182,7 +223,7 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// after that is left for `removeLeftovers()`.
   func remove(_ id: UUID) throws {
     let files = FileManager.default
-    let removed = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
+    let removed = staging(of: id)
     try files.createDirectory(at: incoming, withIntermediateDirectories: true)
     try files.moveItem(at: folder(of: id), to: removed)
     try? files.removeItem(at: removed)
@@ -196,15 +237,10 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// Save the Transcript that `model` made of the Recording `id`, in place of any
   /// that the same model made before.
   func write(_ transcript: Transcript, by model: ModelID, of id: UUID) throws {
-    try write(transcript, by: model, in: folder(of: id))
-  }
-
-  /// Save a Transcript in the folder of a Recording, wherever that is so far.
-  private func write(_ transcript: Transcript, by model: ModelID, in folder: URL) throws {
     let saved = SavedTranscript(
       formatVersion: SavedTranscript.currentFormat, model: model,
       segments: transcript.segments.map(SavedTranscript.SavedSegment.init))
-    let file = transcriptFile(by: model, in: folder)
+    let file = transcriptFile(by: model, in: folder(of: id))
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try JSONEncoder().encode(saved).write(to: file, options: .atomic)
@@ -230,13 +266,7 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
 
   /// Save the Summary of the Recording `id`, in place of any it had.
   func write(_ summary: Summary, of id: UUID) throws {
-    try write(summary, in: folder(of: id))
-  }
-
-  /// Save a Summary in the folder of a Recording, wherever that is so far.
-  private func write(_ summary: Summary, in folder: URL) throws {
-    try JSONEncoder().encode(SavedSummary(summary))
-      .write(to: folder.appending(path: Self.summaryName), options: .atomic)
+    try JSONEncoder().encode(SavedSummary(summary)).write(to: summaryFile(of: id), options: .atomic)
   }
 
   /// Read the Summary of the Recording `id`, or return `nil` when there is none that can be
@@ -274,6 +304,10 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
 
   private static var detailsName: String { "details.json" }
   private static var summaryName: String { "Summary.json" }
+
+  private func staging(of id: UUID) -> URL {
+    incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
+  }
 
   private func folder(of id: UUID) -> URL {
     complete.appending(path: id.uuidString, directoryHint: .isDirectory)

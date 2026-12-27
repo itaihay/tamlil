@@ -1,0 +1,275 @@
+import SwiftUI
+import TamlilCore
+import TamlilEngine
+import UIKit
+
+/// Show one Recording, that of an Entry or an Unsaved Recording: its player, and below it its
+/// Transcript, or where its Transcription stands, with the text recognized so far, and what can
+/// be done about it.
+///
+/// An Unsaved Recording can be saved and dismissed here. Once it is saved, this goes on as the
+/// page of its Entry, with nothing moved.
+struct RecordingScreen: View {
+  let library: Library<SpeechModel>
+  let unsaved: UnsavedRecordings<SpeechModel>
+  let player: Player
+  let id: UUID
+
+  /// The words to open its Transcript or its Summary at, if the person came from a
+  /// search that found them there.
+  let openingWords: OpeningWords?
+
+  /// Whether no other page lies above it, which a sheet of its own would hide.
+  let isOnTop: Bool
+
+  /// Called when the person asks to rename the Entry.
+  let onRename: (Entry) -> Void
+
+  /// Called when the person asks to put Tags on the Entry or take them off.
+  let onTag: () -> Void
+
+  /// Called when the person asks to save the Unsaved Recording, or to dismiss it.
+  let onSave: () -> Void
+  let onDismiss: () -> Void
+
+  /// Where the person was in the live text, for the Transcript to open there when it
+  /// takes the place of that. Of a Recording that is finished already it is the top.
+  @State private var place = ReadingPlace()
+
+  var body: some View {
+    // Looked up in both places here and not in a branch for each, or the page would be made
+    // anew when the Recording is saved.
+    if let open = OpenRecording(id, in: library, or: unsaved),
+      let audio = open.keeper.audio(of: id)
+    {
+      let recording = open.recording
+      let changes: RecordingHeading.Changes? = open.entry.map { entry in
+        RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
+      }
+
+      Group {
+        if let stage = open.stage {
+          TranscriptionPage(
+            name: recording.name, pageTitle: open.pageTitle, stage: stage,
+            player: PlayerView(player: player, recording: open.playable, file: audio),
+            includesTimestamps: recording.options.includesTimestamps, place: $place,
+            cancel: { open.keeper.cancel(id) },
+            tryAgain: recording.canBeTriedAgain ? { open.keeper.tryAgain(id) } : nil
+          ) {
+            OpenHeading(library: library, open: open, changes: changes)
+          }
+        } else {
+          SavedTranscript(
+            library: library, player: player, open: open, audio: audio,
+            openingWords: openingWords, isOnTop: isOnTop, openingPlace: place,
+            changes: changes, onSave: onSave)
+        }
+      }
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          if let changes {
+            // What tapping the name offers, for when it is scrolled away.
+            Menu("More", systemImage: "ellipsis") { ChangeButtons(changes: changes) }
+          } else {
+            Button("Dismiss", systemImage: "trash", action: onDismiss)
+              .tint(Theme.danger)
+          }
+        }
+      }
+      .background(Theme.paper)
+      .noticesAtTop()
+      .navigationBarTitleDisplayMode(.inline)
+    }
+  }
+}
+
+extension OpenRecording {
+  /// What the bar says until the name has been scrolled away. An Entry has nothing to add.
+  fileprivate var pageTitle: String { entry == nil ? "Unsaved Recording" : "" }
+
+  /// That it is not saved, which has to stay in sight.
+  fileprivate var warning: String? { entry == nil ? "Not saved" : nil }
+
+  /// What its page shows in place of a Transcript, or `nil` once it is finished.
+  fileprivate var stage: TranscriptionStage? {
+    switch recording.state {
+    case .waiting: .waiting
+    case .transcribing:
+      .running(TranscriptionUpdate(fraction: recording.progress, text: recording.liveText))
+    case .finished: nil
+    case .failed, .cancelled, .interrupted:
+      if let standing = recording.standing, let symbol = recording.state.symbol {
+        .unfinished(standing, symbol: symbol)
+      } else {
+        nil
+      }
+    }
+  }
+}
+
+/// Show what is known of a Recording as the heading of its page, whatever its
+/// Transcription has come to.
+private struct OpenHeading: View {
+  let library: Library<SpeechModel>
+  let open: OpenRecording
+
+  /// What can be changed about it, or `nil` if it has no Entry.
+  let changes: RecordingHeading.Changes?
+
+  /// When the date was last worded, which decides what today is.
+  @State private var now = Date.now
+
+  var body: some View {
+    RecordingHeading(
+      name: open.recording.name, details: details, tags: open.entry?.tags ?? [],
+      changes: changes
+    )
+    .keepingToday($now)
+  }
+
+  /// When the Recording was added or arrived, how long it is, and its Folder if it is in one,
+  /// or in violet that it is not saved.
+  private var details: Text {
+    let known = Text(
+      open.recording.addedText(in: library.folderName(of: open.id), now: now))
+    guard let warning = open.warning else { return known }
+    let marked = Text(warning)
+      .font(Theme.Style.detailWarning)
+      .foregroundStyle(Theme.violet)
+    return Text("\(known)\(detailSeparator)\(marked)")
+  }
+}
+
+/// Show the page of a finished Recording: its Transcript, which is read from disk once, below
+/// what is known of the Recording, with its Summary a tap away, and a button that saves it if
+/// it is not saved.
+private struct SavedTranscript: View {
+  let library: Library<SpeechModel>
+  let player: Player
+  let open: OpenRecording
+
+  /// Where the audio of the Recording is.
+  let audio: URL
+
+  let openingWords: OpeningWords?
+
+  /// Whether no other page lies above it.
+  let isOnTop: Bool
+
+  let openingPlace: ReadingPlace
+  let changes: RecordingHeading.Changes?
+  let onSave: () -> Void
+
+  @State private var transcript: Transcript?
+  @State private var isUnreadable = false
+  @State private var isShowingSummary = false
+
+  /// Whether the Summary was shown for the words that a search found in it.
+  @State private var hasOpenedAtWords = false
+
+  /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
+  @State private var position = ScrollPosition(idType: Int.self)
+
+  private var isSaved: Bool { open.entry != nil }
+
+  var body: some View {
+    Group {
+      if let transcript {
+        view(of: transcript)
+          .sheet(isPresented: $isShowingSummary) {
+            SummarySheet(source: open, words: writtenWords) { isShowingSummary = false }
+          }
+          .onAppear {
+            // Once, and not again on coming back from what was opened above this page.
+            guard writtenWords != nil, !hasOpenedAtWords else { return }
+            hasOpenedAtWords = true
+            isShowingSummary = isOnTop
+          }
+      } else {
+        ReadingPage(
+          name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
+          player: PlayerView(player: player, recording: open.playable, file: audio),
+          leaveText: {}, position: $position
+        ) {
+          heading
+        } underHeading: {
+          EmptyView()
+        } content: {
+          if isUnreadable {
+            EmptyPage(
+              title: "The saved transcript couldn't be read",
+              symbol: "exclamationmark.triangle",
+              advice: isSaved
+                ? "The recording itself is still in the Library."
+                : "The recording itself is still there, and can be played.",
+              symbolColor: Theme.warning)
+          }
+        }
+      }
+    }
+    .onChange(of: isOnTop) {
+      if !isOnTop { isShowingSummary = false }
+    }
+    .onAppear {
+      guard transcript == nil else { return }
+      transcript = open.keeper.transcript(of: open.id)
+      isUnreadable = transcript == nil
+    }
+  }
+
+  /// The words to search the Transcript for from the start, if any.
+  private var spokenWords: String? {
+    if case .spoken(let words) = openingWords { words } else { nil }
+  }
+
+  /// The words to show the Summary for from the start, if any.
+  private var writtenWords: SearchWords? {
+    if case .written(let words) = openingWords { SearchWords(words) } else { nil }
+  }
+
+  /// Show the `transcript` with what can be done beside Copy and Share.
+  ///
+  /// It is one view whether or not the Recording is saved, for the person to stay where they
+  /// are in the text.
+  private func view(of transcript: Transcript) -> some View {
+    let offersSummary = open.keeper.canSummarize && !transcript.segments.isEmpty
+    return TranscriptView(
+      name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
+      transcript: transcript, player: player, recording: open.playable, file: audio,
+      includesTimestamps: open.recording.options.includesTimestamps, openingWords: spokenWords,
+      openingPlace: openingPlace,
+      includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
+      hasActions: offersSummary || !isSaved
+    ) {
+      heading
+    } actions: {
+      if !isSaved {
+        Button(action: onSave) {
+          BarButtonLabel(
+            title: "Save to Library", symbol: "square.and.arrow.down",
+            // Beside the button for the Summary, all of it would push Share out of the bar.
+            shortTitle: offersSummary ? "Save" : nil)
+        }
+        .buttonStyle(ProminentButtonStyle())
+      }
+      if offersSummary {
+        Button {
+          isShowingSummary = true
+        } label: {
+          if isSaved {
+            BarButtonLabel(title: "Summary", symbol: "list.bullet.clipboard")
+          } else {
+            // A symbol alone, as Copy and Share are here, for want of room.
+            Label("Summary", systemImage: "list.bullet.clipboard")
+              .labelStyle(.iconOnly)
+          }
+        }
+        .disabled(!open.recording.canBeSummarized)
+      }
+    }
+  }
+
+  private var heading: some View {
+    OpenHeading(library: library, open: open, changes: changes)
+  }
+}

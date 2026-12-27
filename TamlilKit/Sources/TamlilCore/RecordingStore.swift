@@ -154,6 +154,38 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
     summaries[id]?.work.cancel()
   }
 
+  /// Let go of the Recording `id`, which is in another store by now. If its files cannot be
+  /// removed they are the next time it is opened, since that store has one of the same id.
+  func letGo(of id: UUID) {
+    records.removeAll { $0.id == id }
+    summaries[id] = nil
+    try? files.remove(id)
+  }
+
+  /// Take over the Recording `id` from another store, with its audio, its Transcripts, its
+  /// Summary and whatever is being done about that, and these `details`. It plays on if it is
+  /// playing.
+  ///
+  /// It is here before it is gone from there, on disk too, so that it is never lost.
+  ///
+  /// - Throws: When it could not be written. Nothing has changed then.
+  func takeOver<Other>(
+    _ id: UUID, from other: RecordingStore<R, Other>, as details: Details
+  ) throws {
+    guard let former = other.record(id) else { return }
+    try files.link(id, from: other.files, details: details)
+    insert(
+      Record(
+        id: id, details: details, hasSummary: former.hasSummary,
+        summaryStage: former.summaryStage))
+    if let (work, request) = other.summaries[id], let writer {
+      follow(work, for: request, by: writer.model, of: id)
+    }
+    player?.handOver(
+      other.playable(id), to: playable(id), in: files.audio(of: id, details: details))
+    other.letGo(of: id)
+  }
+
   private func update(_ id: UUID, _ change: (inout Record) -> Void) {
     guard let index = records.firstIndex(where: { $0.id == id }) else { return }
     change(&records[index])
@@ -308,19 +340,6 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails> 
       case .failure(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
       }
     }
-  }
-
-  /// Make all that `unsaved` holds, and what it is having made, that of the new Recording
-  /// `id`, with which the Summary `written` was saved.
-  func takeOver(_ unsaved: UnsavedSummary, for id: UUID, written: Summary?) {
-    update(id) { $0.hasSummary = written != nil }
-    // It may have been finished while the audio was copied.
-    if let summary = unsaved.summary, summary != written { keep(summary, of: id) }
-    if unsaved.stage != .idle { update(id) { $0.summaryStage = unsaved.stage } }
-    if let (work, request) = unsaved.making {
-      follow(work, for: request, by: unsaved.model, of: id)
-    }
-    unsaved.handOver(to: id)
   }
 
   /// Save `summary` as that of the Recording `id`, in place of any it had.

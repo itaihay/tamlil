@@ -7,21 +7,9 @@ import UniformTypeIdentifiers
 /// Show the Library, place by place, and let a person add a Recording to it from
 /// Files, choosing the options for its Transcription first, sort it into
 /// Folders, put Tags on Entries and list those that share them, search a place, or
-/// rename or delete an Entry, a Folder or a Tag.
+/// rename or delete an Entry, a Folder or a Tag. A Recording that was shared and is not saved
+/// can be saved or dismissed.
 struct LibraryScreen: View {
-  /// Something the person has to be told about a file they added, about Entries
-  /// and Folders they wanted to delete or move, or about a Tag they wanted to
-  /// change.
-  private struct Notice: Identifiable {
-    let id = UUID()
-
-    /// The name of the file or, if there is none, of the Entry, Folder or Tag.
-    /// It is empty when several things are concerned.
-    let name: String
-
-    let reason: NoticeReason
-  }
-
   /// What the person is giving a name in the dialog, as it was when that opened.
   private enum Naming {
     case entry(Entry)
@@ -54,11 +42,14 @@ struct LibraryScreen: View {
     case contents(Set<LibraryContent>, Deletion, name: String?)
     /// A Tag, which goes from every Entry and takes none with it.
     case tag(Tag)
+    /// An Unsaved Recording with text to lose.
+    case unsaved(UnsavedRecording.ID, Dismissal)
 
     var question: String {
       switch self {
       case .contents(_, let deletion, let name): deletion.question(naming: name)
       case .tag(let tag): "Remove \(quoted(tag.name))?"
+      case .unsaved(_, let dismissal): dismissal.question
       }
     }
   }
@@ -94,28 +85,32 @@ struct LibraryScreen: View {
   }
 
   let library: Library<SpeechModel>
+  let unsaved: UnsavedRecordings<SpeechModel>
   let player: Player
 
   /// The speech model, without which nothing starts.
   let loader: ModelLoader<Transcriber<SpeechModel>>
 
-  /// Whether another screen lies above this one, which the files picker would
-  /// hide. A file still on its way into the Library by then is dropped, unless
-  /// its Transcription was already started.
-  let isCovered: Bool
-
   /// What the person has to be told about an Entry that kept its old name, for
   /// the main screen to show, since they may be on any screen of the Library.
   @Binding var renameFailure: String?
 
-  /// The Entry the person has just jumped to, from this screen or from the
-  /// Transcript of a shared Recording. Setting it is what shows the Entry in
-  /// the list, and it is set back to `nil` a moment later.
+  /// What could not be done with an Unsaved Recording, for the main screen to show, since
+  /// they may be on its page or in the list.
+  @Binding var unsavedNotices: [Notice]
+
+  /// The Entry the person has just jumped to, from this screen or from a notice. Setting it is
+  /// what shows the Entry in the list, and it is set back to `nil` a moment later.
   @Binding var highlighted: Entry.ID?
 
-  /// Set to an Entry to open its screen above whatever is open here, for the
+  /// Set to a Recording to open its page above whatever is open here, for the
   /// person who asks for what is playing. It is set back to `nil` at once.
-  @Binding var entryToOpen: Entry.ID?
+  @Binding var recordingToOpen: UUID?
+
+  /// Set to a Recording that was just shared, to open its page whatever the person is doing.
+  /// Nothing is lost by that but a choice that was not made yet. It is set back to `nil` at
+  /// once.
+  @Binding var arrived: UnsavedRecording.ID?
 
   /// Called when the person goes on to add a file.
   let onAddFile: () -> Void
@@ -154,7 +149,7 @@ struct LibraryScreen: View {
   /// it is closing. So there are two alike, which take turns.
   @State private var isNamingAgain = false
 
-  /// The Folders that are open, one inside the other, and the Entry that is, if
+  /// The Folders that are open, one inside the other, and the Recording that is, if
   /// any.
   @State private var path: [OpenPage] = []
 
@@ -187,7 +182,7 @@ struct LibraryScreen: View {
   /// which would otherwise lose its name while it disappears.
   @State private var deletionCandidate: DeletionCandidate?
 
-  /// The Folder that is open, perhaps below an Entry, or `nil` on the main page.
+  /// The Folder that is open, perhaps below a Recording, or `nil` on the main page.
   private var openPlace: Folder.ID? {
     path.compactMap { page in
       if case .folder(let id) = page { id } else { nil }
@@ -201,10 +196,9 @@ struct LibraryScreen: View {
       || moving != nil || tagging != nil
   }
 
-  /// Whether the sheet of a picked file or another screen lies above the list, where a dialog
-  /// about what is in it would have no place. A menu opened before that may
-  /// still ask for one.
-  private var isListHidden: Bool { isCovered || offered != nil }
+  /// Whether the sheet of a picked file lies above the list, where a dialog about what is in it
+  /// would have no place. A menu opened before that may still ask for one.
+  private var isListHidden: Bool { offered != nil }
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -212,11 +206,15 @@ struct LibraryScreen: View {
         .navigationDestination(for: OpenPage.self) { page in
           switch page {
           case .folder(let id): placeScreen(for: id)
-          case .entry(let id, let openingWords):
-            EntryScreen(
-              library: library, player: player, id: id, openingWords: openingWords,
-              isCovered: isCovered,
-              onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) })
+          case .recording(let id, let openingWords):
+            RecordingScreen(
+              library: library, unsaved: unsaved, player: player, id: id,
+              openingWords: openingWords, isOnTop: path.last == page,
+              onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) },
+              onSave: { save(id) }, onDismiss: { startDismissing(id) }
+            )
+            // One that arrives takes the place of another, and is a page of its own.
+            .id(id)
           case .about: AboutScreen(loader: loader, usesSummaryModel: library.canSummarize)
           case .guide(let guide): GuideScreen(guide: guide)
           }
@@ -254,6 +252,8 @@ struct LibraryScreen: View {
         }
       case .tag(let tag):
         Button("Remove", role: .destructive) { remove(tag) }
+      case .unsaved(let id, _):
+        Button("Dismiss", role: .destructive) { dismiss(id) }
       }
       Button("Cancel", role: .cancel) {}
     } message: { candidate in
@@ -288,23 +288,9 @@ struct LibraryScreen: View {
       )
     }
     .onChange(of: isListHidden) {
-      // The keyboard of a search, here or in an open Entry, would stay above
-      // whatever covers it.
+      // The keyboard of a search would stay above the sheet.
       guard isListHidden else { return }
-      UIApplication.shared.sendAction(
-        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-    .onChange(of: isCovered) {
-      guard isCovered else { return }
-      isChoosing = false
-      checking = nil
-      offered = nil
-      isNaming = false
-      isNamingAgain = false
-      isConfirmingDeletion = false
-      isConfirmingJoining = false
-      moving = nil
-      tagging = nil
+      putKeyboardAway()
     }
     .onChange(of: library.tags.map(\.id)) { _, remaining in
       picked.formIntersection(remaining)
@@ -316,10 +302,7 @@ struct LibraryScreen: View {
         // What is selected may be in Folders, out of sight from then on.
         isSelecting = false
       }
-      // Nothing may lead to an Entry that was deleted, or go on showing it.
-      path.removeAll { page in
-        if case .entry(let id, _) = page { !remaining.contains(id) } else { false }
-      }
+      leaveWhatIsGone()
       selection = selection.filter { content in
         if case .entry(let id) = content { remaining.contains(id) } else { true }
       }
@@ -338,19 +321,34 @@ struct LibraryScreen: View {
         isConfirmingDeletion = false
       }
     }
+    .onChange(of: unsaved.recordings.map(\.id)) { leaveWhatIsGone() }
     .onChange(of: path) { isSelecting = false }
-    .onChange(of: entryToOpen) {
-      guard let entry = entryToOpen else { return }
-      entryToOpen = nil
+    .onChange(of: recordingToOpen) {
+      guard let recording = recordingToOpen else { return }
+      recordingToOpen = nil
       // These would stay above it. As when a Recording is shared, nothing changes.
       offered = nil
       moving = nil
       tagging = nil
-      open(entry)
+      open(recording)
+    }
+    .onChange(of: arrived, initial: true) {
+      guard let recording = arrived else { return }
+      arrived = nil
+      closeWhatIsPresented()
+      putKeyboardAway()
+      // It takes the place of the one before, or there would be a page to leave for each when
+      // several are shared one after another.
+      if case .recording(let id, _)? = path.last,
+        !library.entries.contains(where: { $0.id == id })
+      {
+        path.removeLast()
+      }
+      open(recording)
     }
     .onChange(of: highlighted) {
       // The Entry is shown in the list of the place it is in, which may not be
-      // open, or be covered by another Entry, or be left out by a search or for
+      // open, or be covered by a page, or be left out by a search or for
       // want of the picked Tags.
       guard let highlighted else { return }
       endSearch()
@@ -370,7 +368,7 @@ struct LibraryScreen: View {
   /// List what is in `place`.
   private func placeScreen(for place: Folder.ID?) -> some View {
     PlaceScreen(
-      library: library, place: place, notices: shownNotices, isHidden: isCovered,
+      library: library, unsaved: unsaved, place: place, notices: shownNotices,
       highlighted: highlighted,
       results: place == openPlace ? library.searchResults : nil,
       typed: whileOpen(place, $typed, otherwise: ""),
@@ -407,28 +405,13 @@ struct LibraryScreen: View {
   /// did before, and why nothing starts while the speech model is not there.
   private var shownNotices: [NoticeContent] {
     var shown = notices.map { notice in
-      NoticeContent(
-        id: notice.id.uuidString,
-        text: notice.reason.text(
-          about: notice.name, entryName: notice.reason.entry.flatMap(entry)?.name),
-        remedy: jumpToEntry(from: notice),
-        dismiss: { dismiss(notice) })
+      notice.content(in: library, jump: { highlighted = $0 }, dismiss: { dismiss(notice) })
     }
     if let text = loader.status.notice {
       let kind: NoticeContent.Kind = loader.status == .failed ? .problem : .underway
       shown.append(NoticeContent(id: "model: \(text)", text: text, kind: kind))
     }
     return shown
-  }
-
-  /// Offer to show the Entry that already holds the file `notice` is about, if it is
-  /// about one.
-  private func jumpToEntry(from notice: Notice) -> NoticeContent.Remedy? {
-    guard case .alreadySaved(let existing) = notice.reason else { return nil }
-    return NoticeContent.Remedy(title: "Jump to Entry") {
-      dismiss(notice)
-      highlighted = existing
-    }
   }
 
   /// Whether a search is on that has found nothing yet, not even for the words before.
@@ -459,16 +442,84 @@ struct LibraryScreen: View {
 
   private func entry(_ id: Entry.ID) -> Entry? { library.entries.first { $0.id == id } }
 
-  /// Open the screen of the Entry `id`, or go back to it if it is open below
+  /// Open the page of the Recording `id`, or go back to it if it is open below
   /// another, so that going back from it leads to where the person was.
-  private func open(_ id: Entry.ID) {
+  private func open(_ id: UUID) {
     let index = path.lastIndex { page in
-      if case .entry(id, _) = page { true } else { false }
+      if case .recording(id, _) = page { true } else { false }
     }
     if let index {
       path.removeSubrange((index + 1)...)
     } else {
-      path.append(.entry(id, openingWords: nil))
+      path.append(.recording(id, openingWords: nil))
+    }
+  }
+
+  /// Close every sheet and dialog, the files picker included, and drop a file that is being
+  /// looked at. Nothing changes that the person had not settled yet. A file still on its way
+  /// into the Library goes on.
+  private func closeWhatIsPresented() {
+    isChoosing = false
+    checking = nil
+    offered = nil
+    isNaming = false
+    isNamingAgain = false
+    isConfirmingDeletion = false
+    isConfirmingJoining = false
+    moving = nil
+    tagging = nil
+  }
+
+  private func putKeyboardAway() {
+    UIApplication.shared.sendAction(
+      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+  }
+
+  /// Close the page of any Recording that was deleted or dismissed, for nothing to go on
+  /// showing it. One that was saved is still there, as an Entry.
+  private func leaveWhatIsGone() {
+    path.removeAll { page in
+      guard case .recording(let id, _) = page else { return false }
+      return OpenRecording(id, in: library, or: unsaved) == nil
+    }
+  }
+
+  // MARK: - Unsaved Recordings
+
+  /// Save the Unsaved Recording `id`, whose page goes on as that of its Entry, or say why it is
+  /// not saved.
+  private func save(_ id: UnsavedRecording.ID) {
+    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
+    unsavedNotices.removeAll { $0.reason != .notKept }
+    Task {
+      switch await unsaved.save(id) {
+      case .added: AccessibilityNotification.Announcement("Saved to Library").post()
+      case .alreadySaved(let entry):
+        unsavedNotices.append(Notice(name: recording.name, reason: .alreadySaved(entry.id)))
+      case .failed(let failure):
+        unsavedNotices.append(Notice(name: recording.name, reason: .notSaved(id, failure)))
+      case nil: break
+      }
+    }
+  }
+
+  /// Dismiss the Unsaved Recording `id`, after asking if there is text to lose.
+  private func startDismissing(_ id: UnsavedRecording.ID) {
+    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
+    if let dismissal = recording.dismissal {
+      confirmDeletion(of: .unsaved(id, dismissal))
+    } else {
+      dismiss(id)
+    }
+  }
+
+  private func dismiss(_ id: UnsavedRecording.ID) {
+    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
+    unsavedNotices.removeAll { $0.reason != .notKept }
+    do {
+      try withSystemAnimation { try unsaved.dismiss(id) }
+    } catch {
+      unsavedNotices.append(Notice(name: recording.name, reason: .notDismissed(id)))
     }
   }
 
@@ -476,7 +527,7 @@ struct LibraryScreen: View {
   private func handle(_ request: LibraryRequest, in place: Folder.ID?) {
     switch request {
     case .about:
-      // The menu may have been opened before another screen covered the list.
+      // The menu may have been opened before the sheet of a file covered the list.
       if !isListHidden { path.append(.about) }
     case .addFile: chooseFile(for: place)
     case .newFolder: startNaming(.newFolder(in: place))
@@ -489,6 +540,7 @@ struct LibraryScreen: View {
       if name(of: content) != nil { confirmDeletion(of: [content]) }
     case .move(let content): startMoving([content], from: place)
     case .tag(let id): startTagging([id])
+    case .dismiss(let id): startDismissing(id)
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
     case .moveSelection: startMoving(selection, from: place)
@@ -549,6 +601,7 @@ struct LibraryScreen: View {
     case .tag(let tag):
       "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
         + "recording is deleted."
+    case .unsaved(_, let dismissal): dismissal.explanation
     }
   }
 

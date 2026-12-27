@@ -33,10 +33,9 @@ public struct Standing: Equatable, Sendable {
     explanation: "You can close this and use Tamlil meanwhile. The summary is saved with the "
       + "recording.")
 
-  /// A Summary that is being made of a Recording which is not in the Library.
-  public static let summarizingUnsaved = Standing(
-    title: "Summarizing…",
-    explanation: "You can close this meanwhile. The summary is lost if the recording isn't saved.")
+  /// A file that cannot be read as audio.
+  public static let unreadable = Standing(
+    title: "Transcription failed", explanation: TranscriptionFailure.unreadableRecording.message)
 
   /// All of it as VoiceOver reads it out when the page opens, with how far a running
   /// Transcription is.
@@ -48,10 +47,10 @@ public struct Standing: Equatable, Sendable {
 }
 
 extension Entry.State {
-  /// What the page of an Entry in this state says, or `nil` for a finished one, which has
+  /// What the page of a Recording in this state says, or `nil` for a finished one, which has
   /// its Transcript to show.
   ///
-  /// Why a Transcription failed is not kept with the Entry, so it is not told.
+  /// Why a Transcription failed is not kept with the Recording, so it is not told.
   public var standing: Standing? {
     switch self {
     case .waiting: .waiting
@@ -70,26 +69,8 @@ extension Entry.State {
   }
 }
 
-extension TranscriptionFailure {
-  /// What the page of a Recording that is not in the Library says after this failure, in
-  /// the words of `message`.
-  ///
-  /// It does not call the Recording safe, since nothing keeps it.
-  public var standing: Standing {
-    switch self {
-    case .interrupted:
-      // Its sentence has a heading of its own.
-      Standing(
-        title: "Transcription was interrupted",
-        explanation: "Open Tamlil to transcribe this recording.")
-    case .unreadableRecording, .modelUnavailable, .alreadyTranscribing:
-      Standing(title: "Transcription failed", explanation: message)
-    }
-  }
-}
-
 extension Standing {
-  /// Say what happened to the Transcription of an Entry, whose Recording is kept.
+  /// Say what happened to the Transcription of a Recording that is kept.
   fileprivate static func unfinished(_ title: String, because reason: String) -> Standing {
     Standing(
       title: title,

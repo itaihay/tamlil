@@ -1,0 +1,121 @@
+import Foundation
+
+/// What a list and a page show of a Recording that Tamlil keeps, whether it is in an Entry or
+/// an Unsaved Recording.
+public protocol KeptRecording: Identifiable, Sendable where ID == UUID {
+  var name: String { get }
+
+  /// When it was added or, if it was shared and is not saved, when it arrived.
+  var dateAdded: Date { get }
+
+  /// How long it is in seconds, or `nil` if that is not known.
+  var length: TimeInterval? { get }
+
+  /// The first words of its Transcript, more than fit on one line of a list, or `nil`
+  /// while it has none or when nothing was said in it.
+  var openingLine: String? { get }
+
+  var state: Entry.State { get }
+
+  /// The fraction processed so far, from 0 to 1, which means something only while the state
+  /// is `transcribing`.
+  var progress: Double { get }
+
+  /// The text recognized so far, which is empty unless the state is `transcribing`.
+  var liveText: LiveText { get }
+
+  /// What was chosen for its Transcription and its Transcript.
+  var options: TranscriptionOptions { get }
+
+  /// Whether it has a Summary, which `RecordingKeeper.summary(of:)` reads.
+  var hasSummary: Bool { get }
+
+  /// What is being done about its Summary, apart from where its Transcription stands.
+  var summaryStage: SummaryStage { get }
+
+  /// What its page says in place of a Transcript, or `nil` once there is one.
+  var standing: Standing? { get }
+
+  /// Whether its Transcription ended without a Transcript, and so can be
+  /// tried again.
+  var canBeTriedAgain: Bool { get }
+}
+
+extension KeptRecording {
+  /// The words for where its Transcription stands, or `nil` once it is finished,
+  /// which is nothing to look at.
+  public var stateText: String? {
+    switch state {
+    case .waiting: "Waiting"
+    case .transcribing: "Running \(progressText)"
+    case .finished: nil
+    case .failed: "Failed"
+    case .cancelled: "Cancelled"
+    case .interrupted: "Interrupted"
+    }
+  }
+
+  /// The words for what is being done about its Summary or why it did not come about, or `nil`
+  /// when there is nothing to say. The person knows of one that they cancelled.
+  public var summaryText: String? {
+    switch summaryStage {
+    case .waiting: "Waiting to be summarized"
+    case .making(let update): "Summarizing \(percentageText(update.fraction))"
+    case .ended(.interrupted): "Summary interrupted"
+    case .ended(.notWritten), .ended(.notSaved), .ended(.noText), .ended(.modelMissing):
+      "Summary failed"
+    case .idle, .ended(.cancelled): nil
+    }
+  }
+
+  /// When it was added and, if that is known, how long it is, with `folderName` if that is to
+  /// be said too. `now` decides what today is.
+  public func addedText(in folderName: String? = nil, now: Date) -> String {
+    TamlilCore.addedText(dateAdded, length: length, folderName: folderName, now: now)
+  }
+
+  /// Its `progress` as a percentage.
+  public var progressText: String { percentageText(progress) }
+
+  /// Whether its Transcription is still to come or still running, and will
+  /// end without the person doing anything more.
+  public var isUnderway: Bool { state.isUnderway }
+
+  /// Whether a Summary can be made of it: it has a Transcript, with speech in it.
+  public var canBeSummarized: Bool { state == .finished && openingLine != nil }
+}
+
+/// Whoever keeps Recordings, the Library or `UnsavedRecordings`, and does for each what its
+/// page asks.
+@MainActor
+public protocol RecordingKeeper: AnyObject {
+  /// Whether there is anything to write Summaries with.
+  var canSummarize: Bool { get }
+
+  /// Return where the audio of the Recording `id` is, or `nil` if it is not kept here.
+  func audio(of id: UUID) -> URL?
+
+  /// Read the Transcript of the Recording `id`, or return `nil` if it has none that
+  /// can be read.
+  func transcript(of id: UUID) -> Transcript?
+
+  /// Show the Transcript of the Recording `id` with or without timestamps from now on.
+  func includeTimestamps(_ included: Bool, in id: UUID)
+
+  /// Stop the Transcription of the Recording `id`, or skip its turn.
+  func cancel(_ id: UUID)
+
+  /// Transcribe the Recording `id` again, next in turn, if its Transcription ended without a
+  /// Transcript.
+  func tryAgain(_ id: UUID)
+
+  /// Read the Summary of the Recording `id`, or return `nil` if it has none that can be read.
+  func summary(of id: UUID) -> Summary?
+
+  /// Make a Summary of the Recording `id` from its Transcript, helped by what the person
+  /// wrote of it in `description`, if anything.
+  func summarize(_ id: UUID, description: String?)
+
+  /// Stop making the Summary of the Recording `id`, or skip its turn.
+  func cancelSummary(_ id: UUID)
+}
