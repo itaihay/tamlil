@@ -243,9 +243,11 @@ downloaded. For as long as the model is not on the phone, **Summary** offers the
 instead of a Summary. It is only ever downloaded on Wi-Fi, and never over cellular or a
 personal hotspot: elsewhere it waits, and starts by itself once there is Wi-Fi.
 
-Keep Tamlil open during the download. The phone does not lock by itself meanwhile, and
-**Summary** and **About** show how far it is. If it is cut off, it goes on from there when you
-come back. **Cancel Download** deletes what has arrived. Every file is checked before it is
+The download goes on when you switch to another app or lock the phone, and the system shows
+its progress meanwhile, as for a Transcription. If the system ends it early, or you stop it
+there, it goes on from the same place when you come back to Tamlil. **Summary** and **About**
+show how far it is, and the phone does not lock by itself while Tamlil is open. **Cancel
+Download** ends it for good and deletes what has arrived. Every file is checked before it is
 used, and after that no internet is needed.
 
 ### Playing

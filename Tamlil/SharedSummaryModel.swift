@@ -15,7 +15,10 @@ enum SharedSummaryModel {
     values.isExcludedFromBackup = true
     try? directory.setResourceValues(values)
     let folder = directory
-    return ModelDownload(.summary, in: folder, from: NetworkModelSource()) {
+    return ModelDownload(
+      .summary, in: folder, from: NetworkModelSource(),
+      scheduler: ContinuedProcessingScheduler.download
+    ) {
       try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         .volumeAvailableCapacityForImportantUsage
     }

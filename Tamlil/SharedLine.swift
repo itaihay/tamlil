@@ -15,7 +15,7 @@ enum SharedLine {
   /// rather than reading a second copy of the weights.
   static let loader = ModelLoader { try Transcriber(recognizer: SpeechModel.bundled()) }
 
-  static let line: Line<SpeechModel> = Line(scheduler: ContinuedProcessingScheduler.shared) {
+  static let line: Line<SpeechModel> = Line(scheduler: ContinuedProcessingScheduler.line) {
     await loader.load()
     guard let transcriber = loader.model else { throw TranscriptionFailure.modelUnavailable }
     return transcriber

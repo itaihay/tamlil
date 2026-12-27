@@ -5,20 +5,30 @@ import TamlilCore
 /// Obtain background tasks from the system as `BGContinuedProcessingTask`s,
 /// which start in the foreground and may carry on after the app is left.
 ///
-/// There is one for the whole process, because the system kills an app that
-/// registers the same identifier twice.
+/// There is one of each kind for the whole process, because the system kills an app
+/// that registers the same identifier twice.
 @MainActor
 final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
-  static let shared = ContinuedProcessingScheduler()
+  /// For Transcriptions, and for Summaries being made.
+  static let line = ContinuedProcessingScheduler(
+    "transcription", title: "Working on your recordings", subtitle: "The text will be in Tamlil.")
 
-  /// The identifier that `Info.plist` permits. The system requires it to
+  /// For the download of the summary model.
+  static let download = ContinuedProcessingScheduler(
+    "download", title: "Downloading the summary model", subtitle: "Tamlil uses Wi-Fi only.")
+
+  /// The identifier, which `Info.plist` has to permit. The system requires it to
   /// start with the bundle's own.
-  static let identifier = (Bundle.main.bundleIdentifier ?? "") + ".transcription"
+  let identifier: String
+
+  /// What the system shows the person beside the progress.
+  private let title: String
+  private let subtitle: String
 
   /// Whether the system accepted the launch handler, which is registered the
   /// first time this is asked.
   private(set) lazy var isRegistered = BGTaskScheduler.shared.register(
-    forTaskWithIdentifier: Self.identifier, using: .main
+    forTaskWithIdentifier: identifier, using: .main
   ) { [weak self] task in
     guard let task = task as? BGContinuedProcessingTask else {
       task.setTaskCompleted(success: false)
@@ -30,7 +40,11 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
   /// Who receives the task that was last requested.
   private var launch: (@MainActor (any BackgroundTask) -> Void)?
 
-  private init() {}
+  private init(_ name: String, title: String, subtitle: String) {
+    identifier = (Bundle.main.bundleIdentifier ?? "") + "." + name
+    self.title = title
+    self.subtitle = subtitle
+  }
 
   /// Ask for a task, letting it start later if the system has no room now.
   ///
@@ -45,8 +59,7 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
     guard isRegistered else { return refusal() }
     self.launch = launch
     let request = BGContinuedProcessingTaskRequest(
-      identifier: Self.identifier, title: "Working on your recordings",
-      subtitle: "The text will be in Tamlil.")
+      identifier: identifier, title: title, subtitle: subtitle)
     request.strategy = .queue
     // The system may answer on any queue, and long after this returns.
     BGTaskScheduler.shared.submitTaskRequest(request) { @Sendable error in
@@ -56,7 +69,7 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
   }
 
   func withdraw() {
-    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
+    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
   }
 }
 

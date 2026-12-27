@@ -11,7 +11,8 @@ import Testing
     let permitted = try #require(
       Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])
 
-    #expect(permitted == [ContinuedProcessingScheduler.identifier])
-    #expect(ContinuedProcessingScheduler.shared.isRegistered)
+    let schedulers = [ContinuedProcessingScheduler.line, .download]
+    #expect(permitted == schedulers.map(\.identifier))
+    for scheduler in schedulers { #expect(scheduler.isRegistered) }
   }
 }

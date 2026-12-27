@@ -25,6 +25,9 @@ public enum ModelDownloadState: Equatable, Sendable {
 public enum ModelDownloadFailure: Error, Equatable, Sendable {
   case connectionLost
 
+  /// The system ended it in the background, or the person did in the system's interface.
+  case interrupted
+
   /// A file did not hold what it should, and was deleted.
   case damaged
 
@@ -38,6 +41,7 @@ public enum ModelDownloadFailure: Error, Equatable, Sendable {
   public var message: String {
     switch self {
     case .connectionLost: "The connection was lost. What has arrived is kept."
+    case .interrupted: "The download was interrupted. What has arrived is kept."
     case .damaged: "The download was damaged, and the damaged part was deleted."
     case .noSpace(let needed, let free):
       "There isn't enough free space on this iPhone. The download needs "
@@ -53,6 +57,9 @@ public enum ModelDownloadFailure: Error, Equatable, Sendable {
 /// What has arrived outlasts the app, so that no byte is fetched twice, and nothing is used
 /// before the whole model is there and checked. While another version is on its way, the one
 /// that is there stays in use.
+///
+/// It goes on when the person leaves the app, for as long as the system allows, and takes up
+/// what is left when they come back.
 ///
 /// It knows nothing about what the model is for.
 @MainActor
@@ -76,6 +83,12 @@ public final class ModelDownload {
   @ObservationIgnored private let source: any ModelSource
   @ObservationIgnored private let freeSpace: @Sendable () -> Int64?
 
+  /// What keeps it going once the app is left, or `nil` if nothing does.
+  @ObservationIgnored private let continued: ContinuedWork?
+
+  /// Its part in that, for as long as it is downloading.
+  @ObservationIgnored private var member: ContinuedWork.Member?
+
   /// What follows whether there is Wi-Fi, once `start()` was called.
   @ObservationIgnored private var watch: Task<Void, Never>?
 
@@ -90,13 +103,16 @@ public final class ModelDownload {
   /// its own. Nothing is fetched before `start()`.
   ///
   /// `freeSpace` returns how many bytes the phone has room for, or `nil` if it cannot tell.
+  /// `scheduler` gives leave to go on in the background, for this download alone.
   public init(
     _ model: PinnedModel, in directory: URL, from source: any ModelSource,
+    scheduler: (any BackgroundTaskScheduler)? = nil,
     freeSpace: @escaping @Sendable () -> Int64?
   ) {
     self.model = model
     self.source = source
     self.freeSpace = freeSpace
+    continued = scheduler.map { ContinuedWork(scheduler: $0) }
     let folder = ModelFolder(directory: directory, model: model)
     let downloaded = folder.downloaded()
     let isWanted = folder.isWanted()
@@ -160,11 +176,14 @@ public final class ModelDownload {
     if case .failed = state { proceed() }
   }
 
-  /// Go on if the connection was lost, as it is when the app was left for a while.
+  /// Go on if it was cut off, as it may be when the app was left for a while.
   ///
   /// Call it whenever the app comes to the foreground.
   public func returnedToForeground() {
-    if state == .failed(.connectionLost) { proceed() }
+    switch state {
+    case .failed(.connectionLost), .failed(.interrupted): proceed()
+    default: continued?.returnedToForeground()
+    }
   }
 
   private func keep(isWanted: Bool) {
@@ -181,7 +200,7 @@ public final class ModelDownload {
         stop()
         state = .waitingForWiFi
       }
-    // The rest is for the person to do something about first.
+    // The rest is for the person to do something about first, or to come back for.
     case .waitingForWiFi, .failed(.connectionLost): proceed()
     case .failed: break
     }
@@ -199,7 +218,9 @@ public final class ModelDownload {
     let folder = folder
     let source = source
     let freeSpace = freeSpace
-    state = .downloading(folder.fractionArrived)
+    let fractionBefore = folder.fractionArrived
+    if member == nil { member = continued?.add { [weak self] _ in self?.interrupt() } }
+    show(fractionBefore)
     attempt = Task { [weak self] in
       // It may still be writing to the same file.
       await earlier?.value
@@ -213,30 +234,57 @@ public final class ModelDownload {
       }
       await withTaskCancellationHandler {
         for await fraction in progress {
-          if let self, self.attemptNumber == number { self.state = .downloading(fraction) }
+          if let self, self.attemptNumber == number { self.show(fraction) }
         }
         let result = await work.result
         guard let self, self.attemptNumber == number else { return }
-        self.ended(result)
+        // Lost, but not at once, so it is worth asking for the rest.
+        if case .failure(ModelDownloadFailure.connectionLost) = result,
+          folder.fractionArrived > fractionBefore
+        {
+          self.proceed()
+        } else {
+          self.ended(result)
+        }
       } onCancel: {
         work.cancel()
       }
     }
   }
 
+  private func show(_ fraction: Double) {
+    state = .downloading(fraction)
+    member?.report(fraction)
+  }
+
+  /// Stop because the leave to work in the background is over, though the app may be open.
+  private func interrupt() {
+    stop()
+    state = .failed(.interrupted)
+  }
+
   /// Stop downloading, and have nothing more come of it.
   private func stop() {
     attemptNumber += 1
     attempt?.cancel()
+    endMember(finished: false)
+  }
+
+  private func endMember(finished: Bool) {
+    let member = member
+    self.member = nil
+    member?.end(finished: finished)
   }
 
   private func ended(_ result: Result<DownloadedModel, any Error>) {
     switch result {
     case .success(let model):
+      endMember(finished: true)
       downloaded = model
       state = .done
       folder.deleteOthers()
     case .failure(let error):
+      endMember(finished: false)
       state = .failed(error as? ModelDownloadFailure ?? .connectionLost)
     }
   }
