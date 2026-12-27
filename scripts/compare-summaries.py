@@ -131,8 +131,10 @@ def prompt(template: dict, text: str, limit: int) -> str:
         template["instructions"],
         flags=re.DOTALL | re.MULTILINE,
     )
+    instructions = instructions.replace("{מספר המילים}", str(limit))
+    instructions = instructions.replace("{מספר השורות}", str(limit // 20))
     # The text last, so that a place named in it is left as it is.
-    return instructions.replace("{מספר המילים}", str(limit)).replace("{הטקסט}", text)
+    return instructions.replace("{הטקסט}", text)
 
 
 # MARK: - The model
