@@ -52,4 +52,17 @@ import TamlilCore
     #expect(progress.fractionCompleted == 0)
     #expect(!progress.isIndeterminate)
   }
+
+  /// Guard the small steps of long work, such as one word of a Summary: each has to change
+  /// what the system reads, or the intent seems to have gone quiet.
+  @Test func showsAStepOfAFewTenThousandths() {
+    let progress = Progress()
+    let reporter = TranscriptionProgress(progress)
+
+    reporter.record(0.5)
+    let before = progress.completedUnitCount
+    reporter.record(0.5002)
+
+    #expect(progress.completedUnitCount > before)
+  }
 }

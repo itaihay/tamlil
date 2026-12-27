@@ -49,6 +49,20 @@ public final class Line<R: Recognizer & Sendable> {
       case .summary(let work, _, _): work.hasEnded
       }
     }
+
+    @MainActor func waitBehindAnother() {
+      switch self {
+      case .transcription(let work, _): work.waitBehindAnother()
+      case .summary(let work, _, _): work.waitBehindAnother()
+      }
+    }
+
+    @MainActor func wait(behind fraction: Double) {
+      switch self {
+      case .transcription(let work, _): work.wait(behind: fraction)
+      case .summary(let work, _, _): work.wait(behind: fraction)
+      }
+    }
   }
 
   @ObservationIgnored private let makeTranscriber: @MainActor () async throws -> Transcriber<R>
@@ -152,16 +166,24 @@ public final class Line<R: Recognizer & Sendable> {
       }
       waiting.removeFirst()
       running = first
+      for item in waiting { item.waitBehindAnother() }
       switch first {
       case .transcription(let work, let recording):
         if let transcriber { await run(work, of: recording, with: transcriber) }
       case .summary(let work, let request, let writer):
-        await work.run(failure: { $0 as? SummaryFailure ?? .notWritten }) { report in
+        await work.run(
+          failure: { $0 as? SummaryFailure ?? .notWritten }, advanced: tellWaiting
+        ) { report in
           try await writer.summary(for: request, following: report)
         }
       }
       running = nil
     }
+  }
+
+  /// Tell everything that is waiting that what is running is `fraction` done.
+  private func tellWaiting(_ fraction: Double) {
+    for item in waiting { item.wait(behind: fraction) }
   }
 
   /// End every Transcription in the Line, for want of a speech model.
@@ -179,7 +201,9 @@ public final class Line<R: Recognizer & Sendable> {
     _ work: Transcription, of recording: URL, with transcriber: Transcriber<R>
   ) async {
     let audience = work.audience
-    await work.run(failure: { _ in .unreadableRecording }) { report in
+    await work.run(
+      failure: { _ in .unreadableRecording }, advanced: tellWaiting
+    ) { report in
       switch audience {
       case .screen:
         return try await transcriber.transcribe(recording, following: report)

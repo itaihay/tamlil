@@ -49,20 +49,21 @@ public struct SummaryRequest: Equatable, Sendable {
   /// The most words it may write.
   public let wordLimit: Int
 
-  /// Ask for a text to be written about `text` by `template`.
+  /// Ask for a text to be written about `text` by `template`, helped by what the person
+  /// wrote of it in `description`, which may be blank.
   public init(text: String, template: SummaryTemplate, description: String? = nil) {
+    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     self.init(
-      text: text, template: template, description: description,
+      text: text, template: template, description: description.isEmpty ? nil : description,
       wordLimit: template.length.limit(for: text))
   }
 
-  /// Ask for a Summary of `transcript` by the current template, helped by what the person
-  /// wrote of it in `description`, which may be blank.
+  /// Ask for a Summary of `transcript` by the current template, helped by `description` in
+  /// the same way.
   init(summarizing transcript: Transcript, description: String?) {
-    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     self.init(
       text: transcript.text(includingTimestamps: false), template: .current,
-      description: description.isEmpty ? nil : description)
+      description: description)
   }
 
   private init(text: String, template: SummaryTemplate, description: String?, wordLimit: Int) {

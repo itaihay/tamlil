@@ -80,9 +80,12 @@ public struct Summary: Equatable, Sendable {
   }
 
   /// All of it for another app, which would show the marks of a heading as they are.
-  public var plainText: String {
+  public var plainText: String { Self.plainText(of: text) }
+
+  /// Return what `plainText` is of a Summary that says `text`.
+  static func plainText(of text: String) -> String {
     var lines: [String] = []
-    for element in elements {
+    for element in elements(of: text) {
       switch element {
       case .heading(let text):
         if !lines.isEmpty { lines.append("") }
@@ -133,6 +136,12 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
   /// It could not be written to disk.
   case notSaved
 
+  /// A shortcut handed over no text, or blank text.
+  case noText
+
+  /// A shortcut asked for it while the model was not on the phone.
+  case modelMissing
+
   /// The sentence shown to the person for this failure.
   public var message: String {
     switch self {
@@ -140,6 +149,9 @@ public enum SummaryFailure: LineFailure, Equatable, CaseIterable, Sendable {
     case .interrupted: "The summary was interrupted. Try again."
     case .notWritten: "The summary couldn't be written. Try again."
     case .notSaved: "The summary couldn't be saved. Check that there is enough free space."
+    case .noText: "There is no text to summarize."
+    case .modelMissing:
+      "The summary model isn't on this iPhone. Open Tamlil to download it."
     }
   }
 }

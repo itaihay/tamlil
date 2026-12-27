@@ -57,8 +57,8 @@ public final class LineWork<
   /// Called when its turn has come, before anything is done. It may still be cancelled
   /// then, and nothing is.
   ///
-  /// Set it as soon as the Line has returned the work. The same goes for `onUpdate` and
-  /// `onEnd`.
+  /// Set it as soon as the Line has returned the work. The same goes for `onWait`,
+  /// `onUpdate` and `onEnd`.
   public var onStart: (@MainActor () -> Void)?
 
   /// Called with each update that `updates` gives. Unlike that it can pass from one follower
@@ -69,6 +69,21 @@ public final class LineWork<
   /// to be on disk should be written here, because the system may suspend the app
   /// right after.
   public var onEnd: (@MainActor (Ending) -> Void)?
+
+  /// Called while it waits, with `waited`, each time the work that has its turn gets
+  /// further.
+  ///
+  /// It is for a shortcut, which has to give signs of life then too, when nothing of its
+  /// own gets further (ADR 0001).
+  public var onWait: (@MainActor (Double) -> Void)?
+
+  /// How much of the whole, from 0 to 1, its wait has taken up so far. It never goes back,
+  /// and stays at 0 if nothing was ahead of it. The `fraction` of its updates is of what is
+  /// left after that.
+  public private(set) var waited = 0.0
+
+  /// How much it had `waited` when the work that has its turn began.
+  private var waitedBefore = 0.0
 
   let audience: LineAudience
 
@@ -116,13 +131,28 @@ public final class LineWork<
 
   var hasEnded: Bool { result != nil }
 
+  /// Record that the turn of another piece of work begins, while this one waits.
+  func waitBehindAnother() { waitedBefore = waited }
+
+  /// Record that the work that has its turn is `fraction` done, from 0 to 1, while this one
+  /// waits.
+  ///
+  /// However much goes ahead of it, each piece takes up a quarter of what is left, since how
+  /// many there will be is not known, nor how long any of them takes.
+  func wait(behind fraction: Double) {
+    guard !hasEnded else { return }
+    waited = max(waited, waitedBefore + (1 - waitedBefore) * 0.25 * min(fraction, 1))
+    onWait?(waited)
+  }
+
   /// Do the work as `body` does it, unless it was cancelled while it waited, and return
   /// when the engine is free again.
   ///
   /// `body` is given what to pass each update to, which it may call from anywhere. If it
   /// throws, the work ends with what `failure` makes of the error, unless it was cancelled.
+  /// `advanced` is told how much of it is done, from 0 to 1, with each update.
   func run(
-    failure: (any Error) -> Failure,
+    failure: (any Error) -> Failure, advanced: (Double) -> Void,
     _ body:
       @escaping @Sendable (_ report: @escaping @Sendable (Update) -> Void) async throws
       -> Product
@@ -139,7 +169,10 @@ public final class LineWork<
       return try await body { reports.yield($0) }
     }
     self.task = task
-    for await update in updates { deliver(update) }
+    for await update in updates {
+      deliver(update)
+      advanced(update.fraction)
+    }
 
     do {
       end(.finished(try await task.value))
@@ -174,6 +207,7 @@ public final class LineWork<
     let tell = onEnd
     // They usually hold on to whoever holds on to this.
     onStart = nil
+    onWait = nil
     onUpdate = nil
     onEnd = nil
     tell?(ending)

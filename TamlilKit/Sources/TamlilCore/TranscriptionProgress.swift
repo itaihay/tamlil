@@ -1,6 +1,7 @@
 import Foundation
 
-/// Show how far one Transcription has got, in the form the system reads.
+/// Show how far one Transcription has got, in the form the system reads. What is said of it
+/// here goes for a Summary that a shortcut asked for as well.
 ///
 /// A long-running intent is watched through a `Progress`, which a
 /// Transcription cannot write to directly: it is neither `Sendable` nor
@@ -12,8 +13,9 @@ public struct TranscriptionProgress: @unchecked Sendable {
   /// How finely the fraction processed is reported, the last of the units
   /// being reserved by `record(_:)`. A Transcription reports once per second
   /// of audio, so this is finer than any Recording's own reporting until it
-  /// runs past a quarter of an hour.
-  private static let units: Int64 = 1_000
+  /// runs past two and a half hours. A Summary takes smaller steps than that
+  /// while it waits its turn, which is only a part of the whole.
+  private static let units: Int64 = 10_000
 
   private let progress: Progress
 
