@@ -131,6 +131,100 @@ import Testing
     #expect(scheduler.requests == 2)
   }
 
+  /// Guard a refusal that comes some time after the request: the Transcription
+  /// is not disturbed, and the next occasion asks again, but not before it.
+  @Test func asksAgainAtTheNextOccasionAfterALateRefusal() {
+    let interruptions = Interruptions()
+    let member = continued.add {
+      interruptions.names.append("running")
+      $0.end(finished: false)
+    }
+
+    scheduler.refuse(request: 1)
+    member.report(0.5)
+    #expect(scheduler.requests == 1)
+    #expect(interruptions.names.isEmpty)
+
+    continued.returnedToForeground()
+    #expect(scheduler.requests == 2)
+    let task = scheduler.launch()
+    member.end(finished: true)
+    #expect(task.completions == [true])
+    #expect(scheduler.withdrawals == 0)
+  }
+
+  /// Guard work that was added after a late refusal, which is an occasion too.
+  @Test func asksAgainForWorkAddedAfterALateRefusal() {
+    _ = continued.add { _ in }
+    scheduler.refuse(request: 1)
+
+    _ = continued.add { _ in }
+
+    #expect(scheduler.requests == 2)
+  }
+
+  /// Guard an occasion that came while the system was deciding: it is not lost
+  /// when the system then refuses, but a second refusal ends the asking, until
+  /// there is another occasion.
+  @Test(arguments: [Occasion.workAdded, .returnedToForeground])
+  func repeatsARefusedRequestOnce(after occasion: Occasion) {
+    _ = continued.add { _ in }
+    take(occasion)
+    #expect(scheduler.requests == 1)
+
+    scheduler.refuse(request: 1)
+    #expect(scheduler.requests == 2)
+
+    take(occasion)
+    scheduler.refuse(request: 2)
+    #expect(scheduler.requests == 2)
+
+    take(occasion)
+    #expect(scheduler.requests == 3)
+  }
+
+  /// Guard a system that refuses at once, also when it is asked again: the
+  /// repeat is not repeated.
+  @Test func stopsWhenTheRepeatIsRefusedAtOnce() {
+    _ = continued.add { _ in }
+    continued.returnedToForeground()
+    scheduler.refuses = true
+
+    scheduler.refuse(request: 1)
+
+    #expect(scheduler.requests == 2)
+  }
+
+  /// Guard a refusal of a request that was withdrawn: nothing is asked for,
+  /// even if there was an occasion before the withdrawal.
+  @Test func ignoresARefusalOfAWithdrawnRequest() {
+    let member = continued.add { _ in }
+    continued.returnedToForeground()
+    member.end(finished: true)
+    #expect(scheduler.withdrawals == 1)
+
+    scheduler.refuse(request: 1)
+
+    #expect(scheduler.requests == 1)
+  }
+
+  /// Guard the current request from the refusal of an older one: it still
+  /// stands, and its task is taken up.
+  @Test func ignoresARefusalOfAnOlderRequest() {
+    continued.add { _ in }.end(finished: true)
+    let member = continued.add { _ in }
+    continued.returnedToForeground()
+    #expect(scheduler.requests == 2)
+
+    scheduler.refuse(request: 1)
+    #expect(scheduler.requests == 2)
+
+    let task = scheduler.launch()
+    #expect(task.completions.isEmpty)
+    member.end(finished: true)
+    #expect(task.completions == [true])
+  }
+
   /// Guard Transcriptions waiting their turn: one task covers them all, until
   /// the last has ended, and its progress never falls back.
   @Test func keepsOneTaskForAllTranscriptionsUntilTheLastEnds() {
@@ -212,6 +306,18 @@ import Testing
     let task = scheduler.launch()
 
     #expect(task.completions == [true])
+  }
+
+  /// What makes Tamlil ask for a background task.
+  enum Occasion {
+    case workAdded, returnedToForeground
+  }
+
+  private func take(_ occasion: Occasion) {
+    switch occasion {
+    case .workAdded: _ = continued.add { _ in }
+    case .returnedToForeground: continued.returnedToForeground()
+    }
   }
 }
 

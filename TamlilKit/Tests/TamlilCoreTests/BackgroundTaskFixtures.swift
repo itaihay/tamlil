@@ -2,25 +2,37 @@ import Foundation
 
 import TamlilCore
 
-/// Stand in for the system: count what is asked of it, and start a task when
-/// a test says so.
+/// Stand in for the system: count what is asked of it, and start a task or
+/// refuse a request when a test says so.
 @MainActor
 final class FakeScheduler: BackgroundTaskScheduler {
-  struct Refusal: Error {}
-
+  /// Whether each request is refused at once.
   var refuses = false
   private(set) var requests = 0
   private(set) var withdrawals = 0
   private var launchHandler: (@MainActor (any BackgroundTask) -> Void)?
+  private var refusalHandlers: [@MainActor () -> Void] = []
 
-  func request(launch: @escaping @MainActor (any BackgroundTask) -> Void) throws {
+  func request(
+    launch: @escaping @MainActor (any BackgroundTask) -> Void,
+    refusal: @escaping @MainActor () -> Void
+  ) {
     requests += 1
-    if refuses { throw Refusal() }
-    launchHandler = launch
+    refusalHandlers.append(refusal)
+    if refuses {
+      refusal()
+    } else {
+      launchHandler = launch
+    }
   }
 
   func withdraw() {
     withdrawals += 1
+  }
+
+  /// Refuse a request some time after it was made, the first being number 1.
+  func refuse(request number: Int) {
+    refusalHandlers[number - 1]()
   }
 
   /// Start the task that was last requested.
