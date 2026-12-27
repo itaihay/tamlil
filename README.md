@@ -439,7 +439,7 @@ model, and prints who speaks when, how many Speakers were found and how long it 
 ```sh
 brew install uv
 scripts/compare-voices.py fixtures
-scripts/compare-voices.py --stretch 1 3 5 fixtures
+scripts/compare-voices.py fixtures --stretch 1 3 5
 ```
 
 The second also compares how long a Stretch may be, in minutes. Where a table of who speaks

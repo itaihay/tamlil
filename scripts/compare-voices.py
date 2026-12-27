@@ -17,7 +17,7 @@ and how long that took. If `<name>.tsv` lies beside `<name>.m4a`, with columns n
 end and speaker as in fixtures/conversation.tsv, it also prints the share of the marked
 speech that was given to the wrong Speaker.
 
-    scripts/compare-voices.py --stretch 1 3 5 <folder of Recordings>
+    scripts/compare-voices.py <folder of Recordings> --stretch 1 3 5
 
 This takes each Recording in Stretches of at most 1 minute, then of 3 and of 5, and matches
 the Speakers across them, as ADR 0002 describes.
