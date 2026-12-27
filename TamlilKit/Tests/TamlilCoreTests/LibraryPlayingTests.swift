@@ -14,12 +14,13 @@ extension LibraryTests {
   @MainActor
   private struct Listening {
     let audio = FakeAudio()
+    let session = FakeAudioSession()
     let player: Player
     let sharedRecordings: SharedRecordings
 
     init(in root: URL) {
       audio.usualLength = 100
-      player = Player(audio: audio, settings: freshSettings())
+      player = Player(audio: audio, session: session, settings: freshSettings())
       sharedRecordings = SharedRecordings(
         container: root.appending(path: "Container"),
         holding: root.appending(path: "Container/Held"), player: player)
@@ -125,6 +126,7 @@ extension LibraryTests {
     #expect(listening.player.current == nil)
     #expect(!listening.player.isPlaying)
     #expect(listening.audio.file == nil)
+    #expect(!listening.session.isActive)
   }
 
   @Test func playsOnWhenAnotherEntryIsDeleted() async throws {
@@ -247,6 +249,8 @@ extension LibraryTests {
     listening.player.resume()
     #expect(listening.audio.time == 7)
     #expect(listening.audio.heard == library.audio(of: entry.id))
+    // Music from another app does not come back in between.
+    #expect(listening.session.requests == [.activate])
   }
 
   /// Guard a screen closed in the middle of a save: what is playing goes on, and

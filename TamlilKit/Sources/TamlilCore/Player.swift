@@ -49,11 +49,11 @@ public enum AudioReport: Equatable, Sendable {
   /// Playing reached the end and stopped there.
   case ended
 
-  /// Something outside Tamlil stopped the audio or ought to, such as a phone
-  /// call or headphones being unplugged.
+  /// Something outside Tamlil stopped the audio or ought to, such as headphones
+  /// being unplugged.
   case interrupted
 
-  /// The file cannot be played, or not now.
+  /// The file cannot be played.
   case failed
 }
 
@@ -72,7 +72,7 @@ public protocol AudioOutput: AnyObject {
     _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void)
 
   /// Play the open file at this many times its normal speed, or change the speed
-  /// if it is playing.
+  /// if it is playing. The system's audio has been granted by then.
   func play(at speed: Double)
 
   func pause()
@@ -81,7 +81,7 @@ public protocol AudioOutput: AnyObject {
   /// before the move is reported after it.
   func move(to time: TimeInterval)
 
-  /// Let go of the open file, if there is one, and of the system's audio.
+  /// Let go of the open file, if there is one.
   func close()
 
   /// Find out how long the Recording in `file` is without opening it, or return
@@ -107,14 +107,15 @@ public final class Player {
   /// before the first is played and after the last was stopped.
   public private(set) var current: PlayableRecording?
 
-  /// Whether `current` is playing rather than paused.
+  /// Whether `current` is playing rather than paused. It is from the moment the
+  /// person asks for it, though the sound waits until the system grants the audio.
   public private(set) var isPlaying = false
 
   /// How fast every Recording is played, from the moment this is set.
   public var speed: PlaybackSpeed {
     didSet {
       settings.set(speed.rawValue, forKey: Self.speedKey)
-      if isPlaying { audio.play(at: speed.rawValue) }
+      if isPlaying { access.request() }
     }
   }
 
@@ -136,17 +137,22 @@ public final class Player {
   @ObservationIgnored private var openings = 0
 
   @ObservationIgnored private let audio: any AudioOutput
+  @ObservationIgnored private let access: AudioAccess
   @ObservationIgnored private let settings: UserDefaults
 
   private static let speedKey = "playbackSpeed"
 
-  /// Make a player that is heard through `audio`, and keeps the speed in
-  /// `settings`.
-  public init(audio: any AudioOutput, settings: UserDefaults = .standard) {
+  /// Make a player that is heard through `audio` once `session` grants it, and
+  /// keeps the speed in `settings`.
+  public init(
+    audio: any AudioOutput, session: any AudioSession, settings: UserDefaults = .standard
+  ) {
     self.audio = audio
+    access = AudioAccess(session: session)
     self.settings = settings
     let saved = settings.object(forKey: Self.speedKey) as? Double
     speed = saved.flatMap(PlaybackSpeed.init) ?? .normal
+    access.tell = { [weak self] in self?.take($0) }
   }
 
   // MARK: - What a screen shows of its Recording
@@ -185,7 +191,7 @@ public final class Player {
   /// beginning if that is its end. Any other that is playing keeps its place.
   public func play(_ recording: PlayableRecording, in file: URL) {
     if recording != current {
-      closeAudio()
+      closeFile()
       current = recording
     }
     self.file = file
@@ -194,7 +200,7 @@ public final class Player {
     // First, because the audio may fail while it is being started.
     isPlaying = true
     if opening == nil { open(file, at: place(in: recording)) }
-    if isPlaying { audio.play(at: speed.rawValue) }
+    if isPlaying { access.request() }
   }
 
   /// Play `recording`, whose audio is in `file`, from `time`, whatever its place was.
@@ -213,6 +219,7 @@ public final class Player {
   public func pause() {
     guard isPlaying else { return }
     isPlaying = false
+    access.rest()
     audio.pause()
   }
 
@@ -262,16 +269,14 @@ public final class Player {
   func handOver(_ recording: PlayableRecording, to other: PlayableRecording, in file: URL) {
     if let place = places[recording] { places[other] = place }
     if let length = lengths[recording] { lengths[other] = length }
-    let isHeard = recording == current
-    let wasPlaying = isPlaying
-    forget(recording)
-    guard isHeard else { return }
-    if wasPlaying {
+    if isPlaying(recording) {
       play(other, in: file)
-    } else {
+    } else if recording == current {
+      closeFile()
       current = other
       self.file = file
     }
+    forget(recording)
   }
 
   // MARK: - The audio
@@ -286,12 +291,36 @@ public final class Player {
     }
   }
 
-  /// Close the file that is open, if any, which stops what is playing.
+  /// Close the file that is open, if any, which stops what is playing, and give
+  /// the system's audio back.
   private func closeAudio() {
+    closeFile()
+    access.giveBack()
+  }
+
+  /// Close the file that is open, if any, which stops what is playing. The
+  /// system's audio is kept for what is played next.
+  private func closeFile() {
     isPlaying = false
+    access.rest()
     guard opening != nil else { return }
     opening = nil
     audio.close()
+  }
+
+  /// Follow what becomes of the system's audio.
+  private func take(_ news: AudioAccess.News) {
+    switch news {
+    case .granted: audio.play(at: speed.rawValue)
+    case .refused: fail()
+    case .lost: pause()
+    }
+  }
+
+  /// Show that what is current cannot be played, and let go of it.
+  private func fail() {
+    if let current { failures.insert(current) }
+    closeAudio()
   }
 
   /// Follow what the audio tells of the file that is open.
@@ -310,11 +339,11 @@ public final class Player {
       lengths[current] = end
       places[current] = end
       isPlaying = false
+      access.rest()
     case .interrupted:
       pause()
     case .failed:
-      failures.insert(current)
-      closeAudio()
+      fail()
     }
   }
 

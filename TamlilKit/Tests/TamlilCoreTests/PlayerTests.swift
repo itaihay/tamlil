@@ -18,7 +18,7 @@ import TamlilCore
   /// Open the app, which has a meeting of 100 seconds and a memo of 40.
   private func makePlayer() -> Player {
     audio.lengths = [meetingFile: 100, memoFile: 40]
-    return Player(audio: audio, settings: settings)
+    return Player(audio: audio, session: FakeAudioSession(), settings: settings)
   }
 
   // MARK: - One Recording
