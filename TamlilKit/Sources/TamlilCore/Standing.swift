@@ -1,4 +1,4 @@
-/// Say where a Transcription stands, on the page of its Recording, in place of a
+/// Say where a Transcription, or the making of a Summary, stands, on the page of its Recording, in place of a
 /// Transcript that is not there yet or that never came about.
 public struct Standing: Equatable, Sendable {
   /// What there is to know first, such as "Transcription was interrupted".
@@ -21,6 +21,17 @@ public struct Standing: Equatable, Sendable {
   public static let running = Standing(
     title: "Transcribing…",
     explanation: "You can leave Tamlil. It carries on in the background.")
+
+  /// A Summary whose turn has yet to come.
+  public static let summaryWaiting = Standing(
+    title: "Waiting its turn",
+    explanation: "It starts by itself. You can close this and use Tamlil meanwhile.")
+
+  /// A Summary that is being made.
+  public static let summarizing = Standing(
+    title: "Summarizing…",
+    explanation: "You can close this and use Tamlil meanwhile. The summary is saved with the "
+      + "recording.")
 
   /// All of it as VoiceOver reads it out when the page opens, with how far a running
   /// Transcription is.

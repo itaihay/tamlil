@@ -53,6 +53,12 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// The Tags the person put on it, in order.
   public let tags: [Tag]
 
+  /// Whether it has a Summary, which `Library.summary(of:)` reads.
+  public let hasSummary: Bool
+
+  /// What is being done about its Summary, apart from where its Transcription stands.
+  public let summaryStage: SummaryStage
+
   /// The words for where its Transcription stands, or `nil` once it is finished,
   /// which is nothing to look at.
   public var stateText: String? {
@@ -63,6 +69,18 @@ public struct Entry: Identifiable, Equatable, Sendable {
     case .failed: "Failed"
     case .cancelled: "Cancelled"
     case .interrupted: "Interrupted"
+    }
+  }
+
+  /// The words for what is being done about its Summary or why it did not come about, or `nil`
+  /// when there is nothing to say. The person knows of one that they cancelled.
+  public var summaryText: String? {
+    switch summaryStage {
+    case .waiting: "Waiting to be summarized"
+    case .making(let update): "Summarizing \(percentageText(update.fraction))"
+    case .ended(.interrupted): "Summary interrupted"
+    case .ended(.notWritten), .ended(.notSaved): "Summary failed"
+    case .idle, .ended(.cancelled): nil
     }
   }
 
@@ -84,6 +102,9 @@ public struct Entry: Identifiable, Equatable, Sendable {
   /// Whether its Transcription is still to come or still running, and will
   /// end without the person doing anything more.
   public var isUnderway: Bool { state == .waiting || state == .transcribing }
+
+  /// Whether a Summary can be made of it: it has a Transcript, with speech in it.
+  public var canBeSummarized: Bool { state == .finished && openingLine != nil }
 
   /// Whether its Transcription ended without a Transcript, and so can be
   /// tried again.

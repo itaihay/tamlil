@@ -5,12 +5,12 @@ import Testing
 
 /// Specify how Transcriptions are kept going once the person leaves the app.
 @MainActor
-@Suite struct ContinuedTranscriptionsTests {
+@Suite struct ContinuedWorkTests {
   private let scheduler = FakeScheduler()
-  private let continued: ContinuedTranscriptions
+  private let continued: ContinuedWork
 
   init() {
-    continued = ContinuedTranscriptions(scheduler: scheduler)
+    continued = ContinuedWork(scheduler: scheduler)
   }
 
   /// Guard the ordinary run: one task is asked for, shows the Transcription's

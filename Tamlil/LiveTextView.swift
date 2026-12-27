@@ -54,14 +54,14 @@ extension View {
   /// again once they return to the end. This is for the one scroll view in here, which
   /// scrolls by `position`. Without a `text` nothing moves.
   func following(
-    _ text: LiveText?, position: Binding<ScrollPosition>, place: Binding<ReadingPlace>
+    _ text: (some Equatable)?, position: Binding<ScrollPosition>, place: Binding<ReadingPlace>
   ) -> some View {
     modifier(Following(text: text, position: position, place: place))
   }
 }
 
-private struct Following: ViewModifier {
-  let text: LiveText?
+private struct Following<Value: Equatable>: ViewModifier {
+  let text: Value?
   @Binding var position: ScrollPosition
   @Binding var place: ReadingPlace
 

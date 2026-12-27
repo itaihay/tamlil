@@ -23,7 +23,7 @@ public struct LiveText: Equatable, Sendable {
 ///
 /// Each update carries everything recognized so far and not merely what is
 /// new, so whoever follows a Transcription may skip any but the latest.
-public struct TranscriptionUpdate: Equatable, Sendable {
+public struct TranscriptionUpdate: LineUpdate, Equatable {
   /// How much of the Recording has been processed, from 0 to 1.
   public let fraction: Double
   public let text: LiveText

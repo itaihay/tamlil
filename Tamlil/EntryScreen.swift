@@ -15,6 +15,9 @@ struct EntryScreen: View {
   /// from a search that found them there.
   let openingWords: String?
 
+  /// Whether a shared Recording is shown above it, which a sheet of its own would hide.
+  let isCovered: Bool
+
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
@@ -44,7 +47,8 @@ struct EntryScreen: View {
         } else {
           SavedTranscript(
             library: library, player: player, entry: entry, audio: audio,
-            openingWords: openingWords, openingPlace: place, changes: changes)
+            openingWords: openingWords, isCovered: isCovered, openingPlace: place,
+            changes: changes)
         }
       }
       .toolbar {
@@ -101,7 +105,7 @@ private struct EntryHeading: View {
 }
 
 /// Show the page of a finished Entry: its Transcript, which is read from disk once, below
-/// what is known of the Recording.
+/// what is known of the Recording, with its Summary a tap away.
 private struct SavedTranscript: View {
   let library: Library<SpeechModel>
   let player: Player
@@ -111,11 +115,16 @@ private struct SavedTranscript: View {
   let audio: URL
 
   let openingWords: String?
+
+  /// Whether a shared Recording is shown above it.
+  let isCovered: Bool
+
   let openingPlace: ReadingPlace
   let changes: RecordingHeading.Changes
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
+  @State private var isShowingSummary = false
 
   /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
   @State private var position = ScrollPosition(idType: Int.self)
@@ -123,14 +132,20 @@ private struct SavedTranscript: View {
   var body: some View {
     Group {
       if let transcript {
-        TranscriptView(
-          name: entry.name, transcript: transcript, player: player, recording: .entry(entry.id),
-          file: audio,
-          includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
-          openingPlace: openingPlace,
-          includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
-        ) {
-          heading
+        if transcript.segments.isEmpty || !library.canSummarize {
+          view(of: transcript) { EmptyView() }
+        } else {
+          view(of: transcript) {
+            Button {
+              isShowingSummary = true
+            } label: {
+              BarButtonLabel(title: "Summary", symbol: "list.bullet.clipboard")
+            }
+            .disabled(!entry.canBeSummarized)
+          }
+          .sheet(isPresented: $isShowingSummary) {
+            SummarySheet(library: library, entry: entry) { isShowingSummary = false }
+          }
         }
       } else {
         ReadingPage(
@@ -151,10 +166,30 @@ private struct SavedTranscript: View {
         }
       }
     }
+    .onChange(of: isCovered) {
+      if isCovered { isShowingSummary = false }
+    }
     .onAppear {
       guard transcript == nil else { return }
       transcript = library.transcript(of: entry.id)
       isUnreadable = transcript == nil
+    }
+  }
+
+  /// Show the `transcript` with these `actions` beside Copy and Share.
+  private func view(
+    of transcript: Transcript, @ViewBuilder actions: () -> some View
+  ) -> some View {
+    TranscriptView(
+      name: entry.name, transcript: transcript, player: player, recording: .entry(entry.id),
+      file: audio,
+      includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
+      openingPlace: openingPlace,
+      includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
+    ) {
+      heading
+    } actions: {
+      actions()
     }
   }
 

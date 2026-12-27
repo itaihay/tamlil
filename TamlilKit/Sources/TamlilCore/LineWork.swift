@@ -1,0 +1,177 @@
+import Foundation
+
+/// Say how one piece of the work in the Line ended.
+public enum LineEnding<Product: Sendable, Failure: LineFailure>: Sendable {
+  case finished(Product)
+
+  /// Whoever asked for it no longer wants it.
+  case cancelled
+
+  case failed(Failure)
+
+  var isFinished: Bool {
+    if case .finished = self { true } else { false }
+  }
+}
+
+extension LineEnding: Equatable where Product: Equatable, Failure: Equatable {}
+
+/// Why a piece of work in the Line did not come to its end.
+public protocol LineFailure: Error {
+  /// The system ended the background task that kept it going.
+  static var interrupted: Self { get }
+}
+
+/// How far a piece of work in the Line has got.
+public protocol LineUpdate: Sendable {
+  /// How much of it is done, from 0 to 1.
+  var fraction: Double { get }
+}
+
+/// One Transcription, which `Line.transcribe(_:_:for:)` returns.
+public typealias Transcription = LineWork<Transcript, TranscriptionUpdate, TranscriptionFailure>
+
+public typealias TranscriptionEnding = LineEnding<Transcript, TranscriptionFailure>
+
+/// One Summary being made, which `Line.summarize(_:with:_:for:)` returns. It ends with the
+/// text of the Summary.
+public typealias SummaryWork = LineWork<String, SummaryUpdate, SummaryFailure>
+
+/// Follow one piece of work that the Line was asked for, and cancel it.
+///
+/// The Line returns it at once, whether or not its turn has come.
+@MainActor
+public final class LineWork<
+  Product: Sendable, Update: LineUpdate, Failure: LineFailure
+> {
+  public typealias Ending = LineEnding<Product, Failure>
+
+  /// How far it has got, with the text so far. It finishes when the work ends, and is for
+  /// one follower.
+  ///
+  /// On a screen only the latest update counts, so a follower that falls behind
+  /// skips the others. A shortcut gets every one, because each is a sign of life
+  /// to the system (ADR 0001).
+  public nonisolated let updates: AsyncStream<Update>
+
+  /// Called when its turn has come, before anything is done. It may still be cancelled
+  /// then, and nothing is.
+  ///
+  /// Set it as soon as the Line has returned the work. The same goes for `onEnd`.
+  public var onStart: (@MainActor () -> Void)?
+
+  /// Called once with its ending, before the background task is let go. What has
+  /// to be on disk should be written here, because the system may suspend the app
+  /// right after.
+  public var onEnd: (@MainActor (Ending) -> Void)?
+
+  let audience: LineAudience
+
+  /// Its part in the shared background task, if there is one.
+  var member: ContinuedWork.Member?
+
+  /// What does the work, once its turn has come.
+  private var task: Task<Product, any Error>?
+
+  private let reports: AsyncStream<Update>.Continuation
+  private var result: Ending?
+  private var awaiting: [CheckedContinuation<Ending, Never>] = []
+
+  init(for audience: LineAudience) {
+    self.audience = audience
+    (updates, reports) = AsyncStream.makeStream(bufferingPolicy: audience.buffering())
+  }
+
+  /// How it ended, once it has.
+  ///
+  /// Cancelling a task that awaits this cancels the work.
+  public var ending: Ending {
+    get async {
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+          if let result {
+            continuation.resume(returning: result)
+          } else {
+            awaiting.append(continuation)
+          }
+        }
+      } onCancel: {
+        Task { @MainActor in cancel() }
+      }
+    }
+  }
+
+  /// End it as cancelled, at once, or leave it as it is if it has ended.
+  ///
+  /// If it is running, the next in the Line starts as soon as the engine has let go of it:
+  /// for a Transcription, when the Block in hand is done.
+  public func cancel() {
+    end(.cancelled)
+  }
+
+  var hasEnded: Bool { result != nil }
+
+  /// Do the work as `body` does it, unless it was cancelled while it waited, and return
+  /// when the engine is free again.
+  ///
+  /// `body` is given what to pass each update to, which it may call from anywhere. If it
+  /// throws, the work ends with what `failure` makes of the error, unless it was cancelled.
+  func run(
+    failure: (any Error) -> Failure,
+    _ body:
+      @escaping @Sendable (_ report: @escaping @Sendable (Update) -> Void) async throws
+      -> Product
+  ) async {
+    guard !hasEnded else { return }
+    onStart?()
+    guard !hasEnded else { return }
+
+    // The engine never waits for the main actor to take an update.
+    let (updates, reports) = AsyncStream.makeStream(
+      of: Update.self, bufferingPolicy: audience.buffering())
+    let task = Task.detached {
+      defer { reports.finish() }
+      return try await body { reports.yield($0) }
+    }
+    self.task = task
+    for await update in updates { deliver(update) }
+
+    do {
+      end(.finished(try await task.value))
+    } catch is CancellationError {
+      end(.cancelled)
+    } catch {
+      end(.failed(failure(error)))
+    }
+  }
+
+  /// Pass `update` on to whoever follows it and to the background task.
+  private func deliver(_ update: Update) {
+    guard !hasEnded else { return }
+    reports.yield(update)
+    member?.report(update.fraction)
+  }
+
+  /// End it as interrupted if it is running. One that is waiting has lost
+  /// nothing.
+  func interrupt() {
+    if task != nil { end(.failed(.interrupted)) }
+  }
+
+  /// End it as `ending`, stopping what is left of its work. Only the first call
+  /// counts.
+  func end(_ ending: Ending) {
+    guard !hasEnded else { return }
+    result = ending
+    task?.cancel()
+    reports.finish()
+    let tell = onEnd
+    // They usually hold on to whoever holds on to this.
+    onStart = nil
+    onEnd = nil
+    tell?(ending)
+    member?.end(finished: ending.isFinished)
+    for continuation in awaiting { continuation.resume(returning: ending) }
+    awaiting = []
+  }
+}
