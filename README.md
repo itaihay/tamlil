@@ -253,10 +253,10 @@ it and nothing is listed: free some space, and share it again.
 
 ### About
 
-**About**, in the menu at the top of the Library and of every Folder, credits the
-speech model and links to its page, as the model's CC-BY-4.0 licence requires, and
-says whether it is loaded. It does the same for the [summary model](#summaries) that is in
-use, and says whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
+**About**, in the menu at the top of the Library and of every Folder, credits the speech
+model and links to its page, as the model's CC-BY-4.0 licence requires, and says whether it
+is loaded. It does the same for the [summary model](#summaries) that is in use, and says
+whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
 [Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
@@ -283,20 +283,21 @@ If the model can't be loaded, for instance because the phone is short of memory,
 so and the Entry stays as it was. While Tamlil is in the background, iOS does not let it use
 the graphics processor, so a Summary goes on more slowly there.
 
-The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app
-([ADR 0007](docs/adr/0007-download-the-summary-model.md)). [Settings](#settings) has a smaller
-one to choose instead. Tamlil asks whether to download it
-when it is first open. With **Not Now** it does not ask again by itself, and nothing is
-downloaded. For as long as the model is not on the phone, **Summary** offers the download
-instead of a Summary. It is only ever downloaded on Wi-Fi, and never over cellular or a
-personal hotspot: elsewhere it waits, and starts by itself once there is Wi-Fi.
+The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app ([ADR
+0007](docs/adr/0007-download-the-summary-model.md)). [Settings](#settings) has a smaller one
+to choose instead. Tamlil asks whether to download it when it is first open. With **Not
+Now** it does not ask again by itself, and nothing is downloaded. For as long as the model
+is not on the phone, **Summary** offers the download instead of a Summary. It is only ever
+downloaded on Wi-Fi, and never over cellular or a personal hotspot: elsewhere it waits, and
+starts by itself once there is Wi-Fi.
 
 The download goes on when you switch to another app or lock the phone, and the system shows
 its progress meanwhile, as for a Transcription. If the system ends it early, or you stop it
-there, it goes on from the same place when you come back to Tamlil. **Summary** and **About**
-show how far it is, and the phone does not lock by itself while Tamlil is open. **Cancel
-Download** ends it for good and deletes what has arrived. Every file is checked before it is
-used, and after that no internet is needed.
+there, it goes on from the same place when you come back to Tamlil. [Settings](#settings)
+shows how far it is, and so do **Summary** and **About** while there is no other model on
+the phone, and the phone does not lock by itself while Tamlil is open. **Cancel Download**
+ends it for good and deletes what has arrived. Every file is checked before it is used, and
+after that no internet is needed.
 
 A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
 

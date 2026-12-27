@@ -104,6 +104,8 @@ struct SummaryPartsTests {
     let fractions = updates.map(\.fraction)
     #expect(fractions == fractions.sorted())
     #expect(fractions[1] < fractions[2])
+    // A model that starts over reads what it had read, and is not to seem to stand still.
+    #expect(fractions[14] < fractions[15])
     #expect(fractions[0] < 0.2 && fractions.last! > 0.9 && fractions.last! < 1)
     // Three parts and the Summary, with four reports each.
     #expect(updates.map(\.text) == Array(repeating: "", count: 14) + ["רק חלק", ""])

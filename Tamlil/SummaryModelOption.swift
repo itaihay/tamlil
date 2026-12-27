@@ -52,7 +52,8 @@ struct SummaryModelOption {
       page: URL(string: "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF")!),
     templates: .short)
 
-  /// Return the one that `model` is a version of.
+  /// Return the one that `model` is a version of, or the default if it is of none, which only
+  /// a model that is no longer offered could be.
   static func option(for model: ModelID) -> SummaryModelOption {
     all.first { $0.model.id.repository == model.repository } ?? all[0]
   }
