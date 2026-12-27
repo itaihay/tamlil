@@ -110,16 +110,17 @@ A bar at the bottom of a Transcript has what can be done with it:
 
 ### Searching
 
-To find an Entry, type in the search field at the bottom. It looks through the
-names of all Entries in the Folder that is open and in its inner Folders, or in
-the whole Library on the main page, and the Transcripts of the finished ones as
-you type. It lists what it finds newest first, with the name of each one's
-Folder if they are in several. An Entry whose Transcript has the words shows the
-first line where they were said, with its time beside it, and the number of
-Matches. Tap it to open the Transcript at that line with the search already on.
-An Entry found only by its name opens at the top as usual, and going back
-returns to the results. With [Tags](#tags) picked, only the Entries that have
-them are searched. The names of Tags are not.
+To find an Entry, type in the search field at the bottom. It looks through the names of
+all Entries in the Folder that is open and in its inner Folders, or in the whole Library
+on the main page, and the Transcripts and [Summaries](#summaries) of the finished ones
+as you type. It lists what it finds newest first, with the name of each one's Folder if
+they are in several. An Entry whose Transcript has the words shows the first line where
+they were said, with its time beside it, and the number of Matches. Tap it to open the
+Transcript at that line with the search already on. An Entry found only by its Summary
+shows the line of the Summary, marked **From the summary**, and opens on the Summary
+with the words highlighted. An Entry found only by its name opens at the top as usual,
+and going back returns to the results. With [Tags](#tags) picked, only the Entries that
+have them are searched. The names of Tags are not.
 
 To search one Transcript, also one of a shared Recording that is not saved, tap
 the magnifying glass above it. The search opens at the bottom, in place of the
@@ -134,10 +135,10 @@ Both searches follow the same rules:
 
 - Letters are found anywhere in a word, so "שלום" finds "השלום", and also "תשלום".
 - Several words are found only as one phrase, in the order typed, even if a pause split
-  it across lines.
+  it across lines. In a Summary the phrase has to be in one line.
 - Punctuation, vowel points and upper or lower case make no difference, a hyphen is the
   same as a space, and a final letter is the same as its ordinary form.
-- Only what was said is searched, and not the timestamps.
+- In a Transcript only what was said is searched, and not the timestamps.
 
 ### Renaming, deleting and doing several at once
 

@@ -95,6 +95,9 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Summary of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var summaries: [UUID: SummaryWork] = [:]
 
+  /// How often the Summary of each Entry was saved since the Library was opened.
+  @ObservationIgnored private var summaryRevisions: [UUID: Int] = [:]
+
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
 
@@ -111,7 +114,7 @@ public final class Library<R: Recognizer & Sendable> {
   /// it was for, which are the ones before `words` while those are looked for.
   private var completed: (words: SearchWords, findings: [Entry.ID: Finding])?
 
-  /// What does the searching while a search is on, and holds the Transcripts.
+  /// What does the searching while a search is on, and holds the texts it has read.
   @ObservationIgnored private var searcher: EntrySearcher?
 
   /// The look through the Entries that was begun last.
@@ -355,10 +358,12 @@ public final class Library<R: Recognizer & Sendable> {
       description: request.description, dateMade: Date())
     do {
       try folder.write(summary, of: id)
+      summaryRevisions[id, default: 0] += 1
       update(id) {
         $0.hasSummary = true
         $0.summaryStage = .idle
       }
+      searchEntries()
     } catch {
       update(id) { $0.summaryStage = .ended(.notSaved) }
     }
@@ -687,9 +692,10 @@ public final class Library<R: Recognizer & Sendable> {
         finding?.name == name
         ? finding?.nameRanges ?? [] : completed.words.ranges(in: name)
       let spoken = finding?.spoken
-      guard !nameRanges.isEmpty || spoken != nil else { return nil }
+      let written = nameRanges.isEmpty ? finding?.written : nil
+      guard !nameRanges.isEmpty || spoken != nil || written != nil else { return nil }
       return FoundEntry(
-        entry: record.entry, nameRanges: nameRanges, spoken: spoken,
+        entry: record.entry, nameRanges: nameRanges, spoken: spoken, written: written,
         folder: tree.existing(record.details.folder))
     }
     if Set(found.map(\.folder)).count > 1 {
@@ -700,12 +706,12 @@ public final class Library<R: Recognizer & Sendable> {
     return SearchResults(words: completed.words, entries: found)
   }
 
-  /// Search the names and the Transcripts of all Entries inside `place`, at any
-  /// depth, that have all of `tags`, for what was `typed`, in place of anything
+  /// Search the names, the Transcripts and the Summaries of all Entries inside `place`,
+  /// at any depth, that have all of `tags`, for what was `typed`, in place of anything
   /// searched for before, or end the search if that holds nothing to search for.
   ///
   /// It returns at once, and `searchResults` changes when the search is done.
-  /// The Transcripts stay in memory until the search ends.
+  /// The texts stay in memory until the search ends.
   public func search(
     for typed: String, in place: Folder.ID? = nil, with tags: Set<Tag.ID> = []
   ) {
@@ -738,9 +744,10 @@ public final class Library<R: Recognizer & Sendable> {
     let searcher = searcher ?? EntrySearcher(folder: folder, model: model)
     self.searcher = searcher
     let entries = records(inside: searchedPlace).map(\.entry)
+    let revisions = summaryRevisions
     lookup?.cancel()
     lookup = Task {
-      let findings = await searcher.find(words, in: entries)
+      let findings = await searcher.find(words, in: entries, revisions: revisions)
       // Cancelled when another search took its place, whose answer counts.
       guard !Task.isCancelled, let findings else { return }
       completed = (words, findings)

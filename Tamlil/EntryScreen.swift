@@ -11,9 +11,9 @@ struct EntryScreen: View {
   let player: Player
   let id: Entry.ID
 
-  /// The words to search its Transcript for from the start, if the person came
-  /// from a search that found them there.
-  let openingWords: String?
+  /// The words to open its Transcript or its Summary at, if the person came from a
+  /// search that found them there.
+  let openingWords: OpeningWords?
 
   /// Whether a shared Recording is shown above it, which a sheet of its own would hide.
   let isCovered: Bool
@@ -114,7 +114,7 @@ private struct SavedTranscript: View {
   /// Where the audio of the Entry is.
   let audio: URL
 
-  let openingWords: String?
+  let openingWords: OpeningWords?
 
   /// Whether a shared Recording is shown above it.
   let isCovered: Bool
@@ -125,6 +125,9 @@ private struct SavedTranscript: View {
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
   @State private var isShowingSummary = false
+
+  /// Whether the Summary was shown for the words that a search found in it.
+  @State private var hasOpenedAtWords = false
 
   /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
   @State private var position = ScrollPosition(idType: Int.self)
@@ -144,7 +147,15 @@ private struct SavedTranscript: View {
             .disabled(!entry.canBeSummarized)
           }
           .sheet(isPresented: $isShowingSummary) {
-            SummarySheet(library: library, entry: entry) { isShowingSummary = false }
+            SummarySheet(library: library, entry: entry, words: writtenWords) {
+              isShowingSummary = false
+            }
+          }
+          .onAppear {
+            // Once, and not again on coming back from what was opened above this page.
+            guard writtenWords != nil, !hasOpenedAtWords else { return }
+            hasOpenedAtWords = true
+            isShowingSummary = !isCovered
           }
         }
       } else {
@@ -176,6 +187,16 @@ private struct SavedTranscript: View {
     }
   }
 
+  /// The words to search the Transcript for from the start, if any.
+  private var spokenWords: String? {
+    if case .spoken(let words) = openingWords { words } else { nil }
+  }
+
+  /// The words to show the Summary for from the start, if any.
+  private var writtenWords: SearchWords? {
+    if case .written(let words) = openingWords { SearchWords(words) } else { nil }
+  }
+
   /// Show the `transcript` with these `actions` beside Copy and Share.
   private func view(
     of transcript: Transcript, @ViewBuilder actions: () -> some View
@@ -183,7 +204,7 @@ private struct SavedTranscript: View {
     TranscriptView(
       name: entry.name, transcript: transcript, player: player, recording: .entry(entry.id),
       file: audio,
-      includesTimestamps: entry.options.includesTimestamps, openingWords: openingWords,
+      includesTimestamps: entry.options.includesTimestamps, openingWords: spokenWords,
       openingPlace: openingPlace,
       includeTimestamps: { library.includeTimestamps($0, in: entry.id) }
     ) {

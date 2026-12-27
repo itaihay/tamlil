@@ -5,14 +5,14 @@ public struct SearchResults: Equatable, Sendable {
   /// The words that were searched for.
   public let words: SearchWords
 
-  /// Every Entry in whose name or Transcript the words occur, the most recently
-  /// added first.
+  /// Every Entry in whose name, Transcript or Summary the words occur, the most
+  /// recently added first.
   public let entries: [FoundEntry]
 
-  /// How many Matches there are in all their Transcripts, in words, or `nil` if every
-  /// Entry was found by its name alone.
+  /// How many Matches there are in all their Transcripts, and in the Summaries of those
+  /// found only by that, in words, or `nil` if every Entry was found by its name alone.
   public var matchCountText: String? {
-    let count = entries.reduce(0) { $0 + ($1.spoken?.count ?? 0) }
+    let count = entries.reduce(0) { $0 + ($1.spoken?.count ?? $1.written?.count ?? 0) }
     return count > 0 ? matchesText(count) : nil
   }
 
@@ -68,6 +68,10 @@ public struct FoundEntry: Identifiable, Equatable, Sendable {
   /// there is no Transcript to search.
   public let spoken: SpokenMatches?
 
+  /// What was found in its Summary, or `nil` if there was nothing. It is `nil` too if the
+  /// words are in its name or were spoken, since the Entry is then found without it.
+  public let written: WrittenMatches?
+
   /// The Folder it is in, or `nil` on the main page.
   let folder: Folder.ID?
 
@@ -92,16 +96,32 @@ public struct SpokenMatches: Equatable, Sendable {
   public let range: Range<String.Index>
 }
 
+/// Sum up the Matches in one Summary, of which there is at least one. None runs from one
+/// line into the next, since each line is a text of its own.
+public struct WrittenMatches: Equatable, Sendable {
+  public let count: Int
+
+  /// How many there are, in words.
+  public var countText: String { matchesText(count) }
+
+  /// The text of the line in which the first Match is.
+  public let firstLine: String
+
+  /// The part of that line which the first Match covers.
+  public let range: Range<String.Index>
+}
+
 /// Hold what one search found out about one Entry, which may be nothing.
 struct Finding: Sendable {
   /// The name that was searched, which the Entry may have lost since.
   let name: String
   let nameRanges: [Range<String.Index>]
   let spoken: SpokenMatches?
+  let written: WrittenMatches?
 }
 
-/// Search the names and the Transcripts of Entries, away from the main actor, holding on to
-/// each Transcript once it has been read.
+/// Search the names, the Transcripts and the Summaries of Entries, away from the main actor,
+/// holding on to each text once it has been read.
 ///
 /// One of these serves a search from its first letter to its end, and is then
 /// let go with everything it holds.
@@ -119,20 +139,33 @@ actor EntrySearcher {
   /// that cannot be read.
   private var prepared: [Entry.ID: Prepared?] = [:]
 
+  /// The lines of each Summary read so far, with the revision they were read for.
+  private var summaries: [Entry.ID: (revision: Int, lines: [String])] = [:]
+
   init(folder: LibraryFolder, model: ModelID) {
     self.folder = folder
     self.model = model
   }
 
-  /// Look for `words` in the names of all `entries` and in the Transcripts of
-  /// the finished ones. Return `nil` if the task was cancelled.
-  func find(_ words: SearchWords, in entries: [Entry]) -> [Entry.ID: Finding]? {
+  /// Look for `words` in the names of all `entries`, in the Transcripts of the finished
+  /// ones and, where they were not spoken, in the Summaries. Return `nil` if the task was
+  /// cancelled.
+  ///
+  /// `revisions` gives an Entry another number each time its Summary has changed, which is
+  /// then read again.
+  func find(
+    _ words: SearchWords, in entries: [Entry], revisions: [Entry.ID: Int]
+  ) -> [Entry.ID: Finding]? {
     var findings: [Entry.ID: Finding] = [:]
     for entry in entries {
       if Task.isCancelled { return nil }
+      let spoken = entry.state == .finished ? spokenMatches(of: words, in: entry.id) : nil
+      let written =
+        spoken == nil && entry.hasSummary
+        ? writtenMatches(of: words, in: entry.id, revision: revisions[entry.id] ?? 0) : nil
       findings[entry.id] = Finding(
-        name: entry.name, nameRanges: words.ranges(in: entry.name),
-        spoken: entry.state == .finished ? spokenMatches(of: words, in: entry.id) : nil)
+        name: entry.name, nameRanges: words.ranges(in: entry.name), spoken: spoken,
+        written: written)
     }
     return findings
   }
@@ -144,6 +177,26 @@ actor EntrySearcher {
     return SpokenMatches(
       count: matches.count, firstSegment: prepared.transcript.segments[first.segment],
       range: first.range)
+  }
+
+  private func writtenMatches(
+    of words: SearchWords, in id: Entry.ID, revision: Int
+  ) -> WrittenMatches? {
+    let found = summaryLines(of: id, revision: revision)
+      .map { (line: $0, ranges: words.ranges(in: $0)) }
+      .filter { !$0.ranges.isEmpty }
+    guard let first = found.first else { return nil }
+    return WrittenMatches(
+      count: found.reduce(0) { $0 + $1.ranges.count }, firstLine: first.line,
+      range: first.ranges[0])
+  }
+
+  /// Return the lines of the Summary of the Entry `id`, reading each `revision` only once.
+  private func summaryLines(of id: Entry.ID, revision: Int) -> [String] {
+    if let known = summaries[id], known.revision == revision { return known.lines }
+    let lines = folder.summary(of: id)?.elements.map(\.text) ?? []
+    summaries[id] = (revision, lines)
+    return lines
   }
 
   /// Return the Transcript that the Entry `id` shows, reading it only once.
