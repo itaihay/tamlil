@@ -231,7 +231,7 @@ private struct SummaryPage<Status: View>: View {
 }
 
 /// Set the lines of a Summary.
-private struct SummaryText: View {
+struct SummaryText: View {
   let elements: [Summary.Element]
 
   var body: some View {

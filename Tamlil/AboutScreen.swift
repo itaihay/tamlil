@@ -10,6 +10,9 @@ struct AboutScreen: View {
 
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  /// Whether the trial of summary models (#92) is open.
+  @State private var isTryingModels = false
+
   private let credit = ModelCredit.speechModel
 
   /// Where the face of the Transcripts comes from, with its authors and its licence. The
@@ -80,6 +83,13 @@ struct AboutScreen: View {
       }
       .sheetCells()
       Section {
+        Button("Try Summary Models") { isTryingModels = true }
+      } header: {
+        Text("Trial build")
+          .foregroundStyle(Theme.ink2)
+      }
+      .sheetCells()
+      Section {
         Link(destination: Self.facePage) {
           HStack(spacing: Theme.Distance.besideText) {
             lines("Frank Ruhl Libre", detail: "SIL Open Font License 1.1")
@@ -100,6 +110,7 @@ struct AboutScreen: View {
     .sheetBackground()
     .noticesAtTop(isOnRaised: true)
     .playingAtBottom(isOnRaised: true)
+    .sheet(isPresented: $isTryingModels) { SummaryTrialScreen(library: SharedLibrary.library) }
     .navigationTitle("About")
     .navigationBarTitleDisplayMode(.inline)
   }

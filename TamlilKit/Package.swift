@@ -25,6 +25,7 @@ let package = Package(
         "TamlilCore",
         .target(name: "SherpaOnnxIOS", condition: .when(platforms: [.iOS])),
         .target(name: "OnnxRuntimeIOS", condition: .when(platforms: [.iOS])),
+        .target(name: "LlamaIOS", condition: .when(platforms: [.iOS])),
       ],
       linkerSettings: [
         .linkedLibrary("c++", .when(platforms: [.iOS])),
@@ -48,6 +49,16 @@ let package = Package(
       url:
         "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-ios-static-xcframework-1.28.2.xcframework.zip",
       checksum: "2c2299acbb461d26d4bac4bc85985d40e7c7177ed6072703ae0846d88b0b4599"
+    ),
+
+    // llama.cpp b10456, for the trial of summary models (#92). It is the last build found
+    // whose archive has the simulator: later ones hold the phone and the Mac alone, and
+    // with those nothing builds for the simulator.
+    .binaryTarget(
+      name: "LlamaIOS",
+      url:
+        "https://github.com/ggml-org/llama.cpp/releases/download/b10456/llama-b10456-xcframework.zip",
+      checksum: "0223bedd0a01232399d943dcb72bc227882bc90df98e29d7a92343531a88cc02"
     ),
   ]
 )
