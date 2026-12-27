@@ -22,6 +22,14 @@ import TamlilCore
           explanation: "You can leave Tamlil. It carries on in the background."))
   }
 
+  /// Guard against promising to keep the Summary of a Recording that nothing keeps.
+  @Test func saysThatOnlyASavedRecordingKeepsItsSummary() {
+    #expect(Standing.summarizing.explanation.contains("saved with the recording"))
+    #expect(
+      Standing.summarizingUnsaved.explanation
+        == "You can close this meanwhile. The summary is lost if the recording isn't saved.")
+  }
+
   /// Guard that the three ways not to finish are told apart, and that none leaves a
   /// person afraid for the Recording.
   @Test func saysWhatHappenedAndThatTheRecordingIsSafe() {

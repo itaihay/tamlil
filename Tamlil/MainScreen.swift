@@ -100,10 +100,11 @@ struct MainScreen: View {
       Button("Close", role: .destructive) { open(question.entry) }
       Button("Cancel", role: .cancel) {}
     } message: { question in
-      Text(
-        question.text == .beingRecognized
-          ? "It is still being transcribed. Its text will be lost."
-          : "Its transcript isn't saved to the Library, and will be lost.")
+      switch question.text {
+      case .beingRecognized: Text("It is still being transcribed. Its text will be lost.")
+      case .finished: Text("Its transcript isn't saved to the Library, and will be lost.")
+      case .summary: Text("Its summary isn't saved to the Library, and will be lost.")
+      }
     }
     .askingToDownload(summaryModel)
     // Asked on appearing too, for a Recording whose sharing launched the app.

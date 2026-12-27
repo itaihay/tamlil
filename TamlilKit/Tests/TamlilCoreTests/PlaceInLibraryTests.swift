@@ -29,6 +29,16 @@ import TamlilCore
     #expect(!PlaceInLibrary.alreadySaved(entry).wouldLoseText)
   }
 
+  /// Guard the same question for a Summary, which an Entry that was there before does not
+  /// take over.
+  @Test func losesTheSummaryUnlessTheRecordingIsSavedFromItsPage() {
+    #expect(PlaceInLibrary.unknown.wouldLoseSummary)
+    #expect(PlaceInLibrary.notSaved.wouldLoseSummary)
+    #expect(PlaceInLibrary.alreadySaved(entry).wouldLoseSummary)
+    #expect(!PlaceInLibrary.saving.wouldLoseSummary)
+    #expect(!PlaceInLibrary.saved(entry).wouldLoseSummary)
+  }
+
   /// Guard against a button that does nothing, or that saves what the Library may hold.
   @Test func offersItsButtonOnlyWhenThereIsSomethingToDo() {
     #expect(PlaceInLibrary.notSaved.canBeUsed)
@@ -52,5 +62,17 @@ import TamlilCore
     #expect(PlaceInLibrary.saving.buttonTitle == "Saving…")
     #expect(PlaceInLibrary.saved(entry).buttonTitle == "Saved to Library")
     #expect(PlaceInLibrary.alreadySaved(entry).buttonTitle == "Jump to Entry")
+  }
+
+  /// Guard that what is read in a crowded bar is what Voice Control finds the button by.
+  @Test func shortensANameToItsStart() {
+    #expect(PlaceInLibrary.notSaved.shortButtonTitle == "Save")
+    #expect(PlaceInLibrary.saved(entry).shortButtonTitle == "Saved")
+    #expect(PlaceInLibrary.alreadySaved(entry).shortButtonTitle == "Jump")
+    for place in [
+      PlaceInLibrary.unknown, .notSaved, .saving, .saved(entry), .alreadySaved(entry),
+    ] {
+      #expect(place.buttonTitle.hasPrefix(place.shortButtonTitle))
+    }
   }
 }

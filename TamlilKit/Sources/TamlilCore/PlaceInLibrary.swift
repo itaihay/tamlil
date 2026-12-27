@@ -32,6 +32,15 @@ public enum PlaceInLibrary: Equatable, Sendable {
     }
   }
 
+  /// Whether a Summary made on the page, or being made, would be lost if the person left it
+  /// now. An Entry that was there before has the text, but does not take over the Summary.
+  public var wouldLoseSummary: Bool {
+    switch self {
+    case .unknown, .notSaved, .alreadySaved: true
+    case .saving, .saved: false
+    }
+  }
+
   /// Whether the button has something left to do. Saving is not offered while it may yet turn
   /// out to be the wrong button.
   public var canBeUsed: Bool {
@@ -52,6 +61,16 @@ public enum PlaceInLibrary: Equatable, Sendable {
     case .saving: "Saving…"
     case .saved: "Saved to Library"
     case .alreadySaved: "Jump to Entry"
+    }
+  }
+
+  /// The start of that name, for a bar that has no room for all of it.
+  public var shortButtonTitle: String {
+    switch self {
+    case .unknown, .notSaved: "Save"
+    case .saving: "Saving…"
+    case .saved: "Saved"
+    case .alreadySaved: "Jump"
     }
   }
 }

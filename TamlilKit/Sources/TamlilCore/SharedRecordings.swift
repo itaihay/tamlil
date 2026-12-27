@@ -43,6 +43,9 @@ public final class SharedRecordings {
   /// The Recordings being saved to the Library, and those that were.
   @ObservationIgnored private var saves: [URL: Save] = [:]
 
+  /// The Summary of each Recording that one was asked after, until it is discarded.
+  @ObservationIgnored private var summaries: [URL: UnsavedSummary] = [:]
+
   /// Create a holder that keeps Recordings under `holding`, where it deletes
   /// whatever an earlier run of the app left behind.
   ///
@@ -93,15 +96,17 @@ public final class SharedRecordings {
     }
   }
 
-  /// Save `recording` with its `transcript` to `library`, as its own `save` does,
-  /// which goes on even if the Recording is discarded meanwhile.
+  /// Save `recording` with its `transcript`, and its Summary if it has one or one is being
+  /// made, to `library`, as its own `save` does, which goes on even if the Recording is
+  /// discarded meanwhile.
   public func save<R>(
     _ recording: URL, with transcript: Transcript, options: TranscriptionOptions,
     to library: Library<R>
   ) -> Task<Addition, Never> {
     saves[recording] = .underway
     return hold(recording) {
-      let addition = await library.save(recording, with: transcript, options: options)
+      let addition = await library.save(
+        recording, with: transcript, summary: self.summaries[recording], options: options)
       // An Entry that was there before is no reason to play on: the person did not
       // keep this Recording, and that Entry has a place of its own.
       if case .added(let entry) = addition, let audio = library.audio(of: entry.id) {
@@ -112,6 +117,21 @@ public final class SharedRecordings {
       if self.unwanted.contains(recording) { self.leaveToEntry(recording) }
       return addition
     }
+  }
+
+  /// Return what makes and holds the Summary of `recording` while it is not saved, from its
+  /// `transcript` and with the writer of `library`, or `nil` if there is no speech to
+  /// summarize or nothing to write it with.
+  ///
+  /// It is the same one each time until the Recording is discarded, so a screen that comes
+  /// back to the Recording finds its Summary, or how far that is.
+  public func summary<R>(
+    of recording: URL, with transcript: Transcript, by library: Library<R>
+  ) -> UnsavedSummary? {
+    if let summary = summaries[recording] { return summary }
+    let summary = library.unsavedSummary(of: transcript)
+    summaries[recording] = summary
+    return summary
   }
 
   /// Have the player go on from the audio of the Entry made of `recording`, or
@@ -143,10 +163,15 @@ public final class SharedRecordings {
   /// If it is playing it stops first or, if it was saved, goes on from its
   /// Entry's audio at the same place.
   ///
+  /// Its Summary is gone with it, and stops being made, unless it was saved: then the
+  /// Summary is its Entry's.
+  ///
   /// Any file that is not such a copy is left alone, so this is safe to call
   /// for a Recording that came from the files picker.
   public func discard(_ recording: URL) {
     leaveToEntry(recording)
+    // A save that is not over may yet put it in an Entry.
+    if saves[recording] == nil { summaries.removeValue(forKey: recording)?.cancel() }
     guard uses[recording] == nil else {
       unwanted.insert(recording)
       return

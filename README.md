@@ -194,10 +194,11 @@ is closed too, and what you had already tapped there stays.
 
 A shared Recording is not saved by itself (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)). Once it is transcribed, **Save
-to Library**, the blue button at the bottom beside the symbols for Copy, Share and Text
-Options, adds an Entry to the main page with its audio and its Transcript, with
+to Library**, the blue button at the bottom beside the symbols for Summary, Copy, Share and
+Text Options, adds an Entry to the main page with its audio and its Transcript, with
 timestamps shown or hidden as they are on the screen, and without transcribing it again.
-The button then says **Saved to Library**, and "Not saved" is gone. A Recording with no
+The button then says **Saved to Library**, and "Not saved" is gone. Beside Summary there is
+only room for the first word of the button's name. A Recording with no
 speech in it can be saved too. If the Library already holds the same audio, nothing is
 added, and the button is **Jump to Entry** instead, which closes the screen and shows
 where it is. If you save nothing, the Transcript is gone once you tap **Done**, and so
@@ -237,6 +238,12 @@ cut off by closing Tamlil is not taken up again. From then on **Summary** shows 
 saved, to read, **Copy** or **Share**. **Summarize Again**, at the top of it, asks once more
 and shows the old Summary until the new one replaces it.
 
+The Transcript of a [shared Recording](#sharing-a-recording-to-tamlil) can be summarized in the same
+way without saving it. **Save to Library** puts the Summary in the new Entry with what you
+said of the Recording, and one that is still being made goes on there. If the Library already
+holds the same audio, its Entry stays as it is. Closing the Recording without saving it stops
+its Summary, and nothing of it is kept.
+
 The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app
 ([ADR 0007](docs/adr/0007-download-the-summary-model.md)). Tamlil asks whether to download it
 when it is first open. With **Not Now** it does not ask again by itself, and nothing is
@@ -270,7 +277,8 @@ that bar is there once the player is scrolled away, so that you can pause where 
 reading, and its name leads back up to the player. The sheets for a new file, for moving
 and for Tags do not have the bar. Opening another
 Recording changes nothing you hear until you press play there. If a shared Recording is
-on the screen and its text is not saved, tapping the name asks before closing it.
+on the screen and its text or its Summary is not saved, tapping the name asks before closing
+it.
 
 Each Recording goes on from where you left it until Tamlil is closed, and then
 starts from the beginning. So does one that you play again after its end.

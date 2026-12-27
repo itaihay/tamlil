@@ -33,6 +33,11 @@ public struct Standing: Equatable, Sendable {
     explanation: "You can close this and use Tamlil meanwhile. The summary is saved with the "
       + "recording.")
 
+  /// A Summary that is being made of a Recording which is not in the Library.
+  public static let summarizingUnsaved = Standing(
+    title: "Summarizing…",
+    explanation: "You can close this meanwhile. The summary is lost if the recording isn't saved.")
+
   /// All of it as VoiceOver reads it out when the page opens, with how far a running
   /// Transcription is.
   public func spokenText(progress: Double? = nil) -> String {

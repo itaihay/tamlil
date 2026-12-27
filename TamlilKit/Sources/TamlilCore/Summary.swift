@@ -26,6 +26,24 @@ public struct Summary: Equatable, Sendable {
     self.dateMade = dateMade
   }
 
+  /// Return the Summary that `model` was asked for by `request`, or why there is none, now
+  /// that the work on it has ended.
+  static func made(
+    by model: ModelID, for request: SummaryRequest, ending: SummaryWork.Ending
+  ) -> Result<Summary, SummaryFailure> {
+    switch ending {
+    case .cancelled: return .failure(.cancelled)
+    case .failed(let failure): return .failure(failure)
+    case .finished(let text):
+      let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !text.isEmpty else { return .failure(.notWritten) }
+      return .success(
+        Summary(
+          text: text, model: model, template: request.template.id,
+          description: request.description, dateMade: Date()))
+    }
+  }
+
   /// One line of a Summary, without the mark that says what it is.
   public enum Element: Equatable, Sendable {
     case heading(String)

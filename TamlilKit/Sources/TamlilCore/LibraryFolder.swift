@@ -214,13 +214,13 @@ struct LibraryFolder: Sendable {
   }
 
   /// Copy `recording` into a new Entry `id` with these `details` and, if there
-  /// is one already, the `transcript` that `model` made of it.
+  /// is one already, the `transcript` that `model` made of it and its `summary`.
   ///
   /// The Entry appears complete or, when this throws, not at all. Being
   /// asynchronous and bound to no actor, the copying keeps off the main one.
   func add(
     _ recording: URL, as id: UUID, details: EntryDetails, transcript: Transcript?,
-    by model: ModelID
+    by model: ModelID, summary: Summary?
   ) async throws {
     let files = FileManager.default
     let staging = incoming.appending(path: id.uuidString, directoryHint: .isDirectory)
@@ -230,6 +230,7 @@ struct LibraryFolder: Sendable {
     try files.copyItem(at: recording, to: staging.appending(path: details.audioFile))
     try JSONEncoder().encode(details).write(to: staging.appending(path: Self.detailsName))
     if let transcript { try write(transcript, by: model, in: staging) }
+    if let summary { try write(summary, in: staging) }
     try files.createDirectory(at: entries, withIntermediateDirectories: true)
     try files.moveItem(at: staging, to: folder(of: id))
   }
@@ -289,7 +290,13 @@ struct LibraryFolder: Sendable {
 
   /// Save the Summary of the Entry `id`, in place of any it had.
   func write(_ summary: Summary, of id: UUID) throws {
-    try JSONEncoder().encode(SavedSummary(summary)).write(to: summaryFile(of: id), options: .atomic)
+    try write(summary, in: folder(of: id))
+  }
+
+  /// Save a Summary in the folder of an Entry, wherever that is so far.
+  private func write(_ summary: Summary, in folder: URL) throws {
+    try JSONEncoder().encode(SavedSummary(summary))
+      .write(to: folder.appending(path: Self.summaryName), options: .atomic)
   }
 
   /// Read the Summary of the Entry `id`, or return `nil` when there is none that can be
@@ -326,6 +333,7 @@ struct LibraryFolder: Sendable {
   }
 
   private static let detailsName = "details.json"
+  private static let summaryName = "Summary.json"
 
   private func folder(of id: UUID) -> URL {
     entries.appending(path: id.uuidString, directoryHint: .isDirectory)
@@ -336,7 +344,7 @@ struct LibraryFolder: Sendable {
   }
 
   private func summaryFile(of id: UUID) -> URL {
-    folder(of: id).appending(path: "Summary.json")
+    folder(of: id).appending(path: Self.summaryName)
   }
 
   /// Name the file after the model, which is what keeps an Entry from ever

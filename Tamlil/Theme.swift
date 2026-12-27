@@ -538,6 +538,10 @@ struct BarButtonLabel: View {
   let title: String
   let symbol: String
 
+  /// What is written of the `title` where there is no room for all of it, or `nil` for the
+  /// whole. VoiceOver says all of it all the same.
+  var shortTitle: String?
+
   /// What it is written in, or `nil` for the colour of its button. It has to be said here,
   /// because the bar gives a destructive button a red of its own.
   var color: Color?
@@ -554,7 +558,8 @@ struct BarButtonLabel: View {
     HStack(spacing: Theme.Distance.besideIcon) {
       Image(systemName: symbol)
         .accessibilityHidden(true)
-      Text(title)
+      Text(shortTitle ?? title)
+        .accessibilityLabel(title)
     }
     .font(Theme.Style.barButton)
     .fixedSize()
