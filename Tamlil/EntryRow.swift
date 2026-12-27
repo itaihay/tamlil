@@ -44,6 +44,12 @@ struct EntryRow: View {
             .environment(\.layoutDirection, .rightToLeft)
         }
         details
+        if let text = entry.summaryText {
+          Label(text, systemImage: "list.bullet.clipboard")
+            .labelStyle(CloseLabelStyle())
+            .font(Theme.Style.state)
+            .foregroundStyle(summaryColor)
+        }
         if let folderName {
           Label(folderName, systemImage: "folder")
             .labelStyle(CloseLabelStyle())
@@ -121,6 +127,15 @@ struct EntryRow: View {
     .font(Theme.Style.state)
     .foregroundStyle(entry.state.color ?? quiet)
     .layoutPriority(1)
+  }
+
+  /// The colour of what is said about its Summary.
+  private var summaryColor: Color {
+    switch entry.summaryStage {
+    case .making where !isOnWash: Theme.violet
+    case .ended: Theme.warning
+    case .idle, .waiting, .making: quiet
+    }
   }
 
   /// The colour of what is said about the Entry below its name.

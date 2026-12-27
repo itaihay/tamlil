@@ -17,7 +17,7 @@ One run of turning a **Recording** into a **Transcript**, which progresses over 
 _Avoid_: Job, task, run
 
 **Line**:
-The order in which Tamlil does its heavy work, one piece at a time, whoever asked for it. Today that work is **Transcriptions**.
+The order in which Tamlil does its heavy work, one piece at a time, whoever asked for it. That work is **Transcriptions** and the writing of **Summaries**.
 _Avoid_: Queue, job list
 
 **Block**:

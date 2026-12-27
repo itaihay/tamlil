@@ -23,12 +23,15 @@ public final class Library<R: Recognizer & Sendable> {
     var details: EntryDetails
     var progress = 0.0
     var liveText = LiveText()
+    var hasSummary = false
+    var summaryStage = SummaryStage.idle
 
     var entry: Entry {
       Entry(
         id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
         openingLine: openingLine, state: details.state, progress: progress,
-        liveText: liveText, options: details.options, tags: tags)
+        liveText: liveText, options: details.options, tags: tags,
+        hasSummary: hasSummary, summaryStage: summaryStage)
     }
 
     var tags: [Tag] { details.tags ?? [] }
@@ -58,8 +61,12 @@ public final class Library<R: Recognizer & Sendable> {
   /// Whether any Entry is waiting or being transcribed.
   public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
 
-  /// How many Transcriptions are ahead of that of an Entry which is yet to be added: those
-  /// of the Entries, and whatever else is in the Line, such as one a shortcut asked for.
+  /// Whether there is anything to write Summaries with.
+  public var canSummarize: Bool { writer != nil }
+
+  /// How many pieces of work are ahead of the Transcription of an Entry which is yet to be
+  /// added: the Transcriptions and Summaries of the Entries, and whatever else is in the
+  /// Line, such as one a shortcut asked for.
   public var aheadCount: Int {
     let outsideLine = records.count {
       $0.entry.isUnderway && transcriptions[$0.id] == nil
@@ -80,9 +87,13 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let model: ModelID
   @ObservationIgnored private let line: Line<R>
   @ObservationIgnored private let player: Player?
+  @ObservationIgnored private let writer: (any SummaryWriter)?
 
   /// The Transcription of each Entry that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
+
+  /// The Summary of each Entry that has one in the Line, until it ends.
+  @ObservationIgnored private var summaries: [UUID: SummaryWork] = [:]
 
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
@@ -112,19 +123,27 @@ public final class Library<R: Recognizer & Sendable> {
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
   /// model cannot be loaded. `model` identifies the model behind it, for the
   /// Transcripts it makes. `player` is what the Entries are played by, and is
-  /// stopped before the audio of the one it plays is deleted.
-  public init(directory: URL, model: ModelID, line: Line<R>, player: Player? = nil) {
-    self.folder = LibraryFolder(directory: directory)
+  /// stopped before the audio of the one it plays is deleted. `writer` writes their
+  /// Summaries, and without one none is made.
+  public init(
+    directory: URL, model: ModelID, line: Line<R>, player: Player? = nil,
+    writer: (any SummaryWriter)? = nil
+  ) {
+    let folder = LibraryFolder(directory: directory)
+    self.folder = folder
     self.model = model
     self.line = line
     self.player = player
+    self.writer = writer
 
     let savedTree = try? folder.readFolders()
     canChangeFolders = savedTree != nil
     tree = savedTree ?? FolderTree()
 
     folder.removeLeftovers()
-    records = folder.readAll().map { Record(id: $0.id, details: $0.details) }
+    records = folder.readAll().map {
+      Record(id: $0.id, details: $0.details, hasSummary: folder.summary(of: $0.id) != nil)
+    }
     records.sort(by: Self.isNewer)
     unifyTags()
 
@@ -233,9 +252,9 @@ public final class Library<R: Recognizer & Sendable> {
     return true
   }
 
-  /// Remove the Entry `id` for good, with its audio and its Transcripts,
-  /// stopping its Transcription or skipping its turn if it is underway, and
-  /// stopping it if it is playing.
+  /// Remove the Entry `id` for good, with its audio, its Transcripts and its
+  /// Summary, stopping its Transcription or skipping its turn if it is underway,
+  /// stopping its Summary if one is being made, and stopping it if it is playing.
   ///
   /// The same audio can then be added again as a new Entry.
   ///
@@ -251,6 +270,7 @@ public final class Library<R: Recognizer & Sendable> {
     player?.forget(.entry(id))
     records.removeAll { $0.id == id }
     transcriptions[id]?.cancel()
+    summaries[id]?.cancel()
   }
 
   /// Show the Transcript of the Entry `id` with or without timestamps from now
@@ -274,6 +294,74 @@ public final class Library<R: Recognizer & Sendable> {
   /// the state of its Transcription, or `nil` if there is no such Entry.
   public func audio(of id: Entry.ID) -> URL? {
     record(id).map { folder.audio(of: id, details: $0.details) }
+  }
+
+  // MARK: - Summaries
+
+  /// Read the Summary of the Entry `id`, or return `nil` if it has none that can be read.
+  public func summary(of id: Entry.ID) -> Summary? { folder.summary(of: id) }
+
+  /// Make a Summary of the Entry `id` from its Transcript, helped by what the person wrote
+  /// of the Recording in `description`, if anything.
+  ///
+  /// It goes to the end of the Line, and this returns at once. `Entry.summaryStage` tells
+  /// how far it is. Call it from the foreground, for it to go on in the background. Nothing happens if
+  /// there is no speech to summarize, or if a Summary of the Entry is being made already.
+  public func summarize(_ id: Entry.ID, description: String?) {
+    guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
+      let transcript = transcript(of: id)
+    else { return }
+    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let request = SummaryRequest(
+      text: transcript.text(includingTimestamps: false), template: .current,
+      description: description.isEmpty ? nil : description)
+
+    let work = line.summarize(request, with: writer, .atEnd, for: .screen)
+    summaries[id] = work
+    update(id) { $0.summaryStage = .waiting }
+    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
+    work.onEnd = { ending in
+      self.summaries[id] = nil
+      switch ending {
+      case .finished(let text): self.keep(text, writtenBy: writer.model, for: request, of: id)
+      case .cancelled: self.update(id) { $0.summaryStage = .ended(.cancelled) }
+      case .failed(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
+      }
+    }
+    Task {
+      // The last update may be read after the Entry has moved on.
+      for await latest in work.updates where summaries[id] === work {
+        update(id) { $0.summaryStage = .making(latest) }
+      }
+    }
+  }
+
+  /// Stop making the Summary of the Entry `id`, or skip its turn if it is still waiting.
+  /// The Entry is then as it was before.
+  public func cancelSummary(_ id: Entry.ID) { summaries[id]?.cancel() }
+
+  /// Save what `model` wrote for `request` as the Summary of the Entry `id`, unless it
+  /// wrote nothing.
+  private func keep(
+    _ text: String, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
+  ) {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else {
+      update(id) { $0.summaryStage = .ended(.notWritten) }
+      return
+    }
+    let summary = Summary(
+      text: text, model: model, template: request.template.id,
+      description: request.description, dateMade: Date())
+    do {
+      try folder.write(summary, of: id)
+      update(id) {
+        $0.hasSummary = true
+        $0.summaryStage = .idle
+      }
+    } catch {
+      update(id) { $0.summaryStage = .ended(.notSaved) }
+    }
   }
 
   // MARK: - Folders

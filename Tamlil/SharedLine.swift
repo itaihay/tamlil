@@ -3,8 +3,8 @@ import TamlilEngine
 
 /// Hold the one Line of the whole process.
 ///
-/// The Library, the screen of a shared Recording and the **Transcribe Recording**
-/// Action all transcribe through it, which is what keeps them out of each other's
+/// The Library, for its Transcriptions and its Summaries, the screen of a shared Recording
+/// and the **Transcribe Recording** Action all go through it, which is what keeps them out of each other's
 /// way. The Action can because it runs in the app's own process, as
 /// `TranscribeRecordingIntent.allowedExecutionTargets` pins down.
 @MainActor
