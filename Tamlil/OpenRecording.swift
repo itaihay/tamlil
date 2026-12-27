@@ -19,8 +19,10 @@ struct OpenRecording {
 
   let id: UUID
 
+  var isSaved: Bool { entry != nil }
+
   /// What the player knows it by.
-  var playable: PlayableRecording { entry == nil ? .unsaved(id) : .entry(id) }
+  var playable: PlayableRecording { isSaved ? .entry(id) : .unsaved(id) }
 
   /// Look for the Recording `id` in both places. It is `nil` once it was deleted or dismissed.
   init?(

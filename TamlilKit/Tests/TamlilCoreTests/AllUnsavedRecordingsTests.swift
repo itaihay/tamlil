@@ -193,6 +193,42 @@ extension LibraryTests {
     #expect(library.entries.map(\.id) == [saved.id])
   }
 
+  /// Guard the person against a question that closes by itself while they read it: one that was
+  /// waiting may start, and a text that is counted may be finished. It is out of date only once
+  /// a text is there that it did not count, or a Recording comes or goes.
+  @Test func asksOnWhileTheLineGoesOn() async throws {
+    defer { removeRoot() }
+    let waiting = openUnsaved(beside: openLibraryWithoutAModel())
+    let id = try await share(recording("memo", level: 0.1), to: waiting).id
+    let withoutText = try #require(waiting.dismissalOfAll)
+    #expect(withoutText.holds(for: waiting.recordings))
+
+    // Opened again, for it to start only now.
+    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
+    let library = openLibrary(hearing: recognizer)
+    let unsaved = openUnsaved(beside: library)
+    for await _ in recognizer.firstBlockHeld { break }
+    #expect(unsaved.recordings.map(\.state) == [.transcribing])
+    #expect(withoutText.holds(for: unsaved.recordings))
+    let all = try #require(unsaved.dismissalOfAll)
+    let one = try #require(recording(id, in: unsaved).dismissal)
+
+    recognizer.letFirstBlockThrough()
+    try await wait { isIdle(library, unsaved) }
+    #expect(!withoutText.holds(for: unsaved.recordings))
+    #expect(all.holds(for: unsaved.recordings))
+    #expect(one.holds(for: unsaved.recordings))
+
+    let later = try await share(brokenFile(), to: unsaved)
+    #expect(!all.holds(for: unsaved.recordings))
+    #expect(one.holds(for: unsaved.recordings))
+    try unsaved.dismiss(later.id)
+    #expect(all.holds(for: unsaved.recordings))
+    try unsaved.dismiss(id)
+    #expect(!all.holds(for: unsaved.recordings))
+    #expect(!one.holds(for: unsaved.recordings))
+  }
+
   /// Guard a dismissal that fails for one: the rest goes, and it is still there.
   @Test func keepsThoseThatCannotBeRemoved() async throws {
     defer { removeRoot() }

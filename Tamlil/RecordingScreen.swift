@@ -22,6 +22,10 @@ struct RecordingScreen: View {
   /// Whether no other page lies above it, which a sheet of its own would hide.
   let isOnTop: Bool
 
+  /// How many Recordings have arrived, each of which closes a sheet that is open, also when this
+  /// is the page it leads to.
+  let arrivalCount: Int
+
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
@@ -62,8 +66,8 @@ struct RecordingScreen: View {
         } else {
           SavedTranscript(
             library: library, player: player, open: open, audio: audio,
-            openingWords: openingWords, isOnTop: isOnTop, openingPlace: place,
-            changes: changes, onSave: onSave)
+            openingWords: openingWords, isOnTop: isOnTop, arrivalCount: arrivalCount,
+            openingPlace: place, changes: changes, onSave: onSave)
         }
       }
       .toolbar {
@@ -86,10 +90,10 @@ struct RecordingScreen: View {
 
 extension OpenRecording {
   /// What the bar says until the name has been scrolled away. An Entry has nothing to add.
-  fileprivate var pageTitle: String { entry == nil ? "Unsaved Recording" : "" }
+  fileprivate var pageTitle: String { isSaved ? "" : "Unsaved Recording" }
 
   /// That it is not saved, which has to stay in sight.
-  fileprivate var warning: String? { entry == nil ? "Not saved" : nil }
+  fileprivate var warning: String? { isSaved ? nil : "Not saved" }
 
   /// What its page shows in place of a Transcript, or `nil` once it is finished.
   fileprivate var stage: TranscriptionStage? {
@@ -174,6 +178,9 @@ private struct SavedTranscript: View {
   /// Whether no other page lies above it.
   let isOnTop: Bool
 
+  /// How many Recordings have arrived.
+  let arrivalCount: Int
+
   let openingPlace: ReadingPlace
   let changes: RecordingHeading.Changes?
   let onSave: () -> Void
@@ -187,8 +194,6 @@ private struct SavedTranscript: View {
 
   /// Of the page that stands in for a Transcript, which nothing scrolls but the person.
   @State private var position = ScrollPosition(idType: Int.self)
-
-  private var isSaved: Bool { open.entry != nil }
 
   var body: some View {
     Group {
@@ -217,7 +222,7 @@ private struct SavedTranscript: View {
             EmptyPage(
               title: "The saved transcript couldn't be read",
               symbol: "exclamationmark.triangle",
-              advice: isSaved
+              advice: open.isSaved
                 ? "The recording itself is still in the Library."
                 : "The recording itself is still there, and can be played.",
               symbolColor: Theme.warning)
@@ -235,6 +240,7 @@ private struct SavedTranscript: View {
     .onChange(of: isOnTop) {
       if !isOnTop { isShowingSummary = false }
     }
+    .onChange(of: arrivalCount) { isShowingSummary = false }
     .onAppear {
       guard transcript == nil else { return }
       transcript = open.keeper.transcript(of: open.id)
@@ -276,7 +282,7 @@ private struct SavedTranscript: View {
         Button {
           isShowingSummary = true
         } label: {
-          if isSaved {
+          if open.isSaved {
             BarButtonLabel(title: "Summary", symbol: "list.bullet.clipboard")
           } else {
             // A symbol alone, as Copy and Share are here, for want of room.

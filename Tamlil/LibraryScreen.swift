@@ -42,16 +42,14 @@ struct LibraryScreen: View {
     case contents(Set<LibraryContent>, Deletion, name: String?)
     /// A Tag, which goes from every Entry and takes none with it.
     case tag(Tag)
-    /// An Unsaved Recording with text to lose.
-    case unsaved(UnsavedRecording.ID, Dismissal)
-    /// Every Unsaved Recording there is.
-    case allUnsaved(Dismissal)
+    /// An Unsaved Recording with text to lose, or all of them.
+    case unsaved(Dismissal)
 
     var question: String {
       switch self {
       case .contents(_, let deletion, let name): deletion.question(naming: name)
       case .tag(let tag): "Remove \(quoted(tag.name))?"
-      case .unsaved(_, let dismissal), .allUnsaved(let dismissal): dismissal.question
+      case .unsaved(let dismissal): dismissal.question
       }
     }
   }
@@ -109,6 +107,9 @@ struct LibraryScreen: View {
   /// open its page whatever the person is doing. Nothing is lost by that but a choice that was
   /// not made yet. It is set back to `nil` at once.
   @Binding var arrived: UUID?
+
+  /// How many Recordings have arrived while this was open, for their pages to go by.
+  @State private var arrivalCount = 0
 
   /// The Entry the person has just jumped to. Setting it is what shows the Entry in the list,
   /// and it is set back to `nil` a moment later.
@@ -209,6 +210,7 @@ struct LibraryScreen: View {
             RecordingScreen(
               library: library, unsaved: unsaved, player: player, id: id,
               openingWords: openingWords, isOnTop: path.last == page,
+              arrivalCount: arrivalCount,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) },
               onSave: { save(id) }, onDismiss: { startDismissing(id) }
             )
@@ -251,10 +253,11 @@ struct LibraryScreen: View {
         }
       case .tag(let tag):
         Button("Remove", role: .destructive) { remove(tag) }
-      case .unsaved(let id, _):
-        Button("Dismiss", role: .destructive) { dismiss(id) }
-      case .allUnsaved(let dismissal):
-        Button("Dismiss All", role: .destructive) { dismissAll(in: dismissal) }
+      case .unsaved(let dismissal):
+        switch dismissal.scope {
+        case .one(let id): Button("Dismiss", role: .destructive) { dismiss(id) }
+        case .all: Button("Dismiss All", role: .destructive) { dismissAll(in: dismissal) }
+        }
       }
       Button("Cancel", role: .cancel) {}
     } message: { candidate in
@@ -322,10 +325,9 @@ struct LibraryScreen: View {
         isConfirmingDeletion = false
       }
     }
-    // This changes with every one that comes or goes, and when one gets a text to lose.
-    .onChange(of: unsaved.dismissalOfAll) {
-      leaveWhatIsGone()
-      closeOutdatedDismissal()
+    .onChange(of: unsaved.recordings.map(\.id)) { leaveWhatIsGone() }
+    .onChange(of: isDismissalOutdated) {
+      if isDismissalOutdated { isConfirmingDeletion = false }
     }
     .onChange(of: path) { isSelecting = false }
     .onChange(of: recordingToOpen) {
@@ -340,6 +342,7 @@ struct LibraryScreen: View {
     .onChange(of: arrived, initial: true) {
       guard let recording = arrived else { return }
       arrived = nil
+      arrivalCount += 1
       closeWhatIsPresented()
       putKeyboardAway()
       // It takes the place of the one before, or there would be a page to leave for each when
@@ -403,8 +406,10 @@ struct LibraryScreen: View {
     isSearchPresented = false
   }
 
-  /// Whether files are being added.
-  private var hasNews: Bool { checking != nil || additionsUnderway > 0 }
+  /// Whether files are being looked at, added or, once they were shared, taken in.
+  private var hasNews: Bool { checking != nil || isAdding }
+
+  private var isAdding: Bool { additionsUnderway > 0 || unsaved.arrivalsUnderway > 0 }
 
   /// What there is to say at the top of the list: how things went that the person
   /// did before, and why nothing starts while the speech model is not there.
@@ -424,14 +429,14 @@ struct LibraryScreen: View {
     library.isSearching && library.searchResults == nil
   }
 
-  /// Say what is going on that the person has to wait for: a file being added, or a
-  /// search.
+  /// Say what is going on that the person has to wait for: a file being added or taken in,
+  /// or a search.
   private var news: some View {
     VStack(spacing: Theme.Distance.besideText) {
       if checking != nil {
         ProgressView("Checking…")
           .inks()
-      } else if additionsUnderway > 0 {
+      } else if isAdding {
         ProgressView("Adding…")
           .inks()
       }
@@ -494,8 +499,8 @@ struct LibraryScreen: View {
   /// Save the Unsaved Recording `id`, whose page goes on as that of its Entry, or say why it is
   /// not saved.
   private func save(_ id: UnsavedRecording.ID) {
-    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
-    unsavedNotices.removeAll { $0.reason != .notKept }
+    guard let recording = unsavedRecording(id) else { return }
+    dropOutdatedUnsavedNotices()
     Task {
       switch await unsaved.save(id) {
       case .added: AccessibilityNotification.Announcement("Saved to Library").post()
@@ -509,17 +514,17 @@ struct LibraryScreen: View {
 
   /// Dismiss the Unsaved Recording `id`, after asking if there is text to lose.
   private func startDismissing(_ id: UnsavedRecording.ID) {
-    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
+    guard let recording = unsavedRecording(id) else { return }
     if let dismissal = recording.dismissal {
-      confirmDeletion(of: .unsaved(id, dismissal))
+      confirmDeletion(of: .unsaved(dismissal))
     } else {
       dismiss(id)
     }
   }
 
   private func dismiss(_ id: UnsavedRecording.ID) {
-    guard let recording = unsaved.recordings.first(where: { $0.id == id }) else { return }
-    unsavedNotices.removeAll { $0.reason != .notKept }
+    guard let recording = unsavedRecording(id) else { return }
+    dropOutdatedUnsavedNotices()
     do {
       try withSystemAnimation { try unsaved.dismiss(id) }
     } catch {
@@ -529,7 +534,7 @@ struct LibraryScreen: View {
 
   /// Save every Unsaved Recording, or say in one notice that some had to stay.
   private func saveAll() {
-    unsavedNotices.removeAll { $0.reason != .notKept }
+    dropOutdatedUnsavedNotices()
     Task {
       guard let reason = await unsaved.saveAll() else {
         AccessibilityNotification.Announcement("Saved to Library").post()
@@ -544,22 +549,27 @@ struct LibraryScreen: View {
   /// Dismiss every Unsaved Recording that the person was asked about in `dismissal`, or say that
   /// some are still there.
   private func dismissAll(in dismissal: Dismissal) {
-    unsavedNotices.removeAll { $0.reason != .notKept }
+    dropOutdatedUnsavedNotices()
     if let reason = withSystemAnimation({ unsaved.dismissAll(in: dismissal) }) {
       unsavedNotices.append(Notice(name: "", reason: reason))
     }
   }
 
-  /// Close the question before dismissing once it is no longer about what there is: the one it
-  /// names is gone, or all of them come to another number of Recordings or texts than it says.
-  private func closeOutdatedDismissal() {
-    switch deletionCandidate {
-    case .unsaved(let id, _):
-      if !unsaved.recordings.contains(where: { $0.id == id }) { isConfirmingDeletion = false }
-    case .allUnsaved(let dismissal):
-      if unsaved.dismissalOfAll != dismissal { isConfirmingDeletion = false }
-    case .contents, .tag, nil: break
-    }
+  /// Whether the person was last asked about dismissing something, and that question is no longer
+  /// about what there is.
+  private var isDismissalOutdated: Bool {
+    guard case .unsaved(let dismissal) = deletionCandidate else { return false }
+    return !dismissal.holds(for: unsaved.recordings)
+  }
+
+  private func unsavedRecording(_ id: UnsavedRecording.ID) -> UnsavedRecording? {
+    unsaved.recordings.first { $0.id == id }
+  }
+
+  /// Take away what was said about saving or dismissing, which the next time makes old news.
+  /// That a file was not kept stays, since the person has yet to share it again.
+  private func dropOutdatedUnsavedNotices() {
+    unsavedNotices.removeAll { $0.reason != .notKept }
   }
 
   /// Go on to what the person asked for in the list of `place`.
@@ -582,7 +592,7 @@ struct LibraryScreen: View {
     case .dismiss(let id): startDismissing(id)
     case .saveAll: saveAll()
     case .dismissAll:
-      if let dismissal = unsaved.dismissalOfAll { confirmDeletion(of: .allUnsaved(dismissal)) }
+      if let dismissal = unsaved.dismissalOfAll { confirmDeletion(of: .unsaved(dismissal)) }
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
     case .moveSelection: startMoving(selection, from: place)
@@ -642,7 +652,7 @@ struct LibraryScreen: View {
     case .tag(let tag):
       "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
         + "recording is deleted."
-    case .unsaved(_, let dismissal), .allUnsaved(let dismissal): dismissal.explanation
+    case .unsaved(let dismissal): dismissal.explanation
     }
   }
 
