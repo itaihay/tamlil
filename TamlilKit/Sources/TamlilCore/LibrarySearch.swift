@@ -132,7 +132,7 @@ actor EntrySearcher {
     let searchable: SearchableTranscript
   }
 
-  private let folder: LibraryFolder
+  private let files: RecordingFiles<EntryDetails>
   private let model: ModelID
 
   /// What came of reading each Transcript so far, where `nil` stands for one
@@ -142,8 +142,8 @@ actor EntrySearcher {
   /// The lines of each Summary read so far, with the revision they were read for.
   private var summaries: [Entry.ID: (revision: Int, lines: [String])] = [:]
 
-  init(folder: LibraryFolder, model: ModelID) {
-    self.folder = folder
+  init(files: RecordingFiles<EntryDetails>, model: ModelID) {
+    self.files = files
     self.model = model
   }
 
@@ -194,7 +194,7 @@ actor EntrySearcher {
   /// Return the lines of the Summary of the Entry `id`, reading each `revision` only once.
   private func summaryLines(of id: Entry.ID, revision: Int) -> [String] {
     if let known = summaries[id], known.revision == revision { return known.lines }
-    let lines = folder.summary(of: id)?.elements.map(\.text) ?? []
+    let lines = files.summary(of: id)?.elements.map(\.text) ?? []
     summaries[id] = (revision, lines)
     return lines
   }
@@ -202,7 +202,7 @@ actor EntrySearcher {
   /// Return the Transcript that the Entry `id` shows, reading it only once.
   private func prepare(_ id: Entry.ID) -> Prepared? {
     if let known = prepared[id] { return known }
-    let result = folder.transcript(of: id, preferring: model).map {
+    let result = files.transcript(of: id, preferring: model).map {
       Prepared(transcript: $0, searchable: SearchableTranscript($0))
     }
     prepared[id] = .some(result)
