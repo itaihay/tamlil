@@ -147,7 +147,7 @@ private struct SavedTranscript: View {
             .disabled(!entry.canBeSummarized)
           }
           .sheet(isPresented: $isShowingSummary) {
-            SummarySheet(library: library, entry: entry, words: writtenWords) {
+            SummarySheet(source: .entry(entry, in: library), words: writtenWords) {
               isShowingSummary = false
             }
           }

@@ -201,7 +201,7 @@ public final class Library<R: Recognizer & Sendable> {
   public func add(
     _ recording: URL, to place: Folder.ID? = nil, options: TranscriptionOptions
   ) async -> Addition {
-    await addInTurn(recording, to: place, transcript: nil, options: options)
+    await addInTurn(recording, to: place, transcript: nil, summary: nil, options: options)
   }
 
   /// Save a copy of `recording` together with the `transcript` already made of
@@ -209,14 +209,19 @@ public final class Library<R: Recognizer & Sendable> {
   /// Library already holds the same audio. That Entry is then left as it is,
   /// whether or not it has a Transcript. The new one is on the main page.
   ///
+  /// The `summary` of the Transcript goes with it, if one is made or being made, which
+  /// then goes on in the new Entry. Nothing becomes of it if there is no new one.
+  ///
   /// Nothing is transcribed, so this neither joins the queue nor asks to run in
   /// the background. The Transcript has to come from the model this Library was
   /// opened with. Once begun, the saving goes on to its end even if the task
   /// that asked for it is cancelled.
   public func save(
-    _ recording: URL, with transcript: Transcript, options: TranscriptionOptions
+    _ recording: URL, with transcript: Transcript, summary: UnsavedSummary? = nil,
+    options: TranscriptionOptions
   ) async -> Addition {
-    await addInTurn(recording, to: nil, transcript: transcript, options: options)
+    await addInTurn(
+      recording, to: nil, transcript: transcript, summary: summary, options: options)
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -314,28 +319,18 @@ public final class Library<R: Recognizer & Sendable> {
     guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
       let transcript = transcript(of: id)
     else { return }
-    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let request = SummaryRequest(
-      text: transcript.text(includingTimestamps: false), template: .current,
-      description: description.isEmpty ? nil : description)
-
+    let request = SummaryRequest(summarizing: transcript, description: description)
     let work = line.summarize(request, with: writer, .atEnd, for: .screen)
-    summaries[id] = work
     update(id) { $0.summaryStage = .waiting }
-    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
-    work.onEnd = { ending in
-      self.summaries[id] = nil
-      switch ending {
-      case .finished(let text): self.keep(text, writtenBy: writer.model, for: request, of: id)
-      case .cancelled: self.update(id) { $0.summaryStage = .ended(.cancelled) }
-      case .failed(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
-      }
-    }
-    Task {
-      // The last update may be read after the Entry has moved on.
-      for await latest in work.updates where summaries[id] === work {
-        update(id) { $0.summaryStage = .making(latest) }
-      }
+    follow(work, for: request, by: writer.model, of: id)
+  }
+
+  /// Return what makes and holds a Summary of `transcript`, whose Recording is not in the
+  /// Library, or `nil` if there is no speech to summarize or nothing to write it with.
+  func unsavedSummary(of transcript: Transcript) -> UnsavedSummary? {
+    guard let writer, !transcript.openingLine.isEmpty else { return nil }
+    return UnsavedSummary(of: transcript, by: writer.model) { [line] request in
+      line.summarize(request, with: writer, .atEnd, for: .screen)
     }
   }
 
@@ -343,19 +338,38 @@ public final class Library<R: Recognizer & Sendable> {
   /// The Entry is then as it was before.
   public func cancelSummary(_ id: Entry.ID) { summaries[id]?.cancel() }
 
-  /// Save what `model` wrote for `request` as the Summary of the Entry `id`, unless it
-  /// wrote nothing.
-  private func keep(
-    _ text: String, writtenBy model: ModelID, for request: SummaryRequest, of id: UUID
+  /// Keep the Entry `id` up to date with the `work` that `model` does on its Summary, and
+  /// save what comes of it.
+  private func follow(
+    _ work: SummaryWork, for request: SummaryRequest, by model: ModelID, of id: UUID
   ) {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty else {
-      update(id) { $0.summaryStage = .ended(.notWritten) }
-      return
+    summaries[id] = work
+    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
+    work.onUpdate = { latest in self.update(id) { $0.summaryStage = .making(latest) } }
+    work.onEnd = { ending in
+      self.summaries[id] = nil
+      switch Summary.made(by: model, for: request, ending: ending) {
+      case .success(let summary): self.keep(summary, of: id)
+      case .failure(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
+      }
     }
-    let summary = Summary(
-      text: text, model: model, template: request.template.id,
-      description: request.description, dateMade: Date())
+  }
+
+  /// Make all that `unsaved` holds, and what it is having made, that of the new Entry `id`,
+  /// with which the Summary `written` was saved.
+  private func takeOver(_ unsaved: UnsavedSummary, for id: UUID, written: Summary?) {
+    update(id) { $0.hasSummary = written != nil }
+    // It may have been finished while the audio was copied.
+    if let summary = unsaved.summary, summary != written { keep(summary, of: id) }
+    if unsaved.stage != .idle { update(id) { $0.summaryStage = unsaved.stage } }
+    if let (work, request) = unsaved.making {
+      follow(work, for: request, by: unsaved.model, of: id)
+    }
+    unsaved.handOver(to: id)
+  }
+
+  /// Save `summary` as that of the Entry `id`, in place of any it had.
+  private func keep(_ summary: Summary, of id: UUID) {
     do {
       try folder.write(summary, of: id)
       summaryRevisions[id, default: 0] += 1
@@ -759,7 +773,7 @@ public final class Library<R: Recognizer & Sendable> {
   /// Add `recording` once every addition asked for before has ended.
   private func addInTurn(
     _ recording: URL, to place: Folder.ID?, transcript: Transcript?,
-    options: TranscriptionOptions
+    summary: UnsavedSummary?, options: TranscriptionOptions
   ) async -> Addition {
     // One at a time, or the same file added twice in quick succession would
     // find no Entry of its own either time.
@@ -767,7 +781,8 @@ public final class Library<R: Recognizer & Sendable> {
     let addition = Task {
       _ = await previous?.value
       return await withAccess(to: recording) {
-        await makeEntry(of: recording, in: place, transcript: transcript, options: options)
+        await makeEntry(
+          of: recording, in: place, transcript: transcript, summary: summary, options: options)
       }
     }
     lastAddition = addition
@@ -778,7 +793,7 @@ public final class Library<R: Recognizer & Sendable> {
   /// if it comes with a `transcript`, and otherwise goes to the end of the queue.
   private func makeEntry(
     of recording: URL, in place: Folder.ID?, transcript: Transcript?,
-    options: TranscriptionOptions
+    summary: UnsavedSummary?, options: TranscriptionOptions
   ) async -> Addition {
     do {
       let digest = try await folder.digest(of: recording)
@@ -804,17 +819,20 @@ public final class Library<R: Recognizer & Sendable> {
           includesTimestamps: options.includesTimestamps,
           folder: tree.existing(place),
           length: length, openingLine: transcript?.openingLine))
+      let written = summary?.summary
       try await folder.add(
-        recording, as: record.id, details: record.details, transcript: transcript, by: model)
+        recording, as: record.id, details: record.details, transcript: transcript, by: model,
+        summary: written)
 
       records.append(record)
+      if let summary { takeOver(summary, for: record.id, written: written) }
       records.sort(by: Self.isNewer)
       if record.entry.isUnderway {
         joinLine()
       } else {
         searchEntries()
       }
-      return .added(record.entry)
+      return .added(self.record(record.id)?.entry ?? record.entry)
     } catch {
       return .failed(.notSaved)
     }

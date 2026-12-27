@@ -3,17 +3,70 @@ import TamlilCore
 import TamlilEngine
 import UIKit
 
-/// Show the Summary of a finished Entry. Without one, or to make it again, ask first, and
+/// Whose Summary a `SummarySheet` shows and has made.
+@MainActor
+enum SummarySource {
+  case entry(Entry, in: Library<SpeechModel>)
+
+  /// That of a shared Recording which is not in the Library.
+  case unsaved(UnsavedSummary)
+
+  var stage: SummaryStage {
+    switch self {
+    case .entry(let entry, _): entry.summaryStage
+    case .unsaved(let unsaved): unsaved.stage
+    }
+  }
+
+  var hasSummary: Bool {
+    switch self {
+    case .entry(let entry, _): entry.hasSummary
+    case .unsaved(let unsaved): unsaved.summary != nil
+    }
+  }
+
+  /// The Summary there is, which is read from disk for an Entry.
+  var summary: Summary? {
+    switch self {
+    case .entry(let entry, let library): library.summary(of: entry.id)
+    case .unsaved(let unsaved): unsaved.summary
+    }
+  }
+
+  /// What is said while it is being made.
+  var summarizing: Standing {
+    switch self {
+    case .entry: .summarizing
+    case .unsaved: .summarizingUnsaved
+    }
+  }
+
+  func summarize(description: String) {
+    switch self {
+    case .entry(let entry, let library):
+      library.summarize(entry.id, description: description)
+    case .unsaved(let unsaved): unsaved.summarize(description: description)
+    }
+  }
+
+  func cancel() {
+    switch self {
+    case .entry(let entry, let library): library.cancelSummary(entry.id)
+    case .unsaved(let unsaved): unsaved.cancel()
+    }
+  }
+}
+
+/// Show the Summary of a finished Transcript. Without one, or to make it again, ask first, and
 /// then show how far it is and the text as it is written. While there is no model to write it,
 /// offer to download that, and show how the download is getting on.
 ///
 /// Closing the sheet leaves a Summary that is being made, or a download, to go on.
 struct SummarySheet: View {
-  let library: Library<SpeechModel>
-  let entry: Entry
+  let source: SummarySource
 
   /// The words to highlight in the Summary, if a search found them there.
-  let words: SearchWords?
+  var words: SearchWords?
 
   /// Called when the person is done, or backs out.
   let close: () -> Void
@@ -35,36 +88,36 @@ struct SummarySheet: View {
         .navigationBarTitleDisplayMode(.inline)
     }
     .presentationDetents(needsAllOfIt ? [.large] : [.medium, .large])
-    .onChange(of: entry.summaryStage) { old, new in announce(new, after: old) }
+    .onChange(of: source.stage) { old, new in announce(new, after: old) }
     .onChange(of: model.state) { old, new in announce(new, after: old) }
   }
 
   /// Whether half a screen has no room for what there is to show.
   private var needsAllOfIt: Bool {
-    entry.hasSummary || typeSize.isAccessibilitySize || !(update?.text.isEmpty ?? true)
+    source.hasSummary || typeSize.isAccessibilitySize || !(update?.text.isEmpty ?? true)
   }
 
   /// How far the Summary is that is being made, if one is.
   private var update: SummaryUpdate? {
-    if case .making(let update) = entry.summaryStage { update } else { nil }
+    if case .making(let update) = source.stage { update } else { nil }
   }
 
   @ViewBuilder private var content: some View {
-    if entry.hasSummary, !isAskingAgain, let summary = library.summary(of: entry.id) {
+    if source.hasSummary, !isAskingAgain, let summary = source.summary {
       SummaryPage(summary: summary, words: words) {
         // The old one can be read until the new one takes its place.
-        if entry.summaryStage.isUnderway {
+        if source.stage.isUnderway {
           standing
           cancelButton
           Divider().overlay(Theme.line)
-        } else if case .ended(let failure) = entry.summaryStage {
+        } else if case .ended(let failure) = source.stage {
           FailureLabel(failure: failure)
           Divider().overlay(Theme.line)
         }
       }
       .navigationTitle("Summary")
       .toolbar {
-        if !entry.summaryStage.isUnderway {
+        if !source.stage.isUnderway {
           ToolbarItem(placement: .topBarLeading) {
             Button("Summarize Again", systemImage: "arrow.clockwise") {
               description = summary.description ?? ""
@@ -74,7 +127,7 @@ struct SummarySheet: View {
         }
         ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
       }
-    } else if entry.summaryStage.isUnderway {
+    } else if source.stage.isUnderway {
       SummaryBeingMade(text: update?.text ?? "") {
         standing
       }
@@ -105,7 +158,7 @@ struct SummarySheet: View {
   /// Ask whether to summarize the Recording, and what it was.
   private var question: some View {
     Form {
-      if !isAskingAgain, case .ended(let failure) = entry.summaryStage {
+      if !isAskingAgain, case .ended(let failure) = source.stage {
         Section { FailureLabel(failure: failure) }
           .sheetCells()
       }
@@ -131,7 +184,7 @@ struct SummarySheet: View {
     .sheetBackground()
     .safeAreaInset(edge: .bottom) {
       WideButton(title: isAskingAgain ? "Summarize Again" : "Summarize") {
-        library.summarize(entry.id, description: description)
+        source.summarize(description: description)
         isAskingAgain = false
       }
       .padding(Theme.Distance.inset)
@@ -147,13 +200,13 @@ struct SummarySheet: View {
 
   private var standing: some View {
     TranscriptionStanding(
-      standing: update == nil ? .summaryWaiting : .summarizing,
+      standing: update == nil ? .summaryWaiting : source.summarizing,
       symbol: "list.bullet.clipboard", progress: update?.fraction)
   }
 
   private var cancelButton: some View {
     Button(role: .destructive) {
-      library.cancelSummary(entry.id)
+      source.cancel()
     } label: {
       BarButtonLabel(title: "Cancel Summary", symbol: "xmark", color: Theme.danger)
         .frame(minHeight: Theme.Distance.touchTarget)

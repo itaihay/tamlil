@@ -1,3 +1,5 @@
+import Foundation
+
 /// Write Summaries.
 ///
 /// This is the seam between what Tamlil does with Summaries and the language model: an
@@ -52,6 +54,15 @@ public struct SummaryRequest: Equatable, Sendable {
     self.init(
       text: text, template: template, description: description,
       wordLimit: template.length.limit(for: text))
+  }
+
+  /// Ask for a Summary of `transcript` by the current template, helped by what the person
+  /// wrote of it in `description`, which may be blank.
+  init(summarizing transcript: Transcript, description: String?) {
+    let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    self.init(
+      text: transcript.text(includingTimestamps: false), template: .current,
+      description: description.isEmpty ? nil : description)
   }
 
   private init(text: String, template: SummaryTemplate, description: String?, wordLimit: Int) {

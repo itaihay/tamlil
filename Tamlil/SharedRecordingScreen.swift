@@ -7,12 +7,15 @@ import TamlilEngine
 enum UnsavedText {
   case beingRecognized
   case finished
+
+  /// Only its Summary, made or being made, since an Entry holds the same audio.
+  case summary
 }
 
 /// Follow the Transcription of one Recording shared from another app on the page an Entry
-/// has, and show its Transcript there with the options chosen last and a button that saves
-/// both to the Library. Unless it is used nothing is saved (ADR 0003). Meanwhile and
-/// after, the Recording can be played.
+/// has, and show its Transcript there with the options chosen last, a button that saves both
+/// to the Library, and one for its Summary, which is saved with them. Unless the first is
+/// used nothing is saved (ADR 0003). Meanwhile and after, the Recording can be played.
 struct SharedRecordingScreen: View {
   let recording: URL
   let transcription: Transcription
@@ -40,6 +43,11 @@ struct SharedRecordingScreen: View {
 
   @State private var transcript: Transcript?
 
+  /// What makes and holds the Summary of the `transcript` until that is saved, or `nil` if
+  /// none can be made.
+  @State private var unsavedSummary: UnsavedSummary?
+  @State private var isShowingSummary = false
+
   /// Where the person was in the live text, for the Transcript to open there.
   @State private var readingPlace = ReadingPlace()
 
@@ -58,7 +66,9 @@ struct SharedRecordingScreen: View {
 
   private var textAtRisk: UnsavedText? {
     if transcript == nil { return stage.isUnderway ? .beingRecognized : nil }
-    return place.wouldLoseText ? .finished : nil
+    if place.wouldLoseText { return .finished }
+    let hasSummary = unsavedSummary?.isMadeOrUnderway ?? false
+    return hasSummary && place.wouldLoseSummary ? .summary : nil
   }
 
   /// That it is not saved, as long as there is or may be a Transcript to save. Without one
@@ -103,6 +113,16 @@ struct SharedRecordingScreen: View {
         heading
       } actions: {
         libraryButton(for: transcript)
+        if summarySource != nil {
+          // A symbol alone, as Copy and Share are here, for want of room.
+          Button("Summary", systemImage: "list.bullet.clipboard") { isShowingSummary = true }
+            .labelStyle(.iconOnly)
+        }
+      }
+      .sheet(isPresented: $isShowingSummary) {
+        if let summarySource {
+          SummarySheet(source: summarySource) { isShowingSummary = false }
+        }
       }
     } else {
       TranscriptionPage(
@@ -114,6 +134,15 @@ struct SharedRecordingScreen: View {
         heading
       }
     }
+  }
+
+  /// The Summary to show, which is that of the Entry once the Recording has been saved here.
+  private var summarySource: SummarySource? {
+    guard let unsavedSummary else { return nil }
+    if let entry = library.entries.first(where: { $0.id == unsavedSummary.entry }) {
+      return .entry(entry, in: library)
+    }
+    return .unsaved(unsavedSummary)
   }
 
   private var heading: some View {
@@ -144,7 +173,10 @@ struct SharedRecordingScreen: View {
       }
     } label: {
       BarButtonLabel(
-        title: place.buttonTitle, symbol: librarySymbol, color: place.isDone ? Theme.ink2 : nil)
+        title: place.buttonTitle, symbol: librarySymbol,
+        // Beside the button for the Summary, all of it would push Share out of the bar.
+        shortTitle: summarySource == nil ? nil : place.shortButtonTitle,
+        color: place.isDone ? Theme.ink2 : nil)
     }
     .buttonStyle(ProminentButtonStyle())
     .disabled(!place.canBeUsed)
@@ -202,7 +234,9 @@ struct SharedRecordingScreen: View {
   private func follow() async {
     for await update in transcription.updates { stage = .running(update) }
     switch await transcription.ending {
-    case .finished(let transcript): self.transcript = transcript
+    case .finished(let transcript):
+      unsavedSummary = sharedRecordings.summary(of: recording, with: transcript, by: library)
+      self.transcript = transcript
     case .failed(let failure):
       stage = .unfinished(failure.standing, symbol: failure.symbol)
     // Only closing this screen cancels.
