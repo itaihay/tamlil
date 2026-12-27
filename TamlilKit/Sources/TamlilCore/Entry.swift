@@ -18,6 +18,19 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// The app was closed, or crashed, in the middle of it, or the system ended
     /// it in the background.
     case interrupted
+
+    /// Whether the Transcription is still to come or still running, and will
+    /// end without the person doing anything more.
+    var isUnderway: Bool { self == .waiting || self == .transcribing }
+
+    /// Whether the Transcription ended without a Transcript, and so can be
+    /// tried again.
+    var canBeTriedAgain: Bool {
+      switch self {
+      case .failed, .cancelled, .interrupted: true
+      case .waiting, .transcribing, .finished: false
+      }
+    }
   }
 
   public let id: UUID
@@ -102,19 +115,14 @@ public struct Entry: Identifiable, Equatable, Sendable {
 
   /// Whether its Transcription is still to come or still running, and will
   /// end without the person doing anything more.
-  public var isUnderway: Bool { state == .waiting || state == .transcribing }
+  public var isUnderway: Bool { state.isUnderway }
 
   /// Whether a Summary can be made of it: it has a Transcript, with speech in it.
   public var canBeSummarized: Bool { state == .finished && openingLine != nil }
 
   /// Whether its Transcription ended without a Transcript, and so can be
   /// tried again.
-  public var canBeTriedAgain: Bool {
-    switch state {
-    case .failed, .cancelled, .interrupted: true
-    case .waiting, .transcribing, .finished: false
-    }
-  }
+  public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 }
 
 /// What came of adding a Recording to the Library.

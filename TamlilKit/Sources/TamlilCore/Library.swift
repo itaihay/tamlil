@@ -16,41 +16,8 @@ import Observation
 @MainActor
 @Observable
 public final class Library<R: Recognizer & Sendable> {
-  /// One Entry as the Library holds it: what is on disk, and how far its
-  /// Transcription has got.
-  private struct Record {
-    let id: UUID
-    var details: EntryDetails
-    var progress = 0.0
-    var liveText = LiveText()
-    var hasSummary = false
-    var summaryStage = SummaryStage.idle
-
-    var entry: Entry {
-      Entry(
-        id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
-        openingLine: openingLine, state: details.state, progress: progress,
-        liveText: liveText, options: details.options, tags: tags,
-        hasSummary: hasSummary, summaryStage: summaryStage)
-    }
-
-    var tags: [Tag] { details.tags ?? [] }
-
-    /// Whether there is something to find out about it that is kept with every Entry now.
-    var isIncomplete: Bool {
-      details.length == nil || details.state == .finished && details.openingLine == nil
-    }
-
-    /// Its opening line, unless there was no speech.
-    private var openingLine: String? {
-      details.openingLine.flatMap { $0.isEmpty ? nil : $0 }
-    }
-
-    func has(_ tag: Tag.ID) -> Bool { tags.contains { $0.id == tag } }
-
-    /// Whether it has every one of `tags`.
-    func hasAll(_ tags: Set<Tag.ID>) -> Bool { tags.allSatisfy(has) }
-  }
+  /// One Entry as the Library holds it.
+  private typealias Record = RecordingStore<R, EntryDetails>.Record
 
   /// Every Entry, the most recently added first.
   public var entries: [Entry] { records.map(\.entry) }
@@ -59,23 +26,22 @@ public final class Library<R: Recognizer & Sendable> {
   public var isEmpty: Bool { records.isEmpty && tree.folders(in: nil).isEmpty }
 
   /// Whether any Entry is waiting or being transcribed.
-  public var isUnderway: Bool { records.contains { $0.entry.isUnderway } }
+  public var isUnderway: Bool { records.contains(where: \.isUnderway) }
 
   /// Whether there is anything to write Summaries with.
-  public var canSummarize: Bool { writer != nil }
+  public var canSummarize: Bool { store.writer != nil }
 
   /// How many pieces of work are ahead of the Transcription of an Entry which is yet to be
   /// added: the Transcriptions and Summaries of the Entries, and whatever else is in the
   /// Line, such as one a shortcut asked for.
   public var aheadCount: Int {
-    let outsideLine = records.count {
-      $0.entry.isUnderway && transcriptions[$0.id] == nil
-    }
-    return line.underwayCount + outsideLine
+    store.line.underwayCount + store.outsideLineCount
   }
 
   /// The Entries, kept in the order of `entries`.
-  private var records: [Record]
+  private var records: [Record] { store.records }
+
+  private let store: RecordingStore<R, EntryDetails>
 
   private var tree: FolderTree
 
@@ -84,19 +50,6 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let canChangeFolders: Bool
 
   @ObservationIgnored private let folder: LibraryFolder
-  @ObservationIgnored private let model: ModelID
-  @ObservationIgnored private let line: Line<R>
-  @ObservationIgnored private let player: Player?
-  @ObservationIgnored private let writer: (any SummaryWriter)?
-
-  /// The Transcription of each Entry that has one in the Line, until it ends.
-  @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
-
-  /// The Summary of each Entry that has one in the Line, until it ends.
-  @ObservationIgnored private var summaries: [UUID: SummaryWork] = [:]
-
-  /// How often the Summary of each Entry was saved since the Library was opened.
-  @ObservationIgnored private var summaryRevisions: [UUID: Int] = [:]
 
   /// The addition asked for last, which the next one waits for.
   @ObservationIgnored private var lastAddition: Task<Addition, Never>?
@@ -134,28 +87,17 @@ public final class Library<R: Recognizer & Sendable> {
   ) {
     let folder = LibraryFolder(directory: directory)
     self.folder = folder
-    self.model = model
-    self.line = line
-    self.player = player
-    self.writer = writer
 
     let savedTree = try? folder.readFolders()
     canChangeFolders = savedTree != nil
     tree = savedTree ?? FolderTree()
 
-    folder.removeLeftovers()
-    records = folder.readAll().map {
-      Record(id: $0.id, details: $0.details, hasSummary: folder.summary(of: $0.id) != nil)
-    }
-    records.sort(by: Self.isNewer)
+    store = RecordingStore(
+      files: folder.entries, model: model, line: line, player: player, writer: writer,
+      playable: { .entry($0) })
     unifyTags()
-
-    // Whatever stopped the app may have been the Recording itself, so these
-    // are left for the person to try again and not taken up at every launch.
-    for record in records where record.details.state == .transcribing {
-      move(record.id, to: .interrupted)
-    }
-    joinLine()
+    store.onNewText = { [weak self] in self?.searchEntries() }
+    store.joinLine()
     completeEntries()
   }
 
@@ -170,12 +112,12 @@ public final class Library<R: Recognizer & Sendable> {
   public func examine(_ recording: URL) async throws(AdditionFailure) -> ExaminedFile {
     _ = await lastAddition?.value
     let outcome: Result<ExaminedFile, AdditionFailure> = await withAccess(to: recording) {
-      guard let digest = try? await folder.digest(of: recording) else {
+      guard let digest = try? await store.files.digest(of: recording) else {
         return .failure(.notSaved)
       }
-      let size = await folder.size(of: recording)
+      let size = await store.files.size(of: recording)
       do {
-        let length = try await folder.length(of: recording)
+        let length = try await store.files.length(of: recording)
         return .success(
           ExaminedFile(length: length, size: size, existing: record(holding: digest)?.entry))
       } catch {
@@ -226,24 +168,11 @@ public final class Library<R: Recognizer & Sendable> {
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
   /// waiting. Any other Entry is left as it is.
-  public func cancel(_ id: Entry.ID) {
-    guard let record = record(id), record.entry.isUnderway else { return }
-    // One that no speech model could be loaded for is waiting outside the Line.
-    guard let transcription = transcriptions[id] else {
-      move(id, to: .cancelled)
-      return
-    }
-    transcription.cancel()
-  }
+  public func cancel(_ id: Entry.ID) { store.cancel(id) }
 
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
-  public func tryAgain(_ id: Entry.ID) {
-    guard let record = record(id), record.entry.canBeTriedAgain else { return }
-    move(id, to: .waiting, turn: (turns.min() ?? 0) - 1)
-    joinLine(with: id, .next)
-    joinLine()
-  }
+  public func tryAgain(_ id: Entry.ID) { store.tryAgain(id) }
 
   /// Give the Entry `id` the name `name`, without any space or line breaks
   /// around it, and return whether that was saved.
@@ -253,11 +182,8 @@ public final class Library<R: Recognizer & Sendable> {
   /// had: the new one could not be written to disk, or was blank.
   public func rename(_ id: Entry.ID, to name: String) -> Bool {
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty, var details = record(id)?.details else { return false }
-    details.name = name
-    guard (try? folder.write(details, of: id)) != nil else { return false }
-    update(id) { $0.details = details }
-    return true
+    guard !name.isEmpty, record(id) != nil else { return false }
+    return (try? store.change(id) { $0.name = name }) != nil
   }
 
   /// Remove the Entry `id` for good, with its audio, its Transcripts and its
@@ -268,18 +194,7 @@ public final class Library<R: Recognizer & Sendable> {
   ///
   /// - Throws: When the files cannot be removed. The Entry is then left as it
   ///   was, and so is its Transcription. If it was playing it is paused.
-  public func delete(_ id: Entry.ID) throws {
-    guard record(id) != nil else { return }
-    player?.letGo(of: .entry(id))
-    // Of the rest, the only step that can fail goes first. A running
-    // Transcription has no chance to miss its audio, because it is stopped
-    // before anything else happens on this actor.
-    try folder.remove(id)
-    player?.forget(.entry(id))
-    records.removeAll { $0.id == id }
-    transcriptions[id]?.cancel()
-    summaries[id]?.cancel()
-  }
+  public func delete(_ id: Entry.ID) throws { try store.remove(id) }
 
   /// Show the Transcript of the Entry `id` with or without timestamps from now
   /// on, which leaves the Transcript itself as it is.
@@ -287,27 +202,21 @@ public final class Library<R: Recognizer & Sendable> {
   /// The choice holds until the app is closed even if it cannot be written to
   /// disk, since what is at stake is only how the text looks.
   public func includeTimestamps(_ included: Bool, in id: Entry.ID) {
-    update(id) { $0.details.includesTimestamps = included }
-    guard let record = record(id) else { return }
-    try? folder.write(record.details, of: id)
+    store.includeTimestamps(included, in: id)
   }
 
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
-  public func transcript(of id: Entry.ID) -> Transcript? {
-    folder.transcript(of: id, preferring: model)
-  }
+  public func transcript(of id: Entry.ID) -> Transcript? { store.transcript(of: id) }
 
   /// Return where the audio of the Entry `id` is, for it to be played, whatever
   /// the state of its Transcription, or `nil` if there is no such Entry.
-  public func audio(of id: Entry.ID) -> URL? {
-    record(id).map { folder.audio(of: id, details: $0.details) }
-  }
+  public func audio(of id: Entry.ID) -> URL? { store.audio(of: id) }
 
   // MARK: - Summaries
 
   /// Read the Summary of the Entry `id`, or return `nil` if it has none that can be read.
-  public func summary(of id: Entry.ID) -> Summary? { folder.summary(of: id) }
+  public func summary(of id: Entry.ID) -> Summary? { store.files.summary(of: id) }
 
   /// Make a Summary of the Entry `id` from its Transcript, helped by what the person wrote
   /// of the Recording in `description`, if anything.
@@ -316,72 +225,21 @@ public final class Library<R: Recognizer & Sendable> {
   /// how far it is. Call it from the foreground, for it to go on in the background. Nothing happens if
   /// there is no speech to summarize, or if a Summary of the Entry is being made already.
   public func summarize(_ id: Entry.ID, description: String?) {
-    guard let writer, summaries[id] == nil, record(id)?.entry.canBeSummarized == true,
-      let transcript = transcript(of: id)
-    else { return }
-    let request = SummaryRequest(summarizing: transcript, description: description)
-    let work = line.summarize(request, with: writer, .atEnd, for: .screen)
-    update(id) { $0.summaryStage = .waiting }
-    follow(work, for: request, by: writer.model, of: id)
+    store.summarize(id, description: description)
   }
 
   /// Return what makes and holds a Summary of `transcript`, whose Recording is not in the
   /// Library, or `nil` if there is no speech to summarize or nothing to write it with.
   func unsavedSummary(of transcript: Transcript) -> UnsavedSummary? {
-    guard let writer, !transcript.openingLine.isEmpty else { return nil }
-    return UnsavedSummary(of: transcript, by: writer.model) { [line] request in
+    guard let writer = store.writer, !transcript.openingLine.isEmpty else { return nil }
+    return UnsavedSummary(of: transcript, by: writer.model) { [line = store.line] request in
       line.summarize(request, with: writer, .atEnd, for: .screen)
     }
   }
 
   /// Stop making the Summary of the Entry `id`, or skip its turn if it is still waiting.
   /// The Entry is then as it was before.
-  public func cancelSummary(_ id: Entry.ID) { summaries[id]?.cancel() }
-
-  /// Keep the Entry `id` up to date with the `work` that `model` does on its Summary, and
-  /// save what comes of it.
-  private func follow(
-    _ work: SummaryWork, for request: SummaryRequest, by model: ModelID, of id: UUID
-  ) {
-    summaries[id] = work
-    work.onStart = { self.update(id) { $0.summaryStage = .making(SummaryUpdate(fraction: 0)) } }
-    work.onUpdate = { latest in self.update(id) { $0.summaryStage = .making(latest) } }
-    work.onEnd = { ending in
-      self.summaries[id] = nil
-      switch Summary.made(by: model, for: request, ending: ending) {
-      case .success(let summary): self.keep(summary, of: id)
-      case .failure(let failure): self.update(id) { $0.summaryStage = .ended(failure) }
-      }
-    }
-  }
-
-  /// Make all that `unsaved` holds, and what it is having made, that of the new Entry `id`,
-  /// with which the Summary `written` was saved.
-  private func takeOver(_ unsaved: UnsavedSummary, for id: UUID, written: Summary?) {
-    update(id) { $0.hasSummary = written != nil }
-    // It may have been finished while the audio was copied.
-    if let summary = unsaved.summary, summary != written { keep(summary, of: id) }
-    if unsaved.stage != .idle { update(id) { $0.summaryStage = unsaved.stage } }
-    if let (work, request) = unsaved.making {
-      follow(work, for: request, by: unsaved.model, of: id)
-    }
-    unsaved.handOver(to: id)
-  }
-
-  /// Save `summary` as that of the Entry `id`, in place of any it had.
-  private func keep(_ summary: Summary, of id: UUID) {
-    do {
-      try folder.write(summary, of: id)
-      summaryRevisions[id, default: 0] += 1
-      update(id) {
-        $0.hasSummary = true
-        $0.summaryStage = .idle
-      }
-      searchEntries()
-    } catch {
-      update(id) { $0.summaryStage = .ended(.notSaved) }
-    }
-  }
+  public func cancelSummary(_ id: Entry.ID) { store.cancelSummary(id) }
 
   // MARK: - Folders
 
@@ -523,10 +381,7 @@ public final class Library<R: Recognizer & Sendable> {
     let place = tree.existing(place)
     for record in records where ids.contains(record.id) {
       guard tree.existing(record.details.folder) != place else { continue }
-      var details = record.details
-      details.folder = place
-      guard (try? folder.write(details, of: record.id)) != nil else { throw .notWritten }
-      update(record.id) { $0.details = details }
+      guard (try? store.change(record.id) { $0.folder = place }) != nil else { throw .notWritten }
     }
   }
 
@@ -658,15 +513,12 @@ public final class Library<R: Recognizer & Sendable> {
     where concerned: (Record) -> Bool, _ change: (inout [Tag]) -> Void
   ) throws(TagFailure) {
     for record in records where concerned(record) {
-      var details = record.details
       var tags = record.tags
       change(&tags)
-      details.tags = tags.sorted()
-      guard (try? folder.write(details, of: record.id)) != nil else {
+      guard (try? store.change(record.id) { $0.tags = tags.sorted() }) != nil else {
         unifyTags()
         throw .notWritten
       }
-      update(record.id) { $0.details = details }
     }
   }
 
@@ -677,10 +529,11 @@ public final class Library<R: Recognizer & Sendable> {
   /// on disk, where renaming the Tag again puts them right.
   private func unifyTags() {
     var spellings: [Tag.ID: Tag] = [:]
-    for index in records.indices {
-      guard let tags = records[index].details.tags else { continue }
+    for record in records {
+      guard let tags = record.details.tags else { continue }
       for tag in tags where spellings[tag.id] == nil { spellings[tag.id] = tag }
-      records[index].details.tags = tags.compactMap { spellings[$0.id] }.sorted()
+      let unified = tags.compactMap { spellings[$0.id] }.sorted()
+      if unified != tags { store.changeInMemory(record.id) { $0.tags = unified } }
     }
   }
 
@@ -755,10 +608,10 @@ public final class Library<R: Recognizer & Sendable> {
   /// search is on.
   private func searchEntries() {
     guard let words else { return }
-    let searcher = searcher ?? EntrySearcher(folder: folder, model: model)
+    let searcher = searcher ?? EntrySearcher(files: store.files, model: store.model)
     self.searcher = searcher
     let entries = records(inside: searchedPlace).map(\.entry)
-    let revisions = summaryRevisions
+    let revisions = store.summaryRevisions
     lookup?.cancel()
     lookup = Task {
       let findings = await searcher.find(words, in: entries, revisions: revisions)
@@ -796,13 +649,13 @@ public final class Library<R: Recognizer & Sendable> {
     summary: UnsavedSummary?, options: TranscriptionOptions
   ) async -> Addition {
     do {
-      let digest = try await folder.digest(of: recording)
+      let digest = try await store.files.digest(of: recording)
       if let existing = record(holding: digest) {
         return .alreadySaved(existing.entry)
       }
       let length: TimeInterval?
       do {
-        length = try await folder.length(of: recording)
+        length = try await store.files.length(of: recording)
       } catch {
         return .failed(.unreadableRecording)
       }
@@ -815,20 +668,20 @@ public final class Library<R: Recognizer & Sendable> {
           // The extension is kept because it helps the system tell the format.
           audioFile: "audio.\(recording.pathExtension)",
           state: transcript == nil ? .waiting : .finished,
-          turn: transcript == nil ? (turns.max() ?? 0) + 1 : nil,
+          turn: transcript == nil ? store.lastTurn : nil,
           includesTimestamps: options.includesTimestamps,
           folder: tree.existing(place),
           length: length, openingLine: transcript?.openingLine))
       let written = summary?.summary
-      try await folder.add(
-        recording, as: record.id, details: record.details, transcript: transcript, by: model,
+      try await store.files.add(
+        recording, as: record.id, details: record.details, transcript: transcript,
+        by: store.model,
         summary: written)
 
-      records.append(record)
-      if let summary { takeOver(summary, for: record.id, written: written) }
-      records.sort(by: Self.isNewer)
-      if record.entry.isUnderway {
-        joinLine()
+      store.insert(record)
+      if let summary { store.takeOver(summary, for: record.id, written: written) }
+      if record.isUnderway {
+        store.joinLine()
       } else {
         searchEntries()
       }
@@ -851,74 +704,6 @@ public final class Library<R: Recognizer & Sendable> {
     return await work()
   }
 
-  // MARK: - The queue
-
-  /// The turns of the Entries that are waiting, by which their order outlasts the
-  /// app. They follow what is asked of the Line: the lowest for the next place in
-  /// it, the highest for its end.
-  private var turns: [Int] { records.compactMap(\.details.turn) }
-
-  /// Put every waiting Entry that is not in the Line at its end, by turn.
-  ///
-  /// Besides one just added, those are the ones the app was closed on, and the ones
-  /// left when the speech model could not be loaded.
-  private func joinLine() {
-    let left = records.filter { $0.details.state == .waiting && transcriptions[$0.id] == nil }
-      .sorted { ($0.details.turn ?? 0) < ($1.details.turn ?? 0) }
-    for record in left { joinLine(with: record.id, .atEnd) }
-  }
-
-  /// Ask the Line to transcribe the Entry `id`, and keep the Entry up to date with
-  /// what comes of it.
-  private func joinLine(with id: UUID, _ position: LinePosition) {
-    guard let record = record(id) else { return }
-    let transcription = line.transcribe(
-      folder.audio(of: id, details: record.details), position, for: .screen)
-    transcriptions[id] = transcription
-    transcription.onStart = { self.started(id) }
-    transcription.onEnd = { self.ended(id, as: $0) }
-    Task {
-      // The last update may be read after the Entry has moved on.
-      for await latest in transcription.updates where transcriptions[id] === transcription {
-        update(id) {
-          $0.progress = latest.fraction
-          $0.liveText = latest.text
-        }
-      }
-    }
-  }
-
-  /// Record that the turn of the Entry `id` has come.
-  private func started(_ id: UUID) {
-    // If even this cannot be written, neither can the Transcript be, and a
-    // crash would go unnoticed at the next launch.
-    guard !move(id, to: .transcribing) else { return }
-    transcriptions[id]?.cancel()
-    move(id, to: .failed)
-  }
-
-  /// Record how the Transcription of the Entry `id` ended, which changes nothing if
-  /// that is because the Entry was deleted.
-  private func ended(_ id: UUID, as ending: TranscriptionEnding) {
-    transcriptions[id] = nil
-    switch ending {
-    case .finished(let transcript):
-      do {
-        try folder.write(transcript, by: model, of: id)
-        update(id) { $0.details.openingLine = transcript.openingLine }
-        move(id, to: .finished)
-        searchEntries()
-      } catch {
-        move(id, to: .failed)
-      }
-    case .cancelled: move(id, to: .cancelled)
-    case .failed(.interrupted): move(id, to: .interrupted)
-    // It stays waiting, and keeps its turn.
-    case .failed(.modelUnavailable): break
-    case .failed: move(id, to: .failed)
-    }
-  }
-
   // MARK: - Entries of earlier versions
 
   /// Find out the length and the opening line of every Entry that lacks one, as those
@@ -932,16 +717,17 @@ public final class Library<R: Recognizer & Sendable> {
     let incomplete = records.filter(\.isIncomplete).map(\.id)
     guard !incomplete.isEmpty else { return }
     // A Library that is let go of meanwhile must not write any more.
-    Task(priority: .utility) { [weak self, folder, model] in
+    Task(priority: .utility) { [weak self, store] in
       for id in incomplete {
         guard let details = self?.record(id)?.details else { continue }
         var length: TimeInterval?
         if details.length == nil {
-          length = try? await folder.length(of: folder.audio(of: id, details: details))
+          length = try? await store.files.length(
+            of: store.files.audio(of: id, details: details))
         }
         var openingLine: String?
         if details.state == .finished, details.openingLine == nil {
-          openingLine = await folder.openingLine(of: id, preferring: model)
+          openingLine = await store.files.openingLine(of: id, preferring: store.model)
         }
         self?.complete(id, length: length, openingLine: openingLine)
       }
@@ -953,29 +739,13 @@ public final class Library<R: Recognizer & Sendable> {
   /// found out again.
   private func complete(_ id: UUID, length: TimeInterval?, openingLine: String?) {
     guard length != nil || openingLine != nil else { return }
-    update(id) {
-      $0.details.length = $0.details.length ?? length
-      $0.details.openingLine = $0.details.openingLine ?? openingLine
+    store.changeForNow(id) {
+      $0.length = $0.length ?? length
+      $0.openingLine = $0.openingLine ?? openingLine
     }
-    guard let record = record(id) else { return }
-    try? folder.write(record.details, of: id)
   }
 
   // MARK: - Records
-
-  /// Put the Entry `id` in `state`, giving it a `turn` if it is to wait, and
-  /// return whether that could be written to disk.
-  @discardableResult
-  private func move(_ id: UUID, to state: Entry.State, turn: Int? = nil) -> Bool {
-    update(id) {
-      $0.details.state = state
-      $0.details.turn = turn
-      $0.progress = 0
-      $0.liveText = LiveText()
-    }
-    guard let record = record(id) else { return false }
-    return (try? folder.write(record.details, of: id)) != nil
-  }
 
   /// Return the Entries in `place` and in every Folder inside it.
   private func records(inside place: Folder.ID?) -> [Record] {
@@ -983,22 +753,29 @@ public final class Library<R: Recognizer & Sendable> {
     return records.filter { tree.path(to: $0.details.folder).contains(place) }
   }
 
-  private func record(_ id: UUID) -> Record? {
-    records.first { $0.id == id }
+  private func record(_ id: UUID) -> Record? { store.record(id) }
+
+  private func record(holding digest: String) -> Record? { store.record(holding: digest) }
+}
+
+extension RecordingStore.Record where Details == EntryDetails {
+  fileprivate var entry: Entry {
+    Entry(
+      id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
+      openingLine: openingLine, state: details.state, progress: progress,
+      liveText: liveText, options: details.options, tags: tags,
+      hasSummary: hasSummary, summaryStage: summaryStage)
   }
 
-  private func record(holding digest: String) -> Record? {
-    records.first { $0.details.audioDigest == digest }
+  fileprivate var tags: [Tag] { details.tags ?? [] }
+
+  /// Whether there is something to find out about it that is kept with every Entry now.
+  fileprivate var isIncomplete: Bool {
+    details.length == nil || details.state == .finished && details.openingLine == nil
   }
 
-  /// Change the Entry `id` in memory alone.
-  private func update(_ id: UUID, _ change: (inout Record) -> Void) {
-    guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-    change(&records[index])
-  }
+  fileprivate func has(_ tag: Tag.ID) -> Bool { tags.contains { $0.id == tag } }
 
-  /// Order the Entries for the list, the same way after every launch.
-  private static func isNewer(_ one: Record, than other: Record) -> Bool {
-    (one.details.dateAdded, one.id.uuidString) > (other.details.dateAdded, other.id.uuidString)
-  }
+  /// Whether it has every one of `tags`.
+  fileprivate func hasAll(_ tags: Set<Tag.ID>) -> Bool { tags.allSatisfy(has) }
 }
