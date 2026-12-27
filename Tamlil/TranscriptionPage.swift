@@ -166,7 +166,7 @@ struct TranscriptionStanding: View {
     VStack(alignment: .leading, spacing: Theme.Distance.close) {
       heading
       if let progress {
-        bar(filledTo: progress)
+        ProgressBar(fraction: progress)
       }
       Text(standing.explanation)
         .font(Theme.Style.small)
@@ -204,13 +204,18 @@ struct TranscriptionStanding: View {
     }
     .font(Theme.Style.entryName)
   }
+}
 
-  /// Draw how far it is as a bar, which moves without an animation of its own.
-  private func bar(filledTo progress: Double) -> some View {
+/// Draw how far something is, which moves without an animation of its own.
+struct ProgressBar: View {
+  /// From 0 to 1.
+  let fraction: Double
+
+  var body: some View {
     GeometryReader { geometry in
       Rectangle()
         .fill(Theme.violetFill)
-        .frame(width: geometry.size.width * min(max(progress, 0), 1))
+        .frame(width: geometry.size.width * min(max(fraction, 0), 1))
     }
     .frame(height: Theme.Distance.progressBar)
     .background(Theme.fill)

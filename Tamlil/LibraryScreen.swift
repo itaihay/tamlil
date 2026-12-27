@@ -217,7 +217,7 @@ struct LibraryScreen: View {
               library: library, player: player, id: id, openingWords: openingWords,
               isCovered: isCovered,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) })
-          case .about: AboutScreen(loader: loader)
+          case .about: AboutScreen(loader: loader, usesSummaryModel: library.canSummarize)
           case .guide(let guide): GuideScreen(guide: guide)
           }
         }
