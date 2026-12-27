@@ -69,6 +69,21 @@ import Testing
         + "then remove it again.")
   }
 
+  /// Guard a Recording that was shared: that it has to be shared again if nothing is listed,
+  /// and is still there if something is.
+  @Test func saysWhatWasNotDoneWithASharedRecording() {
+    #expect(
+      text(.notKept)
+        == "“Memo” wasn't kept. Check that there is enough free space, then share it again.")
+    #expect(
+      text(.notSaved(entry, .notSaved))
+        == "“Memo” wasn't saved. It couldn't be copied. Check that there is enough free space.")
+    #expect(text(.notDismissed(entry)) == "“Memo” couldn't be dismissed.")
+    #expect(NoticeReason.notSaved(entry, .notSaved).unsaved == entry)
+    #expect(NoticeReason.notDismissed(entry).unsaved == entry)
+    #expect(NoticeReason.notKept.unsaved == nil)
+  }
+
   /// Guard which notices the next change makes old news, and which go with their Entry.
   @Test func knowsWhatItIsAbout() {
     #expect(NoticeReason.notMoved(.notWritten).isAboutFolders)

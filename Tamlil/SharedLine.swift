@@ -3,8 +3,8 @@ import TamlilEngine
 
 /// Hold the one Line of the whole process.
 ///
-/// The Library, for its Transcriptions and its Summaries, the screen of a shared Recording
-/// and both Actions all go through it, which is what keeps them out of each other's way. The
+/// The Library and the Unsaved Recordings, for their Transcriptions and their Summaries, and
+/// both Actions all go through it, which is what keeps them out of each other's way. The
 /// Actions can because they run in the app's own process, as
 /// `TranscribeRecordingIntent.allowedExecutionTargets` pins down.
 @MainActor

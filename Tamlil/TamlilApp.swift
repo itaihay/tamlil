@@ -4,15 +4,6 @@ import TamlilCore
 /// Show the Library at launch while the bundled speech model loads.
 @main
 struct TamlilApp: App {
-  /// The Recordings other apps have shared, kept here rather than in the
-  /// screen that shows them because sharing one can launch the app, and so
-  /// precede that screen.
-  ///
-  /// Static because making it deletes what an earlier run left behind. It has
-  /// to happen once, before anything arrives, and the default of a `@State` may
-  /// be made more often than that.
-  private static let sharedRecordings = SharedRecordings(player: SharedPlayer.player)
-
   /// How large every Transcript is set, wherever it is shown.
   @State private var textSize = TextSizeSetting()
 
@@ -23,8 +14,8 @@ struct TamlilApp: App {
   var body: some Scene {
     WindowGroup {
       MainScreen(
-        library: SharedLibrary.library, line: SharedLine.line, loader: SharedLine.loader,
-        player: SharedPlayer.player, sharedRecordings: Self.sharedRecordings
+        library: SharedLibrary.library, unsaved: SharedLibrary.unsaved,
+        loader: SharedLine.loader, player: SharedPlayer.player
       )
       .tint(Theme.blue)
       .environment(textSize)
@@ -39,7 +30,7 @@ struct TamlilApp: App {
         // itself while Tamlil is open.
         UIApplication.shared.isIdleTimerDisabled = isDownloading
       }
-      .onOpenURL { Self.sharedRecordings.receive($0) }
+      .onOpenURL { SharedLibrary.unsaved.receive($0, options: .lastChosen) }
       .onChange(of: scenePhase, initial: true) {
         switch scenePhase {
         case .active:

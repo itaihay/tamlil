@@ -8,9 +8,8 @@ struct Playing {
   /// Return the name of a Recording.
   let name: @MainActor (PlayableRecording) -> String
 
-  /// Return what opens the screen of a Recording, or `nil` if it has none now, as for a
-  /// shared one that is closed and still being saved.
-  let open: @MainActor (PlayableRecording) -> (() -> Void)?
+  /// Open the page of a Recording.
+  let open: @MainActor (PlayableRecording) -> Void
 }
 
 private struct PlayingKey: EnvironmentKey {
@@ -60,11 +59,12 @@ private struct PlayingAtBottom: ViewModifier {
     content.safeAreaInset(edge: .bottom, spacing: 0) {
       if let playing, let recording = playing.player.current {
         let isOwn = recording == own?.recording
+        let show = isOwn ? own?.show : nil
         if !isOwn || own?.isInView == false {
           PlayingBar(
             player: playing.player, recording: recording, name: playing.name(recording),
             hint: isOwn ? "Goes to the player" : "Opens the recording that is playing or paused",
-            open: isOwn ? own?.show : playing.open(recording)
+            open: show ?? { playing.open(recording) }
           )
           .padding(.horizontal, Theme.Distance.inset)
           .padding(.vertical, Theme.Distance.close)

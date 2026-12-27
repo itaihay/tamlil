@@ -1,4 +1,4 @@
-/// Why the Library tells the person something: nothing was saved of a file they added, or
+/// Why the person is told something: nothing was saved of a file they added or shared, or
 /// something was not deleted, moved or changed.
 public enum NoticeReason: Equatable, Sendable {
   /// This Entry already holds the file.
@@ -16,14 +16,28 @@ public enum NoticeReason: Equatable, Sendable {
   /// A Tag may still have its old name, or still be, on some Entries.
   case tagNotRenamed
   case tagNotRemoved
+  /// A Recording that was shared could not be kept, and is not listed.
+  case notKept
+  /// This Unsaved Recording could not be saved, and is still there.
+  case notSaved(UnsavedRecording.ID, AdditionFailure)
+  /// This Unsaved Recording could not be dismissed.
+  case notDismissed(UnsavedRecording.ID)
 
   /// The Entry it is about, without which there is nothing left to say.
   public var entry: Entry.ID? {
     switch self {
     case .alreadySaved(let id), .notDeleted(let id): id
     case .notAdded, .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted,
-      .tagNotRenamed, .tagNotRemoved:
+      .tagNotRenamed, .tagNotRemoved, .notKept, .notSaved, .notDismissed:
       nil
+    }
+  }
+
+  /// The Unsaved Recording it is about, without which there is nothing left to say.
+  public var unsaved: UnsavedRecording.ID? {
+    switch self {
+    case .notSaved(let id, _), .notDismissed(let id): id
+    default: nil
     }
   }
 
@@ -32,7 +46,7 @@ public enum NoticeReason: Equatable, Sendable {
   public var isAboutFolders: Bool {
     switch self {
     case .folderNotDeleted, .notMoved, .notAllMoved, .notAllDeleted: true
-    case .alreadySaved, .notAdded, .notDeleted, .tagNotRenamed, .tagNotRemoved: false
+    default: false
     }
   }
 
@@ -72,6 +86,10 @@ public enum NoticeReason: Equatable, Sendable {
     case .tagNotRemoved:
       "\(named) wasn't removed from every recording. Check that there is enough free space, "
         + "then remove it again."
+    case .notKept:
+      "\(named) wasn't kept. Check that there is enough free space, then share it again."
+    case .notSaved(_, let failure): "\(named) wasn't saved. \(failure.message)"
+    case .notDismissed: "\(named) couldn't be dismissed."
     }
   }
 

@@ -45,12 +45,14 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// are to be included from then on.
   let includeTimestamps: (Bool) -> Void
 
+  /// Whether there is anything among the `actions`. Copy and Share are symbols alone then.
+  let hasActions: Bool
+
   /// What the page begins with, most often a `RecordingHeading`.
   @ViewBuilder let heading: Heading
 
-  /// What else can be done with it, before Copy and Share, which are symbols alone if
-  /// there is anything. It is offered even when no speech was found and there is no text
-  /// to take.
+  /// What else can be done with it, before Copy and Share, if `hasActions`. It is offered
+  /// even when no speech was found and there is no text to take.
   @ViewBuilder let actions: Actions
 
   /// The search that is on, if any.
@@ -83,8 +85,6 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// that come next in view. Very large text starts at the very top, because one
   /// line may be taller than the view.
   private var followingAnchor: UnitPoint { isLarge ? .top : UnitPoint(x: 0.5, y: 0.25) }
-
-  private var hasActions: Bool { Actions.self != EmptyView.self }
 
   var body: some View {
     if transcript.segments.isEmpty {
@@ -366,26 +366,6 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     guard isLarge, !text.isEmpty else { return .center }
     let before = text.distance(from: text.startIndex, to: index)
     return UnitPoint(x: 0.5, y: Double(before) / Double(text.count))
-  }
-}
-
-extension TranscriptView where Actions == EmptyView {
-  /// Show a Transcript with nothing to do but copy it, share it, and choose how its text
-  /// is shown.
-  init(
-    name: String, transcript: Transcript, player: Player, recording: PlayableRecording,
-    file: URL, includesTimestamps: Bool, openingWords: String?, openingPlace: ReadingPlace,
-    includeTimestamps: @escaping (Bool) -> Void,
-    @ViewBuilder heading: () -> Heading
-  ) {
-    self.init(
-      name: name, transcript: transcript, player: player, recording: recording, file: file,
-      includesTimestamps: includesTimestamps,
-      openingWords: openingWords, openingPlace: openingPlace,
-      includeTimestamps: includeTimestamps, heading: heading
-    ) {
-      EmptyView()
-    }
   }
 }
 

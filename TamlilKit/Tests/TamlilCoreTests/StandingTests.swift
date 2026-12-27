@@ -22,14 +22,6 @@ import TamlilCore
           explanation: "You can leave Tamlil. It carries on in the background."))
   }
 
-  /// Guard against promising to keep the Summary of a Recording that nothing keeps.
-  @Test func saysThatOnlyASavedRecordingKeepsItsSummary() {
-    #expect(Standing.summarizing.explanation.contains("saved with the recording"))
-    #expect(
-      Standing.summarizingUnsaved.explanation
-        == "You can close this meanwhile. The summary is lost if the recording isn't saved.")
-  }
-
   /// Guard that the three ways not to finish are told apart, and that none leaves a
   /// person afraid for the Recording.
   @Test func saysWhatHappenedAndThatTheRecordingIsSafe() {
@@ -50,33 +42,13 @@ import TamlilCore
           explanation: "The system stopped it, or Tamlil was closed, before it finished. \(safe)"))
   }
 
-  /// Guard that a shared Recording, which nothing keeps, is not said to be safe, and that
-  /// the sentences are the ones a person meets elsewhere.
-  @Test func saysWhyASharedRecordingHasNoTranscript() {
+  /// Guard a file that trying again would not help.
+  @Test func saysWhyAFileThatIsNotAudioHasNoTranscript() {
     #expect(
-      TranscriptionFailure.unreadableRecording.standing
+      Standing.unreadable
         == Standing(
           title: "Transcription failed",
           explanation: "This recording's format isn't supported."))
-    #expect(
-      TranscriptionFailure.modelUnavailable.standing
-        == Standing(
-          title: "Transcription failed",
-          explanation: "The speech model couldn't be loaded."))
-    #expect(
-      TranscriptionFailure.interrupted.standing
-        == Standing(
-          title: "Transcription was interrupted",
-          explanation: "Open Tamlil to transcribe this recording."))
-  }
-
-  /// Guard the one sentence that a page tells in two parts against being told in other
-  /// words in Shortcuts.
-  @Test func tellsAnInterruptionInTheSentenceUsedElsewhere() {
-    let sentence = "Transcription was interrupted. Open Tamlil to transcribe this recording."
-
-    #expect(TranscriptionFailure.interrupted.message == sentence)
-    #expect(TranscriptionFailure.interrupted.standing.spokenText() == sentence)
   }
 
   /// Guard that nothing stands in the way of a Transcript.

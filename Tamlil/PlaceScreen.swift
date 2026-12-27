@@ -33,8 +33,9 @@ enum OpeningWords: Hashable {
 /// A screen of the Library that lies above the main page.
 enum OpenPage: Hashable {
   case folder(Folder.ID)
-  /// An Entry, with the words a search found in its Transcript or its Summary, if any.
-  case entry(Entry.ID, openingWords: OpeningWords?)
+  /// The Recording of an Entry or an Unsaved Recording, which has the same id once it is saved,
+  /// with the words a search found in its Transcript or its Summary, if any.
+  case recording(UUID, openingWords: OpeningWords?)
   /// What Tamlil is made of, which can be opened from any place.
   case about
   /// How to bring a Recording in from another app, which the empty Library explains.
@@ -56,6 +57,8 @@ enum LibraryRequest {
   /// Change this Tag on every Entry.
   case renameTag(Tag)
   case removeTag(Tag)
+  /// Dismiss this Unsaved Recording.
+  case dismiss(UnsavedRecording.ID)
   /// Do something with everything that is selected.
   case moveSelection
   case tagSelection
@@ -64,20 +67,18 @@ enum LibraryRequest {
 
 /// List what is in one place of the Library, the main page or a Folder: its
 /// Folders, and below them its Entries, or what a search finds inside it. The
-/// main page has the Tags above them, and lists the Entries that have the picked
-/// ones instead once there are any. While there is nothing in the whole Library, the
-/// main page is a welcome.
+/// main page has the Tags above them, and below those the Unsaved Recordings, and lists the
+/// Entries that have the picked Tags instead once there are any. While there is nothing in the
+/// whole Library and nothing unsaved, the main page is a welcome.
 struct PlaceScreen<Controls: View>: View {
   let library: Library<SpeechModel>
+  let unsaved: UnsavedRecordings<SpeechModel>
 
   /// The Folder to list, or `nil` for the main page.
   let place: Folder.ID?
 
   /// What the person has to be told here, besides what every screen tells them.
   let notices: [NoticeContent]
-
-  /// Whether another screen lies above the list.
-  let isHidden: Bool
 
   /// The Entry the person has just jumped to, wherever it is.
   let highlighted: Entry.ID?
@@ -123,7 +124,7 @@ struct PlaceScreen<Controls: View>: View {
 
   var body: some View {
     Group {
-      if place == nil, library.isEmpty, results == nil {
+      if place == nil, library.isEmpty, unsaved.recordings.isEmpty, results == nil {
         welcome
       } else {
         listing
@@ -138,9 +139,7 @@ struct PlaceScreen<Controls: View>: View {
       .navigationTitle(library.title(of: place))
       .navigationBarTitleDisplayMode(.large)
       .toolbar {
-        if !isHidden {
-          ToolbarItem(placement: .topBarTrailing) { moreMenu(offersFolder: true) }
-        }
+        ToolbarItem(placement: .topBarTrailing) { moreMenu(offersFolder: true) }
       }
       // What was going on in the list ended with its last row, and is not to go on
       // when there is a list again.
@@ -158,6 +157,7 @@ struct PlaceScreen<Controls: View>: View {
     let entries =
       results != nil ? [] : isTagged ? library.entries(with: picked) : library.entries(in: place)
     let isEmpty = folders.isEmpty && entries.isEmpty
+    let notSaved = place == nil && results == nil && !isTagged ? unsaved.recordings : []
     let listed = Set(
       folders.map { LibraryContent.folder($0.id) } + entries.map { LibraryContent.entry($0.id) })
 
@@ -165,10 +165,22 @@ struct PlaceScreen<Controls: View>: View {
       List {
         // Rows like the rest, and not kept above the list: there they would stay in the way
         // of it in the largest text, and a large title could not be above them.
-        if !shownNotices.isEmpty || !offeredTags.isEmpty || !folders.isEmpty {
+        if !shownNotices.isEmpty || !offeredTags.isEmpty {
           Section {
             NoticeRows(own: notices)
             tagBar
+          }
+          .listSectionSeparator(.hidden, edges: .top)
+        }
+        if !notSaved.isEmpty {
+          Section {
+            ForEach(notSaved) { unsavedRow(for: $0) }
+          } header: {
+            header("Not Saved")
+          }
+        }
+        if !folders.isEmpty {
+          Section {
             ForEach(folders) { folder in
               row(of: .folder(folder.id), opening: .folder(folder.id)) {
                 FolderRow(folder: folder, isOnWash: isSelected(.folder(folder.id)))
@@ -176,6 +188,9 @@ struct PlaceScreen<Controls: View>: View {
               .onPage(background: isSelected(.folder(folder.id)) ? Theme.blueWash : Theme.paper)
               .listRowSeparator(folder.id == folders.first?.id ? .hidden : .automatic, edges: .top)
             }
+          } header: {
+            // Only then, or they would seem to be among what is not saved.
+            if !notSaved.isEmpty { header("Folders") }
           }
           .listSectionSeparator(.hidden, edges: .top)
         }
@@ -187,13 +202,12 @@ struct PlaceScreen<Controls: View>: View {
                 folderName: isTagged ? library.folderName(of: entry.id) : nil, openingWords: nil)
             }
           } header: {
-            Text("Recordings")
-              .foregroundStyle(Theme.ink2)
+            header("Recordings")
           }
         }
         if let results, !results.entries.isEmpty {
           foundSection(of: results)
-        } else if results != nil || isEmpty {
+        } else if results != nil || isEmpty && notSaved.isEmpty {
           emptyPage
             .asRow()
         }
@@ -260,9 +274,7 @@ struct PlaceScreen<Controls: View>: View {
     // Its place is taken by what can be done with the selection.
     .toolbar(removing: isSelecting ? .search : nil)
     .toolbar {
-      if isHidden {
-        // VoiceOver would find the buttons behind the other screen.
-      } else if isSelecting {
+      if isSelecting {
         ToolbarItem(placement: .topBarLeading) {
           let isAllSelected = listed.isSubset(of: selection)
           Button(isAllSelected ? "Deselect All" : "Select All") {
@@ -339,22 +351,16 @@ struct PlaceScreen<Controls: View>: View {
   @ToolbarContentBuilder
   private func bottomBar(offersFolder: Bool) -> some ToolbarContent {
     if isSelecting {
-      if !isHidden {
-        // One on each side, for the buttons to stand in the middle.
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItemGroup(placement: .bottomBar) { selectionButtons }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-      }
+      // One on each side, for the buttons to stand in the middle.
+      ToolbarSpacer(.flexible, placement: .bottomBar)
+      ToolbarItemGroup(placement: .bottomBar) { selectionButtons }
+      ToolbarSpacer(.flexible, placement: .bottomBar)
     } else {
-      // There even while the list is hidden, since a field that is taken out of the bar
-      // would lose what is being typed. Without this item, the field would go to the top
-      // as soon as the bar has a button.
+      // Without this item, the field would go to the top as soon as the bar has a button.
       DefaultToolbarItem(kind: .search, placement: .bottomBar)
-      if !isHidden {
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) {
-          addMenu(offersFolder: offersFolder)
-        }
+      ToolbarSpacer(.flexible, placement: .bottomBar)
+      ToolbarItem(placement: .bottomBar) {
+        addMenu(offersFolder: offersFolder)
       }
     }
   }
@@ -387,13 +393,13 @@ struct PlaceScreen<Controls: View>: View {
   private func moreMenu(offersFolder: Bool) -> some View {
     MoreMenu(
       place: place, tag: picked.count == 1 ? library.tags.first { picked.contains($0.id) } : nil,
-      offersFolder: offersFolder, isHidden: isHidden, ask: ask
+      offersFolder: offersFolder, ask: ask
     )
     .equatable()
   }
 
   private func addMenu(offersFolder: Bool) -> some View {
-    AddMenu(canAddFile: canAddFile, offersFolder: offersFolder, isHidden: isHidden, ask: ask)
+    AddMenu(canAddFile: canAddFile, offersFolder: offersFolder, ask: ask)
       .equatable()
   }
 
@@ -448,7 +454,7 @@ struct PlaceScreen<Controls: View>: View {
   private func foundRow(
     for found: FoundEntry, line: FoundLine, openingWords: OpeningWords
   ) -> some View {
-    row(of: .entry(found.id), opening: .entry(found.id, openingWords: openingWords)) {
+    row(of: .entry(found.id), opening: .recording(found.id, openingWords: openingWords)) {
       FoundEntryRow(found: found, line: line, now: now)
     }
     .onPage()
@@ -463,18 +469,54 @@ struct PlaceScreen<Controls: View>: View {
   ) -> some View {
     let isHighlighted = entry.id == highlighted || isSelected(.entry(entry.id))
     let isRunning = entry.state == .transcribing && !isSelecting
-    return row(of: .entry(entry.id), opening: .entry(entry.id, openingWords: openingWords)) {
-      EntryRow(
-        entry: entry, nameRanges: nameRanges, folderName: folderName, now: now,
-        isOnWash: isHighlighted || isRunning)
+    return row(of: .entry(entry.id), opening: .recording(entry.id, openingWords: openingWords)) {
+      RecordingRow(
+        recording: entry, tags: entry.tags, nameRanges: nameRanges, folderName: folderName,
+        now: now, isOnWash: isHighlighted || isRunning)
     }
     .onPage(
-      background: EntryBackground(
+      background: RecordingBackground(
         progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
     )
     // The end of the row is where its state is.
     .navigationLinkIndicatorVisibility(.hidden)
     .listRowSeparator(isRunning ? .hidden : .automatic)
+  }
+
+  /// Show an Unsaved Recording as a row, which looks like that of an Entry and offers to dismiss
+  /// it. While the person is selecting it is only there to be seen.
+  @ViewBuilder private func unsavedRow(for recording: UnsavedRecording) -> some View {
+    let isRunning = recording.state == .transcribing && !isSelecting
+    let label = RecordingRow(recording: recording, now: now, isOnWash: isRunning)
+    Group {
+      if isSelecting {
+        label
+      } else {
+        NavigationLink(value: OpenPage.recording(recording.id, openingWords: nil)) { label }
+          .swipeActions {
+            // Tinted for the reason that Delete is.
+            Button("Dismiss", systemImage: "trash") { ask(.dismiss(recording.id)) }
+              .tint(Theme.dangerFill)
+          }
+          .contextMenu {
+            Button("Dismiss", systemImage: "trash", role: .destructive) {
+              ask(.dismiss(recording.id))
+            }
+          }
+      }
+    }
+    .onPage(
+      background: RecordingBackground(
+        progress: isRunning ? recording.progress : nil, isHighlighted: false)
+    )
+    .navigationLinkIndicatorVisibility(.hidden)
+    .listRowSeparator(isRunning ? .hidden : .automatic)
+  }
+
+  /// Name a section of the list.
+  private func header(_ title: String) -> some View {
+    Text(title)
+      .foregroundStyle(Theme.ink2)
   }
 
   /// Show `label` as the row of `content`, which opens `page` and offers what can be
@@ -542,7 +584,7 @@ struct PlaceScreen<Controls: View>: View {
 ///
 /// This and `AddMenu` are made anew only when what they offer is another. The list around
 /// them is with every Block that is transcribed, several times a second, and a menu that is
-/// open should not be. `ask` does the same each time, as long as `isHidden` is the same.
+/// open should not be. `ask` does the same each time.
 private struct MoreMenu: View, Equatable {
   let place: Folder.ID?
 
@@ -552,12 +594,10 @@ private struct MoreMenu: View, Equatable {
   /// Whether to offer New Folder, for the welcome, which has no other place for it.
   let offersFolder: Bool
 
-  let isHidden: Bool
   let ask: (LibraryRequest) -> Void
 
   nonisolated static func == (one: MoreMenu, other: MoreMenu) -> Bool {
     one.place == other.place && one.tag == other.tag && one.offersFolder == other.offersFolder
-      && one.isHidden == other.isHidden
   }
 
   var body: some View {
@@ -583,12 +623,10 @@ private struct AddMenu: View, Equatable {
   let canAddFile: Bool
 
   let offersFolder: Bool
-  let isHidden: Bool
   let ask: (LibraryRequest) -> Void
 
   nonisolated static func == (one: AddMenu, other: AddMenu) -> Bool {
     one.canAddFile == other.canAddFile && one.offersFolder == other.offersFolder
-      && one.isHidden == other.isHidden
   }
 
   var body: some View {

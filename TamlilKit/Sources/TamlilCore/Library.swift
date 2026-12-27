@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Keep the Recordings a person adds, transcribe them one after another, hold
-/// on to their Transcripts, or to one that was made elsewhere, and keep them
-/// sorted into the person's Folders and under their Tags.
+/// on to their Transcripts, and keep them sorted into the person's Folders and
+/// under their Tags.
 ///
 /// Everything a screen shows of an Entry comes from here, and everything here
 /// is on disk before it is shown, except how far the running Transcription
@@ -15,7 +15,7 @@ import Observation
 /// Entry the first is transcribing for one that was interrupted.
 @MainActor
 @Observable
-public final class Library<R: Recognizer & Sendable> {
+public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// One Entry as the Library holds it.
   private typealias Record = RecordingStore<R, EntryDetails>.Record
 
@@ -52,7 +52,7 @@ public final class Library<R: Recognizer & Sendable> {
   @ObservationIgnored private let folder: LibraryFolder
 
   /// The addition asked for last, which the next one waits for.
-  @ObservationIgnored private var lastAddition: Task<Addition, Never>?
+  @ObservationIgnored private var lastAddition: Task<Void, Never>?
 
   /// The words being searched for, while a search is on.
   private var words: SearchWords?
@@ -110,7 +110,7 @@ public final class Library<R: Recognizer & Sendable> {
   ///
   /// - Throws: What adding it would fail with, as far as that can be told by now.
   public func examine(_ recording: URL) async throws(AdditionFailure) -> ExaminedFile {
-    _ = await lastAddition?.value
+    await lastAddition?.value
     let outcome: Result<ExaminedFile, AdditionFailure> = await withAccess(to: recording) {
       guard let digest = try? await store.files.digest(of: recording) else {
         return .failure(.notSaved)
@@ -143,27 +143,11 @@ public final class Library<R: Recognizer & Sendable> {
   public func add(
     _ recording: URL, to place: Folder.ID? = nil, options: TranscriptionOptions
   ) async -> Addition {
-    await addInTurn(recording, to: place, transcript: nil, summary: nil, options: options)
-  }
-
-  /// Save a copy of `recording` together with the `transcript` already made of
-  /// it, as a new Entry that is finished and has these `options`, unless the
-  /// Library already holds the same audio. That Entry is then left as it is,
-  /// whether or not it has a Transcript. The new one is on the main page.
-  ///
-  /// The `summary` of the Transcript goes with it, if one is made or being made, which
-  /// then goes on in the new Entry. Nothing becomes of it if there is no new one.
-  ///
-  /// Nothing is transcribed, so this neither joins the queue nor asks to run in
-  /// the background. The Transcript has to come from the model this Library was
-  /// opened with. Once begun, the saving goes on to its end even if the task
-  /// that asked for it is cancelled.
-  public func save(
-    _ recording: URL, with transcript: Transcript, summary: UnsavedSummary? = nil,
-    options: TranscriptionOptions
-  ) async -> Addition {
-    await addInTurn(
-      recording, to: nil, transcript: transcript, summary: summary, options: options)
+    await inTurn {
+      await self.withAccess(to: recording) {
+        await self.makeEntry(of: recording, in: place, options: options)
+      }
+    }
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
@@ -226,15 +210,6 @@ public final class Library<R: Recognizer & Sendable> {
   /// there is no speech to summarize, or if a Summary of the Entry is being made already.
   public func summarize(_ id: Entry.ID, description: String?) {
     store.summarize(id, description: description)
-  }
-
-  /// Return what makes and holds a Summary of `transcript`, whose Recording is not in the
-  /// Library, or `nil` if there is no speech to summarize or nothing to write it with.
-  func unsavedSummary(of transcript: Transcript) -> UnsavedSummary? {
-    guard let writer = store.writer, !transcript.openingLine.isEmpty else { return nil }
-    return UnsavedSummary(of: transcript, by: writer.model) { [line = store.line] request in
-      line.summarize(request, with: writer, .atEnd, for: .screen)
-    }
   }
 
   /// Stop making the Summary of the Entry `id`, or skip its turn if it is still waiting.
@@ -623,30 +598,27 @@ public final class Library<R: Recognizer & Sendable> {
 
   // MARK: - Adding
 
-  /// Add `recording` once every addition asked for before has ended.
-  private func addInTurn(
-    _ recording: URL, to place: Folder.ID?, transcript: Transcript?,
-    summary: UnsavedSummary?, options: TranscriptionOptions
-  ) async -> Addition {
-    // One at a time, or the same file added twice in quick succession would
-    // find no Entry of its own either time.
+  /// Run `addition` once every one asked for before has ended.
+  ///
+  /// One at a time, or the same file added twice in quick succession would find no Entry of
+  /// its own either time. Once asked for, it goes on to its end even if the task that did is
+  /// cancelled.
+  private func inTurn<Outcome: Sendable>(
+    _ addition: @escaping @MainActor () async -> Outcome
+  ) async -> Outcome {
     let previous = lastAddition
-    let addition = Task {
-      _ = await previous?.value
-      return await withAccess(to: recording) {
-        await makeEntry(
-          of: recording, in: place, transcript: transcript, summary: summary, options: options)
-      }
+    let task = Task {
+      await previous?.value
+      return await addition()
     }
-    lastAddition = addition
-    return await addition.value
+    lastAddition = Task { _ = await task.value }
+    return await task.value
   }
 
-  /// Carry out one addition, while no other is running. The Entry is finished
-  /// if it comes with a `transcript`, and otherwise goes to the end of the queue.
+  /// Carry out one addition, while no other is running. The Entry goes to the end of the
+  /// queue.
   private func makeEntry(
-    of recording: URL, in place: Folder.ID?, transcript: Transcript?,
-    summary: UnsavedSummary?, options: TranscriptionOptions
+    of recording: URL, in place: Folder.ID?, options: TranscriptionOptions
   ) async -> Addition {
     do {
       let digest = try await store.files.digest(of: recording)
@@ -665,29 +637,47 @@ public final class Library<R: Recognizer & Sendable> {
         details: EntryDetails(
           name: Entry.firstName(for: recording), dateAdded: Date(),
           audioDigest: digest,
-          // The extension is kept because it helps the system tell the format.
-          audioFile: "audio.\(recording.pathExtension)",
-          state: transcript == nil ? .waiting : .finished,
-          turn: transcript == nil ? store.lastTurn : nil,
+          audioFile: RecordingFiles<EntryDetails>.audioName(for: recording),
+          state: .waiting, turn: store.lastTurn,
           includesTimestamps: options.includesTimestamps,
-          folder: tree.existing(place),
-          length: length, openingLine: transcript?.openingLine))
-      let written = summary?.summary
-      try await store.files.add(
-        recording, as: record.id, details: record.details, transcript: transcript,
-        by: store.model,
-        summary: written)
+          folder: tree.existing(place), length: length))
+      try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
-      if let summary { store.takeOver(summary, for: record.id, written: written) }
-      if record.isUnderway {
-        store.joinLine()
-      } else {
-        searchEntries()
-      }
-      return .added(self.record(record.id)?.entry ?? record.entry)
+      store.joinLine()
+      return .added(record.entry)
     } catch {
       return .failed(.notSaved)
+    }
+  }
+
+  /// Make the Unsaved Recording `id` of `unsaved` an Entry of the same id on the main page,
+  /// once every addition asked for before has ended, as `UnsavedRecordings.save(_:)` says.
+  ///
+  /// It is added now, and not when it arrived.
+  func takeOver(
+    _ id: UUID, from unsaved: RecordingStore<R, UnsavedDetails>
+  ) async -> Addition? {
+    await inTurn {
+      guard let record = unsaved.record(id), record.recording.canBeSaved else { return nil }
+      let former = record.details
+      if let existing = self.record(holding: former.audioDigest) {
+        return .alreadySaved(existing.entry)
+      }
+      // All of it at once, for nothing to change meanwhile in what is taken over.
+      do {
+        try self.store.takeOver(
+          id, from: unsaved,
+          as: EntryDetails(
+            name: former.name, dateAdded: Date(), audioDigest: former.audioDigest,
+            audioFile: former.audioFile, state: former.state, turn: former.turn,
+            includesTimestamps: former.includesTimestamps, length: former.length,
+            openingLine: former.openingLine))
+      } catch {
+        return .failed(.notSaved)
+      }
+      self.searchEntries()
+      return self.record(id).map { .added($0.entry) }
     }
   }
 
@@ -754,6 +744,19 @@ public final class Library<R: Recognizer & Sendable> {
   }
 
   private func record(_ id: UUID) -> Record? { store.record(id) }
+
+  /// Whether there is an Entry `id`.
+  func holds(_ id: UUID) -> Bool { record(id) != nil }
+
+  /// Make a store for Recordings that are kept in `files` and not in the Library, whose work
+  /// is done by what does that of the Entries. `playable` tells what the player knows one by.
+  func makeStore<Details>(
+    of files: RecordingFiles<Details>, playable: @escaping (UUID) -> PlayableRecording
+  ) -> RecordingStore<R, Details> {
+    RecordingStore(
+      files: files, model: store.model, line: store.line, player: store.player,
+      writer: store.writer, playable: playable)
+  }
 
   private func record(holding digest: String) -> Record? { store.record(holding: digest) }
 }

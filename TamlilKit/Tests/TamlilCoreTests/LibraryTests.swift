@@ -30,14 +30,18 @@ extension Library {
     Segment(start: 0.3, end: 0.4, text: "מה שלומך?"),
   ]
 
+  /// What a library that is opened without a recognizer hears.
+  let speech = Speech()
+
   func removeRoot() { try? FileManager.default.removeItem(at: root) }
 
   /// Open the Library with a speech model that has loaded.
   func openLibrary(
-    hearing recognizer: FakeRecognizer = FakeRecognizer(), model commit: String = "1",
+    hearing recognizer: FakeRecognizer? = nil, model commit: String = "1",
     player: Player? = nil
   ) -> Library<FakeRecognizer> {
-    Library(
+    let recognizer = recognizer ?? FakeRecognizer(or: speech)
+    return Library(
       directory: root.appending(path: "Library"), model: modelID(commit),
       line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }, player: player)
   }
@@ -285,127 +289,6 @@ extension Library {
 
     #expect(found != nil)
     #expect(found == library.entries.first)
-  }
-
-  // MARK: Saving with a Transcript
-
-  /// Guard the button beside a shared Transcript: what is on screen is kept as
-  /// it is, without being transcribed again or asking to run in the background.
-  @Test func savesARecordingThatIsAlreadyTranscribedAsAFinishedEntry() async throws {
-    defer { removeRoot() }
-    let recognizer = FakeRecognizer()
-    let library = openLibrary(hearing: recognizer)
-    let file = try recording("Team meeting")
-
-    let addition = await library.save(
-      file, with: Transcript(segments: segments),
-      options: TranscriptionOptions(includesTimestamps: false))
-
-    let entry = try #require(library.entries.first)
-    #expect(addition == .added(entry))
-    #expect(entry.name == "Team meeting")
-    #expect(entry.state == .finished)
-    #expect(!entry.options.includesTimestamps)
-    #expect(library.transcript(of: entry.id) == Transcript(segments: segments))
-    // Long enough for a Transcription to start, were there to be one.
-    try await Task.sleep(for: .milliseconds(100))
-    #expect(recognizer.requests.isEmpty)
-    #expect(scheduler.requests == 0)
-
-    // The held copy goes once the screen closes, and the Entry needs it no more.
-    try FileManager.default.removeItem(at: file)
-    let reopened = openLibraryWithoutAModel()
-    #expect(reopened.entries == [entry])
-    #expect(reopened.transcript(of: entry.id) == Transcript(segments: segments))
-    #expect(try filesKept().count == 3)
-  }
-
-  /// Guard "No speech found.": it is a finished Transcript like any other, and
-  /// its audio may be just what the person wants to keep.
-  @Test func savesARecordingWithNoSpeechInIt() async throws {
-    defer { removeRoot() }
-    let library = openLibrary()
-
-    _ = await library.save(
-      try recording("silence"), with: Transcript(segments: []), options: TranscriptionOptions())
-
-    let entry = try #require(library.entries.first)
-    #expect(entry.state == .finished)
-    #expect(library.transcript(of: entry.id) == Transcript(segments: []))
-  }
-
-  /// Guard against a second Entry for the same audio, and against changing the
-  /// one there is, which here has yet to be transcribed.
-  @Test func answersWithTheExistingEntryForATranscribedRecordingAddedBefore() async throws {
-    defer { removeRoot() }
-    let library = openLibraryWithoutAModel()
-    let original = try recording("memo")
-    let entry = try await add(original, to: library)
-    let shared = try rename(original, to: "shared.wav")
-
-    let addition = await library.save(
-      shared, with: Transcript(segments: segments),
-      options: TranscriptionOptions(includesTimestamps: false))
-
-    #expect(addition == .alreadySaved(entry))
-    #expect(library.entries == [entry])
-    #expect(library.transcript(of: entry.id) == nil)
-  }
-
-  /// Guard a Recording saved while the same file is still being added, where
-  /// neither would find the other's Entry if both ran at once.
-  @Test func savesARecordingOnceWhenItIsAlsoBeingAdded() async throws {
-    defer { removeRoot() }
-    let library = openLibraryWithoutAModel()
-    let file = try recording("memo")
-    let transcript = Transcript(segments: segments)
-
-    async let added = library.add(file)
-    async let saved = library.save(file, with: transcript, options: TranscriptionOptions())
-    _ = await (added, saved)
-
-    #expect(library.entries.count == 1)
-  }
-
-  /// Guard the Line: an Entry saved as finished takes no turn in it.
-  @Test func savesARecordingWithoutDisturbingTheLine() async throws {
-    defer { removeRoot() }
-    let recognizer = FakeRecognizer(holdingFirstBlock: true)
-    let library = openLibrary(hearing: recognizer)
-    let first = try await add(recording("one", level: 0.1), to: library)
-    for await _ in recognizer.firstBlockHeld { break }
-    let second = try await add(recording("two", level: 0.2), to: library)
-
-    _ = await library.save(
-      try recording("shared", level: 0.3), with: Transcript(segments: segments),
-      options: TranscriptionOptions())
-
-    #expect(library.entries.map(\.state) == [.finished, .waiting, .transcribing])
-    recognizer.letFirstBlockThrough()
-    try await wait { !library.isUnderway }
-    #expect(library.entries.dropFirst().map(\.id) == [second.id, first.id])
-    #expect(levelsHeard(by: recognizer) == [0.1, 0.2])
-  }
-
-  /// Guard against an Entry that says it is finished and has no Transcript:
-  /// when the Transcript cannot be written, nothing is saved. A time that JSON
-  /// has no way to express is what prevents it here.
-  @Test func savesNothingWhenTheTranscriptCannotBeWritten() async throws {
-    defer { removeRoot() }
-    let library = openLibrary()
-    let file = try recording("memo")
-    let unwritable = Transcript(segments: [Segment(start: .nan, end: 1, text: "בוקר טוב")])
-
-    let addition = await library.save(file, with: unwritable, options: TranscriptionOptions())
-
-    #expect(addition == .failed(.notSaved))
-    #expect(library.entries.isEmpty)
-    #expect(try filesKept().isEmpty)
-
-    // Trying again is not mistaken for a second time.
-    _ = await library.save(
-      file, with: Transcript(segments: segments), options: TranscriptionOptions())
-    #expect(library.entries.map(\.state) == [.finished])
   }
 
   // MARK: Renaming
@@ -907,7 +790,7 @@ extension Library {
 
   // MARK: Searching
 
-  /// Save a Recording named `name` in which `lines` were spoken, a second each.
+  /// Add a Recording named `name` in which `lines` were spoken, a second each.
   func save(
     _ name: String, saying lines: String..., in library: Library<FakeRecognizer>
   ) async throws {
@@ -916,13 +799,10 @@ extension Library {
     let spoken = lines.enumerated().map {
       Segment(start: Double($0.offset), end: Double($0.offset) + 1, text: $0.element)
     }
-    let addition = await library.save(
-      try recording(name, level: level), with: Transcript(segments: spoken),
-      options: TranscriptionOptions())
-    guard case .added = addition else {
-      Issue.record("Expected a new Entry, got \(addition)")
-      return
-    }
+    speech.say(spoken, at: level)
+    let file = try recording(name, level: level, seconds: Double(lines.count))
+    _ = try await add(file, to: library)
+    try await wait { !library.isUnderway }
   }
 
   /// Search `library` for what was `typed`, in `place`, and return the
@@ -1060,7 +940,7 @@ extension Library {
   }
 
   /// Guard a Recording that is saved with its Transcript during a search.
-  @Test func addsASavedRecordingToTheResults() async throws {
+  @Test func addsANewRecordingToTheResults() async throws {
     defer { removeRoot() }
     let library = openLibrary()
     #expect(try await search(library, for: "שלום").isEmpty)

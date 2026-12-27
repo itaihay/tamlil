@@ -91,7 +91,7 @@ extension LibraryTests {
   }
 
   /// Guard against forgetting what is in the same Line for somebody else: a Transcription
-  /// that a shortcut asked for, or one of a shared Recording.
+  /// that a shortcut asked for, or one of an Unsaved Recording.
   @Test func countsWhatIsAheadOfANewOneWithoutBeingAnEntry() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)

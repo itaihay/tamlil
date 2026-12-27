@@ -1,0 +1,206 @@
+import Foundation
+import Observation
+
+/// Say what became of a Recording that another app shared to Tamlil.
+public enum Arrival: Equatable, Sendable {
+  /// It is listed now, for its page to be opened.
+  case kept(UnsavedRecording.ID)
+
+  /// The file called `name` could not be kept, and nothing is listed for it.
+  case notKept(name: String)
+
+  /// It was turned away, because Tamlil was at work on something else.
+  case refused
+}
+
+/// Take in the Recordings that other apps share to Tamlil, transcribe them, and keep each with
+/// its Transcript and its Summary until the person saves or dismisses it (ADR 0003).
+///
+/// They are kept as the Entries of the Library are, but apart from them. Everything here is
+/// on disk before it is shown, except how far the work on it has got, so what is made on a
+/// directory that an earlier one used carries on from where that one was closed.
+///
+/// Make only one at a time for a directory, as with a `Library`.
+@MainActor
+@Observable
+public final class UnsavedRecordings<R: Recognizer & Sendable> {
+  /// Every Unsaved Recording, the one that arrived last first.
+  public var recordings: [UnsavedRecording] { store.records.map(\.recording) }
+
+  /// What became of each Recording that was shared since `takeArrivals()` was last called,
+  /// in order.
+  ///
+  /// They wait here because sharing a Recording is itself a way of launching the app, and it
+  /// may arrive before there is a screen to show it.
+  public private(set) var arrivals: [Arrival] = []
+
+  private let store: RecordingStore<R, UnsavedDetails>
+  @ObservationIgnored private let library: Library<R>
+  @ObservationIgnored private let container: URL
+
+  /// The arrival that is dealt with last, which the next one waits for.
+  @ObservationIgnored private var lastArrival: Task<Void, Never>?
+
+  /// Open what is kept in `directory`, and carry on with what was waiting when it was last
+  /// closed. It has to be outside the directory of the `library`, and on the same volume.
+  ///
+  /// The Recordings are transcribed, summarized and played by what the `library` has for its
+  /// Entries, and go into it when they are saved.
+  ///
+  /// `container` is the directory in which every file is Tamlil's own. The
+  /// system usually delivers a shared file as a copy somewhere inside the
+  /// app's container, and such a copy is Tamlil's to move and delete. A file
+  /// from anywhere else is somebody's original, and is only ever read.
+  public init(
+    directory: URL, library: Library<R>, container: URL = URL(filePath: NSHomeDirectory())
+  ) {
+    self.library = library
+    self.container = container
+    store = library.makeStore(
+      of: RecordingFiles(in: "Recordings", of: directory), playable: { .unsaved($0) })
+    // The app was closed between the two steps of a save, and the Entry has everything.
+    for record in store.records where library.holds(record.id) { store.letGo(of: record.id) }
+    store.joinLine()
+  }
+
+  // MARK: - Arriving
+
+  /// Take in `recording`, which another app has just shared, with these `options`.
+  ///
+  /// The file is brought in at once, since nobody says how long it stays where it is. It is
+  /// listed, and `arrivals` tells of it, after it has been looked at, which takes a moment for
+  /// a long one and is done away from the main actor.
+  ///
+  /// Call it from the foreground, for its Transcription to go on in the background.
+  public func receive(_ recording: URL, options: TranscriptionOptions) {
+    let id = UUID()
+    let name = Entry.firstName(for: recording)
+    let date = Date()
+    let audio = try? bringIn(recording, as: id)
+    // One at a time, for each to find the Line as those before it have left it.
+    let previous = lastArrival
+    lastArrival = Task {
+      await previous?.value
+      guard let audio else { return arrivals.append(.notKept(name: name)) }
+      arrivals.append(await keep(audio, as: id, named: name, from: date, options: options))
+    }
+  }
+
+  /// Hand over what became of every Recording that has arrived since the last call.
+  public func takeArrivals() -> [Arrival] {
+    defer { arrivals = [] }
+    return arrivals
+  }
+
+  /// List the Recording `id`, whose `audio` was brought in, and have it transcribed.
+  private func keep(
+    _ audio: URL, as id: UUID, named name: String, from date: Date, options: TranscriptionOptions
+  ) async -> Arrival {
+    defer { store.files.removeIncoming(id) }
+    guard let digest = try? await store.files.digest(of: audio) else {
+      return .notKept(name: name)
+    }
+    var length: TimeInterval?
+    var isUnreadable = false
+    do { length = try await store.files.length(of: audio) } catch { isUnreadable = true }
+
+    guard !store.line.isBusy else { return .refused }
+    let details = UnsavedDetails(
+      name: name, dateAdded: date, audioDigest: digest, audioFile: audio.lastPathComponent,
+      state: isUnreadable ? .failed : .waiting, turn: isUnreadable ? nil : store.lastTurn,
+      includesTimestamps: options.includesTimestamps, length: length,
+      isUnreadable: isUnreadable)
+    guard (try? store.files.finish(id, with: details)) != nil else {
+      return .notKept(name: name)
+    }
+    store.insert(RecordingStore.Record(id: id, details: details))
+    store.joinLine()
+    return .kept(id)
+  }
+
+  /// Bring `recording` to where the Recording `id` is put together, and return where it is now.
+  private func bringIn(_ recording: URL, as id: UUID) throws -> URL {
+    let isScoped = recording.startAccessingSecurityScopedResource()
+    defer {
+      if isScoped { recording.stopAccessingSecurityScopedResource() }
+    }
+    let isOurs = Self.contains(container, recording)
+    do {
+      return try store.files.bringIn(recording, as: id, moving: isOurs)
+    } catch {
+      // Nobody else would ever delete it.
+      if isOurs { try? FileManager.default.removeItem(at: recording) }
+      throw error
+    }
+  }
+
+  /// Say whether `file` lies somewhere below `directory`, seeing through the
+  /// symbolic links by which one place on the phone goes by two paths.
+  private static func contains(_ directory: URL, _ file: URL) -> Bool {
+    let outer = directory.resolvingSymlinksInPath().pathComponents
+    let inner = file.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents
+    return inner.starts(with: outer)
+  }
+
+  // MARK: - Saving and dismissing
+
+  /// Make the Unsaved Recording `id` an Entry on the main page of the Library, with its audio,
+  /// its Transcript and its Summary, or one that is being made. The Entry has the same id, and
+  /// if the Recording is playing it plays on.
+  ///
+  /// It returns `nil` if there is no such Recording, perhaps because it was dismissed while
+  /// this waited for another addition, or if it cannot be saved in the state it is in. Unless
+  /// it was added it stays as it is.
+  public func save(_ id: UnsavedRecording.ID) async -> Addition? {
+    await library.takeOver(id, from: store)
+  }
+
+  /// Remove the Unsaved Recording `id` for good, with its audio, its Transcript and its
+  /// Summary, stopping whatever is being done about it, and stopping it if it is playing.
+  ///
+  /// `UnsavedRecording.dismissal` says what to ask first.
+  ///
+  /// - Throws: When the files cannot be removed. It is then left as it was, and so is its
+  ///   Transcription. If it was playing it is paused.
+  public func dismiss(_ id: UnsavedRecording.ID) throws { try store.remove(id) }
+}
+
+extension UnsavedRecordings: RecordingKeeper {
+  public var canSummarize: Bool { store.writer != nil }
+
+  public func audio(of id: UnsavedRecording.ID) -> URL? { store.audio(of: id) }
+
+  public func transcript(of id: UnsavedRecording.ID) -> Transcript? { store.transcript(of: id) }
+
+  /// Show the Transcript of the Unsaved Recording `id` with or without timestamps from now on,
+  /// also in the Entry it may become.
+  public func includeTimestamps(_ included: Bool, in id: UnsavedRecording.ID) {
+    store.includeTimestamps(included, in: id)
+  }
+
+  /// Stop the Transcription of the Unsaved Recording `id`, which stays, and can be tried again.
+  public func cancel(_ id: UnsavedRecording.ID) { store.cancel(id) }
+
+  public func tryAgain(_ id: UnsavedRecording.ID) {
+    guard store.record(id)?.recording.canBeTriedAgain == true else { return }
+    store.tryAgain(id)
+  }
+
+  public func summary(of id: UnsavedRecording.ID) -> Summary? { store.files.summary(of: id) }
+
+  public func summarize(_ id: UnsavedRecording.ID, description: String?) {
+    store.summarize(id, description: description)
+  }
+
+  public func cancelSummary(_ id: UnsavedRecording.ID) { store.cancelSummary(id) }
+}
+
+extension RecordingStore.Record where Details == UnsavedDetails {
+  var recording: UnsavedRecording {
+    UnsavedRecording(
+      id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
+      openingLine: openingLine, state: details.state, progress: progress, liveText: liveText,
+      options: details.options, hasSummary: hasSummary, summaryStage: summaryStage,
+      isUnreadable: details.isUnreadable)
+  }
+}
