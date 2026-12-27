@@ -11,6 +11,10 @@ What this repository relies on in GitHub's settings, which no file here can set.
 
 `Set auto-merge` is required so that a push can't merge before `auto-merge.yml` has looked at its files. Pull requests that touch `.github/`, `AGENTS.md`, `docs/agents/` or `scripts/` pass it too, and then wait for a manual merge.
 
+## Actions
+
+[Settings > Actions > General](https://github.com/itaihay/tamlil/settings/actions): "Require actions to be pinned to a full-length commit SHA" is on. Write each action as its SHA with the version in a comment, as in `tests.yml`.
+
 ## GitHub Apps
 
 [Settings > GitHub Apps](https://github.com/itaihay/tamlil/settings/installations):
