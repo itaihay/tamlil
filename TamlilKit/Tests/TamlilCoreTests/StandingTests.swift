@@ -22,6 +22,24 @@ import TamlilCore
           explanation: "You can leave Tamlil. It carries on in the background."))
   }
 
+  /// Guard that a person knows where to find a Summary they do not wait for, whether or not the
+  /// Recording is saved.
+  @Test func saysThatTheSummaryIsKeptWithTheRecording() {
+    #expect(
+      Standing.summarizing
+        == Standing(
+          title: "Summarizing…",
+          explanation: "You can close this and use Tamlil meanwhile. The summary is saved with "
+            + "the recording."))
+  }
+
+  /// Guard the sentence that a shortcut shows, which says what to do about it.
+  @Test func saysInAShortcutHowToGoOnAfterAnInterruption() {
+    #expect(
+      TranscriptionFailure.interrupted.message
+        == "Transcription was interrupted. Open Tamlil to transcribe this recording.")
+  }
+
   /// Guard that the three ways not to finish are told apart, and that none leaves a
   /// person afraid for the Recording.
   @Test func saysWhatHappenedAndThatTheRecordingIsSafe() {

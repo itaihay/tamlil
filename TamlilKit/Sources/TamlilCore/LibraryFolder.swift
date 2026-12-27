@@ -22,7 +22,7 @@ struct EntryDetails: RecordingDetails {
 
   var state: Entry.State
 
-  /// The place in the queue of an Entry that is waiting: the lowest goes
+  /// The place in the Line of an Entry that is waiting: the lowest goes
   /// first. Turns are compared with each other and mean nothing else.
   var turn: Int?
 

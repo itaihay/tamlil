@@ -14,10 +14,6 @@ extension LibraryTests {
     TranscriptionOptions(includesTimestamps: false)
   }
 
-  private func startCount(of recognizer: FakeRecognizer) -> Int {
-    recognizer.requests.count { $0 == .start }
-  }
-
   /// Make a recognizer with which a Recording that is shared first can be brought to `state`
   /// by `bring(_:to:in:hearing:)`.
   private func recognizer(for state: Entry.State) -> FakeRecognizer {

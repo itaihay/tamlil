@@ -2,7 +2,7 @@ import Foundation
 import TamlilCore
 import Testing
 
-/// Specify the turns that shared Recordings take in the Line, among each other and among the
+/// Specify the turns that Unsaved Recordings take in the Line, among each other and among the
 /// Entries, before and after the app is closed.
 ///
 /// They are part of `LibraryTests` for the reasons `LibraryFoldersTests.swift` gives.
@@ -37,7 +37,7 @@ extension LibraryTests {
     _ = try await add(recording("waiting", level: 0.2), to: library)
 
     unsaved.receive(
-      try recording("one", level: 0.3, seconds: 300), options: TranscriptionOptions())
+      try recording("one", level: 0.3, seconds: 10), options: TranscriptionOptions())
     unsaved.receive(try recording("two", level: 0.4), options: TranscriptionOptions())
     unsaved.receive(try recording("three", level: 0.5), options: TranscriptionOptions())
     try await wait { unsaved.arrivals.count == 3 }
@@ -65,14 +65,14 @@ extension LibraryTests {
     let unsaved = openUnsaved(beside: library)
 
     unsaved.receive(
-      try recording("shared", level: 0.1, seconds: 300), options: TranscriptionOptions())
+      try recording("shared", level: 0.1, seconds: 10), options: TranscriptionOptions())
     _ = try await add(recording("added", level: 0.2), to: library)
     try await wait { isIdle(library, unsaved) }
 
     #expect(recordingsHeard(by: recognizer) == [0.1, 0.2])
   }
 
-  /// Guard a Summary that is being made, behind which a shared Recording waits as well.
+  /// Guard a Summary that is being made, behind which an Unsaved Recording waits as well.
   @Test func waitsBehindASummary() async throws {
     defer { removeRoot() }
     let writer = FakeWriter(writing: "סיכום", holding: true)

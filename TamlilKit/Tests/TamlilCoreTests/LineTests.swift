@@ -101,28 +101,27 @@ import TamlilCore
     #expect(levelsHeard(by: recognizer) == [0.2])
   }
 
-  /// Guard whether the Line is at work, from the instant something is asked for until the
-  /// transcriber is free.
-  @Test func isBusyFromBeingAskedUntilNothingIsLeft() async throws {
+  /// Guard the count of what is underway, from the instant something is asked for until it has
+  /// ended, though the transcriber may still be at the last bit of it.
+  @Test func countsWhatIsUnderwayFromBeingAskedUntilItEnds() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let line = makeLine(hearing: recognizer)
-    #expect(!line.isBusy)
+    #expect(line.underwayCount == 0)
 
     let first = line.transcribe(try recording(0.1), .atEnd, for: .shortcut)
-    #expect(line.isBusy)
+    #expect(line.underwayCount == 1)
     await waitUntilHeld(recognizer)
-    #expect(line.isBusy)
+    #expect(line.underwayCount == 1)
+    let failing = line.transcribe(root.appending(path: "missing.m4a"), .atEnd, for: .screen)
+    #expect(line.underwayCount == 2)
 
     // The recognizer is still at its Block.
     first.cancel()
-    #expect(line.isBusy)
+    #expect(line.underwayCount == 1)
     recognizer.letFirstBlockThrough()
-    while line.isBusy { try await Task.sleep(for: .milliseconds(5)) }
-
-    let failing = line.transcribe(root.appending(path: "missing.m4a"), .atEnd, for: .screen)
     _ = await failing.ending
-    #expect(!line.isBusy)
+    #expect(line.underwayCount == 0)
   }
 
   // MARK: Following
@@ -197,7 +196,7 @@ import TamlilCore
 
     #expect(await first.ending == .failed(.modelUnavailable))
     #expect(await second.ending == .failed(.modelUnavailable))
-    #expect(!line.isBusy)
+    #expect(line.underwayCount == 0)
     #expect(scheduler.withdrawals == 1)
     #expect(loads == 1)
 
@@ -266,7 +265,8 @@ import TamlilCore
     #expect(await screen.value == .cancelled)
     #expect(await transcription.ending == .cancelled)
     recognizer.letFirstBlockThrough()
-    while line.isBusy { try await Task.sleep(for: .milliseconds(5)) }
+    // Its turn comes only once the recognizer is done with the one that was cancelled.
+    _ = await line.transcribe(root.appending(path: "missing.m4a"), .atEnd, for: .screen).ending
     #expect(recognizer.acceptedBlocks.count == 1)
   }
 

@@ -163,8 +163,8 @@ enum Guide: Hashable {
       [
         "Open a recording in Voice Memos, Files, Mail or another app.",
         "Tap Share, then choose Tamlil.",
-        "Tamlil opens and starts to transcribe it.",
-        "Once that is done, tap Save to Library to keep the recording and its text.",
+        "Tamlil opens and transcribes it, after anything that is already waiting.",
+        "Tap Save to Library at any time to keep the recording and its text there.",
       ]
     case .shortcuts:
       [
@@ -178,7 +178,7 @@ enum Guide: Hashable {
   /// What else there is to know.
   fileprivate var note: String {
     switch self {
-    case .share: "If you don't save it, Tamlil keeps neither the recording nor its text."
+    case .share: "Until you save or dismiss it, it is listed on the main page, under Not Saved."
     case .shortcuts: "What a shortcut transcribes is not saved in the Library."
     }
   }

@@ -91,10 +91,8 @@ public final class Line<R: Recognizer & Sendable> {
     continued = scheduler.map { ContinuedWork(scheduler: $0) }
   }
 
-  /// Whether anything is waiting or running, which is true as soon as it was asked for.
-  public var isBusy: Bool { running != nil || waiting.contains { !$0.hasEnded } }
-
-  /// How many pieces of work are waiting or running, whoever asked for them.
+  /// How many pieces of work are waiting or running, whoever asked for them. Each counts as soon
+  /// as it was asked for.
   public var underwayCount: Int {
     waiting.count { !$0.hasEnded } + runningCount
   }

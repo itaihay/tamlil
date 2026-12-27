@@ -19,7 +19,7 @@ protocol RecordingDetails: Codable, Sendable {
 
   var state: Entry.State { get set }
 
-  /// The place in the queue of one that is waiting: the lowest goes first.
+  /// The place in the Line of one that is waiting: the lowest goes first.
   var turn: Int? { get set }
 
   var options: TranscriptionOptions { get set }
@@ -125,7 +125,7 @@ private struct SavedSummary: Codable {
 /// Read and write the files of Recordings that Tamlil keeps, each in a folder of plain files
 /// as ADR 0004 describes.
 ///
-/// It knows nothing of the queue: what the state of a Recording should be is for the
+/// It knows nothing of the Line: what the state of a Recording should be is for the
 /// `RecordingStore` to decide, and only recorded here.
 struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// A file was written by a later version of Tamlil than this one.

@@ -477,13 +477,7 @@ struct PlaceScreen<Controls: View>: View {
         recording: entry, tags: entry.tags, nameRanges: nameRanges, folderName: folderName,
         now: now, isOnWash: isHighlighted || isRunning)
     }
-    .onPage(
-      background: RecordingBackground(
-        progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
-    )
-    // The end of the row is where its state is.
-    .navigationLinkIndicatorVisibility(.hidden)
-    .listRowSeparator(isRunning ? .hidden : .automatic)
+    .onBand(progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
   }
 
   /// Show an Unsaved Recording as a row, which looks like that of an Entry and offers to dismiss
@@ -508,12 +502,7 @@ struct PlaceScreen<Controls: View>: View {
           }
       }
     }
-    .onPage(
-      background: RecordingBackground(
-        progress: isRunning ? recording.progress : nil, isHighlighted: false)
-    )
-    .navigationLinkIndicatorVisibility(.hidden)
-    .listRowSeparator(isRunning ? .hidden : .automatic)
+    .onBand(progress: isRunning ? recording.progress : nil)
   }
 
   /// Name a section of the list.
@@ -702,6 +691,15 @@ extension View {
     )
     .listRowSeparatorTint(Theme.line)
     .listRowBackground(background)
+  }
+
+  /// The same for the row of a Recording, which lies in a band of its own while that is being
+  /// transcribed: `progress` says how far, and is `nil` otherwise.
+  fileprivate func onBand(progress: Double?, isHighlighted: Bool = false) -> some View {
+    onPage(background: RecordingBackground(progress: progress, isHighlighted: isHighlighted))
+      // The end of the row is where its state is.
+      .navigationLinkIndicatorVisibility(.hidden)
+      .listRowSeparator(progress == nil ? .automatic : .hidden)
   }
 }
 

@@ -103,6 +103,11 @@ extension Library {
     }
   }
 
+  /// How many Transcriptions `recognizer` has begun.
+  func startCount(of recognizer: FakeRecognizer) -> Int {
+    recognizer.requests.count { $0 == .start }
+  }
+
   /// Return the levels of the Recordings `recognizer` heard, in order.
   func levelsHeard(by recognizer: FakeRecognizer) -> [Float] {
     recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }

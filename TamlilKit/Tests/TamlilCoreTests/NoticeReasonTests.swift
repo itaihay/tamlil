@@ -8,8 +8,7 @@ import Testing
 
   /// The file or the thing `reason` is about, called "Memo".
   private func text(_ reason: NoticeReason, entryName: String? = nil) -> String {
-    reason.text(about: "Memo", entryName: entryName)
-      .filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    plain(reason.text(about: "Memo", entryName: entryName))
   }
 
   /// Guard the name an Entry has by now against the one it had when something went wrong.
@@ -69,9 +68,9 @@ import Testing
         + "then remove it again.")
   }
 
-  /// Guard a Recording that was shared: that it has to be shared again if nothing is listed,
+  /// Guard an Unsaved Recording, or one that was to become that: that it has to be shared again if nothing is listed,
   /// and is still there if something is.
-  @Test func saysWhatWasNotDoneWithASharedRecording() {
+  @Test func saysWhatWasNotDoneWithAnUnsavedRecording() {
     #expect(
       text(.notKept)
         == "“Memo” wasn't kept. Check that there is enough free space, then share it again.")
@@ -86,7 +85,7 @@ import Testing
 
   /// Guard the one notice there is when several were to be saved or dismissed: it says what to
   /// do about what is left, or why nothing can be done, and goes with the last of that.
-  @Test func saysWhatIsLeftOfSeveralSharedRecordings() {
+  @Test func saysWhatIsLeftOfSeveralUnsavedRecordings() {
     #expect(
       text(.notAllSaved([entry], .notSaved))
         == "Not everything was saved. Check that there is enough free space.")

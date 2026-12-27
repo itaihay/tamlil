@@ -258,7 +258,8 @@ private final class WatchedSource: ModelSource, Sendable {
     await #expect(throws: CancellationError.self) { try await run.value }
     recognizer.letFirstBlockThrough()
     _ = await running.ending
-    try await wait { !line.isBusy }
+    // Its turn comes only after that of whatever is left of the run.
+    _ = await line.transcribe(URL(filePath: "/missing.m4a"), .atEnd, for: .screen).ending
     #expect(writer.requests.isEmpty)
   }
 
