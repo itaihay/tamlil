@@ -411,8 +411,8 @@ def column(model: dict, result: dict, limit: int) -> str:
     else:
         words = len(result["summary"].split())
         facts.append(("Length", f"{words} words, of {limit} allowed"))
-        rounds = [str(len(notes)) for notes in result["notes"]]
-        facts.append(("Read in", " then ".join(rounds) + " parts" if rounds else "one go"))
+        rounds = [f"{len(notes)} part{'s' * (len(notes) > 1)}" for notes in result["notes"]]
+        facts.append(("Read in", ", then ".join(rounds) or "one go"))
         if result["cut_off"]:
             body += f'<p class="warning">Cut off for its length {result["cut_off"]} times.</p>'
         body += as_html(result["summary"])
