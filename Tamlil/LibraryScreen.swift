@@ -112,9 +112,6 @@ struct LibraryScreen: View {
   /// once.
   @Binding var arrived: UnsavedRecording.ID?
 
-  /// Called when the person goes on to add a file.
-  let onAddFile: () -> Void
-
   @State private var isChoosing = false
 
   /// The place that was open when the person last went to add a file.
@@ -553,7 +550,6 @@ struct LibraryScreen: View {
   private func chooseFile(for place: Folder.ID?) {
     guard !isListHidden, checking == nil else { return }
     notices = []
-    onAddFile()
     placeToAdd = place
     isChoosing = true
   }

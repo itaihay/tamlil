@@ -101,8 +101,8 @@ import TamlilCore
     #expect(levelsHeard(by: recognizer) == [0.2])
   }
 
-  /// Guard what a shared Recording is refused on, which has to be right from the
-  /// instant something is asked for until the transcriber is free.
+  /// Guard whether the Line is at work, from the instant something is asked for until the
+  /// transcriber is free.
   @Test func isBusyFromBeingAskedUntilNothingIsLeft() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(holdingFirstBlock: true)

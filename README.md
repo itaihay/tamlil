@@ -52,8 +52,8 @@ Each Recording has one Entry, named after its file until you rename it. It shows
 first words of its Transcript, when it was added, how long it is, and its Tags. A
 finished one has no other mark. Any other says so at its end: **Waiting**, **Failed**,
 **Cancelled**, **Interrupted**, or how far it is if it is running, in a violet band with
-a line along its foot that grows. Entries are transcribed one at a time in the order they
-were added, whatever Folder they are in, and more can be added meanwhile.
+a line along its foot that grows. Recordings are transcribed one at a time in the order they
+were added or shared, whatever Folder they are in, and more can be added meanwhile.
 
 What could not be done is said in a notice at the top of the list, or of whatever page is
 open, and stays until you dismiss it. While the speech model is loading, or if it could
@@ -98,8 +98,8 @@ the [player](#playing), and then the text:
 - **A waiting one** says that it is waiting its turn. It and a running one have **Cancel
   Transcription** at the bottom, which discards whatever was recognized so far.
 - **One that failed, was cancelled or was interrupted** says what happened, and that the
-  Recording is safe. **Try Again** uses the saved audio and goes ahead of the Entries
-  that are waiting.
+  Recording is safe. **Try Again** uses the saved audio and goes ahead of everything
+  that is waiting.
 
 A bar at the bottom of a Transcript has what can be done with it:
 
@@ -161,9 +161,9 @@ good. If a Folder among them holds anything, you choose whether to keep that.
 ### In the background
 
 Transcriptions carry on when you switch to another app or lock the phone, until
-every Entry has had its turn. The system shows their progress meanwhile, with a
+every Recording has had its turn. The system shows their progress meanwhile, with a
 way to cancel. It may also end them early, for instance when resources run
-short, and does not tell Tamlil which of the two happened. Either way the Entry
+short, and does not tell Tamlil which of the two happened. Either way the Recording
 being transcribed is marked as interrupted, and those waiting continue when you
 open Tamlil again. If the system declines to run Tamlil in the background at
 all, Transcriptions run while the app is open. Closing Tamlil in the app
@@ -183,15 +183,22 @@ Nothing is transcribed again.
 ### Sharing a Recording to Tamlil
 
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
-Files or Mail: choose Tamlil in the share sheet, and the app opens and starts
-the Transcription at once, with the options you chose last for a file. It opens
-the page of the Recording, which is that of an Entry, called **Unsaved Recording**, with
-the same progress, live text, **Cancel Transcription** and **Try Again**. Below its name
+Files or Mail: choose Tamlil in the share sheet, and the app opens and transcribes
+it with the options you chose last for a file. That starts at once or, if anything else
+is waiting or running, in its turn. The app opens the page of the Recording, which is
+that of an Entry, called **Unsaved Recording**, with the same progress, live text,
+**Cancel Transcription** and **Try Again**. Below its name
 are when it arrived, its length and, in violet, **Not saved**. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
 or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
 is closed too, and what you had already tapped there stays. The page of another Recording
 that is not saved makes way for the new one.
+
+You can share several one after another, also while Tamlil is busy, and walk away. They are
+transcribed in the order you shared them, behind the Recordings and Summaries that were
+already waiting, and until its turn comes the page of each says "Waiting its turn". Cancelling
+or dismissing one, or one that fails, starts the next and leaves the rest waiting. They go on
+while you are in another app.
 
 A shared Recording is not in the Library (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)), but it is kept until you save or
@@ -210,19 +217,16 @@ Folder and no Tags, and cannot be renamed or selected.
   Library already holds the same audio, a notice says so and the Recording stays unsaved.
 - To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
   left or touch and hold it. Its audio, Transcript and Summary are removed for good. Tamlil
-  asks first if it is being transcribed or has its Transcript.
+  asks first if it is being transcribed or has its Transcript, and not if it is still waiting.
 
 It is still there after the app is closed or the phone restarted, and is part of the phone's
-backup. One that was being transcribed is then marked as interrupted and left until you try it
+backup. Those that were waiting go on at the next launch, in one order with the Entries that
+were. One that was being transcribed is then marked as interrupted and left until you try it
 again, as an Entry is.
 
 A file that cannot be read as audio is listed as **Failed**. Its page says why, and all there
 is to do is to dismiss it. If the phone is too full to keep a shared Recording, a notice names
 it and nothing is listed: free some space, and share it again.
-
-A Recording shared while any other is waiting or being transcribed, whether in
-the Library, among those not saved or by a shortcut, is refused with a message, and the
-others carry on. A shared Recording too is transcribed while you are in another app.
 
 ### About
 
@@ -404,7 +408,7 @@ far they have got, which that mode requires and the Lock Screen shows.
 
 They save nothing to the Library. All that Tamlil transcribes and summarizes goes through
 one Line, one piece at a time: a shortcut run while the app is already working is next once
-the piece in hand is done, and an Entry waits for a shortcut's in the same way.
+the piece in hand is done, ahead of every Recording that is waiting in the app.
 
 ### Transcribe Recording
 

@@ -75,7 +75,7 @@ extension LibraryTests {
   }
 
   /// Write a file that is not audio.
-  private func brokenFile(_ name: String = "notes") throws -> URL {
+  func brokenFile(_ name: String = "notes") throws -> URL {
     let written = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try Data("not audio".utf8).write(to: written)
     return try rename(written, to: "\(name).m4a")
@@ -187,26 +187,6 @@ extension LibraryTests {
     #expect(unsaved.recordings[0].options.includesTimestamps)
     #expect(
       openUnsaved(beside: openLibraryWithoutAModel()).recordings[0].options.includesTimestamps)
-  }
-
-  /// Guard the rule for now: what is shared while the Line is busy is turned away, and nothing
-  /// is left of it, not even of one that arrives right behind another.
-  @Test func refusesARecordingSharedWhileTheLineIsBusy() async throws {
-    defer { removeRoot() }
-    let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
-    let unsaved = openUnsaved(beside: openLibrary(hearing: recognizer))
-
-    unsaved.receive(try recording("one", level: 0.1), options: TranscriptionOptions())
-    unsaved.receive(try recording("two", level: 0.2), options: TranscriptionOptions())
-    try await wait { unsaved.arrivals.count == 2 }
-
-    #expect(unsaved.recordings.map(\.name) == ["one"])
-    #expect(unsaved.takeArrivals() == [.kept(unsaved.recordings[0].id), .refused])
-    #expect(unsaved.arrivals.isEmpty)
-    recognizer.letFirstBlockThrough()
-    try await wait { unsaved.recordings[0].state == .finished }
-    // Its audio, its details and its Transcript.
-    #expect(try unsavedFiles().count == 3)
   }
 
   /// Guard a full phone: the person is told by name, nothing is listed, and nothing is left.

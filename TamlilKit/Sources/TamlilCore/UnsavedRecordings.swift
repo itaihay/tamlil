@@ -8,9 +8,6 @@ public enum Arrival: Equatable, Sendable {
 
   /// The file called `name` could not be kept, and nothing is listed for it.
   case notKept(name: String)
-
-  /// It was turned away, because Tamlil was at work on something else.
-  case refused
 }
 
 /// Take in the Recordings that other apps share to Tamlil, transcribe them, and keep each with
@@ -38,11 +35,9 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   @ObservationIgnored private let library: Library<R>
   @ObservationIgnored private let container: URL
 
-  /// The arrival that is dealt with last, which the next one waits for.
-  @ObservationIgnored private var lastArrival: Task<Void, Never>?
-
-  /// Open what is kept in `directory`, and carry on with what was waiting when it was last
-  /// closed. It has to be outside the directory of the `library`, and on the same volume.
+  /// Open what is kept in `directory`, and carry on with what was waiting when the app was last
+  /// closed, both here and in the `library`, in the order it was asked for. It has to
+  /// be outside the directory of the `library`, and on the same volume.
   ///
   /// The Recordings are transcribed, summarized and played by what the `library` has for its
   /// Entries, and go into it when they are saved.
@@ -60,12 +55,13 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
       of: RecordingFiles(in: "Recordings", of: directory), playable: { .unsaved($0) })
     // The app was closed between the two steps of a save, and the Entry has everything.
     for record in store.records where library.holds(record.id) { store.letGo(of: record.id) }
-    store.joinLine()
+    store.order.joinLine()
   }
 
   // MARK: - Arriving
 
-  /// Take in `recording`, which another app has just shared, with these `options`.
+  /// Take in `recording`, which another app has just shared, with these `options`, and put it
+  /// at the end of the Line.
   ///
   /// The file is brought in at once, since nobody says how long it stays where it is. It is
   /// listed, and `arrivals` tells of it, after it has been looked at, which takes a moment for
@@ -77,12 +73,10 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     let name = Entry.firstName(for: recording)
     let date = Date()
     let audio = try? bringIn(recording, as: id)
-    // One at a time, for each to find the Line as those before it have left it.
-    let previous = lastArrival
-    lastArrival = Task {
-      await previous?.value
-      guard let audio else { return arrivals.append(.notKept(name: name)) }
-      arrivals.append(await keep(audio, as: id, named: name, from: date, options: options))
+    library.inTurn {
+      guard let audio else { return self.arrivals.append(.notKept(name: name)) }
+      self.arrivals.append(
+        await self.keep(audio, as: id, named: name, from: date, options: options))
     }
   }
 
@@ -104,17 +98,16 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     var isUnreadable = false
     do { length = try await store.files.length(of: audio) } catch { isUnreadable = true }
 
-    guard !store.line.isBusy else { return .refused }
     let details = UnsavedDetails(
       name: name, dateAdded: date, audioDigest: digest, audioFile: audio.lastPathComponent,
-      state: isUnreadable ? .failed : .waiting, turn: isUnreadable ? nil : store.lastTurn,
+      state: isUnreadable ? .failed : .waiting, turn: isUnreadable ? nil : store.order.last,
       includesTimestamps: options.includesTimestamps, length: length,
       isUnreadable: isUnreadable)
     guard (try? store.files.finish(id, with: details)) != nil else {
       return .notKept(name: name)
     }
     store.insert(RecordingStore.Record(id: id, details: details))
-    store.joinLine()
+    store.order.joinLine()
     return .kept(id)
   }
 

@@ -318,6 +318,7 @@ extension LibraryTests {
     #expect(closed.folders(in: nil).map(\.hasProblem) == [false, false])
 
     let library = openLibrary(hearing: recognizer)
+    _ = openUnsaved(beside: library)
     try await wait { !library.isUnderway }
     #expect(library.folder(outer)?.hasProblem == true)
     #expect(library.folder(inner)?.hasProblem == true)
