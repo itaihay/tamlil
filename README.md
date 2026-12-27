@@ -417,3 +417,16 @@ thin app on top:
 xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+## Compare summary models
+
+One command summarizes Transcripts with every model on the shortlist and writes a page
+for each, with the Summaries side by side:
+
+```sh
+brew install llama.cpp
+scripts/compare-summaries.py --output ~/summary-comparison transcript-1.txt transcript-2.txt
+```
+
+It downloads about 11 GB of models the first time. Keep private Transcripts and the
+pages made from them out of the repository. The shortlist is at the top of the script.
