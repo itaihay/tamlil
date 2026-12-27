@@ -59,6 +59,9 @@ enum LibraryRequest {
   case removeTag(Tag)
   /// Dismiss this Unsaved Recording.
   case dismiss(UnsavedRecording.ID)
+  /// Save or dismiss every Unsaved Recording.
+  case saveAll
+  case dismissAll
   /// Do something with everything that is selected.
   case moveSelection
   case tagSelection
@@ -176,7 +179,7 @@ struct PlaceScreen<Controls: View>: View {
           Section {
             ForEach(notSaved) { unsavedRow(for: $0) }
           } header: {
-            header("Not Saved")
+            notSavedHeader(canSave: notSaved.contains(where: \.canBeSaved))
           }
         }
         if !folders.isEmpty {
@@ -519,6 +522,21 @@ struct PlaceScreen<Controls: View>: View {
       .foregroundStyle(Theme.ink2)
   }
 
+  /// Name the section of the Unsaved Recordings, with what can be done with all of them.
+  /// `canSave` says whether any of them can be saved.
+  private func notSavedHeader(canSave: Bool) -> some View {
+    HStack(spacing: Theme.Distance.besideText) {
+      header("Not Saved")
+        // The menu beside it is no part of the heading.
+        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      NotSavedMenu(canSave: canSave, ask: ask)
+        .equatable()
+        // Not taken away, or every row would move as selecting begins.
+        .disabled(isSelecting)
+    }
+  }
+
   /// Show `label` as the row of `content`, which opens `page` and offers what can be
   /// done to it or, while the person is selecting, adds it to the selection.
   @ViewBuilder private func row(
@@ -582,9 +600,9 @@ struct PlaceScreen<Controls: View>: View {
 /// What can be done with the open Folder or the one picked Tag is here too, or it could be
 /// reached only by touching and holding its row or its chip.
 ///
-/// This and `AddMenu` are made anew only when what they offer is another. The list around
-/// them is with every Block that is transcribed, several times a second, and a menu that is
-/// open should not be. `ask` does the same each time.
+/// This, `AddMenu` and `NotSavedMenu` are made anew only when what they offer is another. The
+/// list around them is with every Block that is transcribed, several times a second, and a menu
+/// that is open should not be. `ask` does the same each time.
 private struct MoreMenu: View, Equatable {
   let place: Folder.ID?
 
@@ -636,6 +654,35 @@ private struct AddMenu: View, Equatable {
       if offersFolder {
         Button("New Folder", systemImage: "folder.badge.plus") { ask(.newFolder) }
       }
+    }
+  }
+}
+
+/// Offer what can be done with all Unsaved Recordings at once, beside the heading of their list.
+private struct NotSavedMenu: View, Equatable {
+  /// Whether any of them can be saved, which a file that is not audio cannot.
+  let canSave: Bool
+
+  let ask: (LibraryRequest) -> Void
+
+  nonisolated static func == (one: NotSavedMenu, other: NotSavedMenu) -> Bool {
+    one.canSave == other.canSave
+  }
+
+  var body: some View {
+    Menu {
+      Button("Save All", systemImage: "square.and.arrow.down") { ask(.saveAll) }
+        .disabled(!canSave)
+      Button("Dismiss All", systemImage: "trash", role: .destructive) { ask(.dismissAll) }
+    } label: {
+      // Named apart from the menu at the top, which VoiceOver calls "More".
+      Label("Save or Dismiss All", systemImage: "ellipsis")
+        .labelStyle(.iconOnly)
+        .frame(
+          minWidth: Theme.Distance.touchTarget, minHeight: Theme.Distance.touchTarget,
+          alignment: .trailing
+        )
+        .contentShape(.rect)
     }
   }
 }

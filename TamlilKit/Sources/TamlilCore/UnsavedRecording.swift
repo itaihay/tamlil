@@ -38,13 +38,13 @@ public struct UnsavedRecording: KeptRecording, Equatable {
     switch state {
     case .transcribing:
       return Dismissal(
-        question: question,
+        recordings: [id], question: question,
         explanation: "It is still being transcribed. Its audio and text will be removed from "
           + "Tamlil. This can't be undone.")
     case .finished:
       let lost = hasSummary ? "audio, transcript and summary" : "audio and transcript"
       return Dismissal(
-        question: question,
+        recordings: [id], question: question,
         explanation: "It isn't saved to the Library. Its \(lost) will be removed from Tamlil. "
           + "This can't be undone.")
     case .waiting, .failed, .cancelled, .interrupted: return nil
@@ -54,10 +54,38 @@ public struct UnsavedRecording: KeptRecording, Equatable {
 
 /// How a person is asked about dismissing what is not saved.
 public struct Dismissal: Equatable, Sendable {
+  /// The Unsaved Recordings that would be gone.
+  public let recordings: Set<UnsavedRecording.ID>
+
   public let question: String
 
   /// What would be lost.
   public let explanation: String
+}
+
+extension Dismissal {
+  /// Ask about dismissing all of `recordings` at once, or return `nil` if there are none.
+  ///
+  /// It asks even if there is no text to lose, since it takes several away in one go. As when
+  /// one is dismissed by itself, one that is being transcribed counts as having a text.
+  init?(ofAll recordings: [UnsavedRecording]) {
+    guard let first = recordings.first else { return nil }
+    self.recordings = Set(recordings.map(\.id))
+    let textCount = recordings.count { $0.dismissal != nil }
+    let lost: String
+    if recordings.count == 1 {
+      question = "Dismiss \(quoted(first.name))?"
+      lost = textCount == 0 ? "Its audio" : "Its audio and text"
+    } else {
+      question = "Dismiss \(contentText(entries: recordings.count, folders: 0))?"
+      switch textCount {
+      case 0: lost = "Their audio"
+      case 1: lost = "Their audio and 1 text"
+      default: lost = "Their audio and \(textCount) texts"
+      }
+    }
+    explanation = "\(lost) will be removed from Tamlil. This can't be undone."
+  }
 }
 
 /// Hold what is written to disk about one Unsaved Recording, beside its audio.

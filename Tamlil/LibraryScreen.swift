@@ -44,12 +44,14 @@ struct LibraryScreen: View {
     case tag(Tag)
     /// An Unsaved Recording with text to lose.
     case unsaved(UnsavedRecording.ID, Dismissal)
+    /// Every Unsaved Recording there is.
+    case allUnsaved(Dismissal)
 
     var question: String {
       switch self {
       case .contents(_, let deletion, let name): deletion.question(naming: name)
       case .tag(let tag): "Remove \(quoted(tag.name))?"
-      case .unsaved(_, let dismissal): dismissal.question
+      case .unsaved(_, let dismissal), .allUnsaved(let dismissal): dismissal.question
       }
     }
   }
@@ -251,6 +253,8 @@ struct LibraryScreen: View {
         Button("Remove", role: .destructive) { remove(tag) }
       case .unsaved(let id, _):
         Button("Dismiss", role: .destructive) { dismiss(id) }
+      case .allUnsaved(let dismissal):
+        Button("Dismiss All", role: .destructive) { dismissAll(in: dismissal) }
       }
       Button("Cancel", role: .cancel) {}
     } message: { candidate in
@@ -318,7 +322,11 @@ struct LibraryScreen: View {
         isConfirmingDeletion = false
       }
     }
-    .onChange(of: unsaved.recordings.map(\.id)) { leaveWhatIsGone() }
+    // This changes with every one that comes or goes, and when one gets a text to lose.
+    .onChange(of: unsaved.dismissalOfAll) {
+      leaveWhatIsGone()
+      closeOutdatedDismissal()
+    }
     .onChange(of: path) { isSelecting = false }
     .onChange(of: recordingToOpen) {
       guard let recording = recordingToOpen else { return }
@@ -519,6 +527,41 @@ struct LibraryScreen: View {
     }
   }
 
+  /// Save every Unsaved Recording, or say in one notice that some had to stay.
+  private func saveAll() {
+    unsavedNotices.removeAll { $0.reason != .notKept }
+    Task {
+      guard let reason = await unsaved.saveAll() else {
+        AccessibilityNotification.Announcement("Saved to Library").post()
+        return
+      }
+      // Asked for twice, it comes to the same twice.
+      unsavedNotices.removeAll { $0.reason == reason }
+      unsavedNotices.append(Notice(name: "", reason: reason))
+    }
+  }
+
+  /// Dismiss every Unsaved Recording that the person was asked about in `dismissal`, or say that
+  /// some are still there.
+  private func dismissAll(in dismissal: Dismissal) {
+    unsavedNotices.removeAll { $0.reason != .notKept }
+    if let reason = withSystemAnimation({ unsaved.dismissAll(in: dismissal) }) {
+      unsavedNotices.append(Notice(name: "", reason: reason))
+    }
+  }
+
+  /// Close the question before dismissing once it is no longer about what there is: the one it
+  /// names is gone, or all of them come to another number of Recordings or texts than it says.
+  private func closeOutdatedDismissal() {
+    switch deletionCandidate {
+    case .unsaved(let id, _):
+      if !unsaved.recordings.contains(where: { $0.id == id }) { isConfirmingDeletion = false }
+    case .allUnsaved(let dismissal):
+      if unsaved.dismissalOfAll != dismissal { isConfirmingDeletion = false }
+    case .contents, .tag, nil: break
+    }
+  }
+
   /// Go on to what the person asked for in the list of `place`.
   private func handle(_ request: LibraryRequest, in place: Folder.ID?) {
     switch request {
@@ -537,6 +580,9 @@ struct LibraryScreen: View {
     case .move(let content): startMoving([content], from: place)
     case .tag(let id): startTagging([id])
     case .dismiss(let id): startDismissing(id)
+    case .saveAll: saveAll()
+    case .dismissAll:
+      if let dismissal = unsaved.dismissalOfAll { confirmDeletion(of: .allUnsaved(dismissal)) }
     case .renameTag(let tag): startNaming(.tag(tag))
     case .removeTag(let tag): confirmDeletion(of: .tag(tag))
     case .moveSelection: startMoving(selection, from: place)
@@ -596,7 +642,7 @@ struct LibraryScreen: View {
     case .tag(let tag):
       "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
         + "recording is deleted."
-    case .unsaved(_, let dismissal): dismissal.explanation
+    case .unsaved(_, let dismissal), .allUnsaved(let dismissal): dismissal.explanation
     }
   }
 

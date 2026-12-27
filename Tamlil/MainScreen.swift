@@ -65,8 +65,8 @@ struct MainScreen: View {
 
   /// Whether what `notice` is about is still there.
   private func isStillSo(_ notice: Notice) -> Bool {
-    guard let id = notice.reason.unsaved else { return true }
-    return unsaved.recordings.contains { $0.id == id }
+    guard let ids = notice.reason.unsaved else { return true }
+    return unsaved.recordings.contains { ids.contains($0.id) }
   }
 
   private func name(of playable: PlayableRecording) -> String {

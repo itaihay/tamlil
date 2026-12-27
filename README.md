@@ -218,7 +218,7 @@ dismiss it. You can leave its page at any time, and nothing is lost: it is on th
 under **Not Saved**, below your Tags and above your Folders, newest first, and its row shows
 what that of an Entry does. Tap it to open the page again. The section is not there while you
 search or have a Tag picked, and a search does not look through it. Such a Recording has no
-Folder and no Tags, and cannot be renamed or selected.
+Folder and no Tags, and cannot be renamed. **Select** and **Select All** leave it out.
 
 - To save it, tap **Save to Library** on its page, the blue button at the bottom. It becomes
   an Entry on the main page, dated now, with its audio, its Transcript and its
@@ -233,6 +233,10 @@ Folder and no Tags, and cannot be renamed or selected.
 - To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
   left or touch and hold it. Its audio, Transcript and Summary are removed for good. Tamlil
   asks first if it is being transcribed or has its Transcript, and not if it is still waiting.
+- To do either with all of them, tap the menu beside **Not Saved**. **Save All** makes an Entry
+  of each, whether or not it has been transcribed, and they keep their order. If some cannot be
+  saved, they stay, and one notice says so. **Dismiss All** always asks first, once, and says how
+  many Recordings and texts would be lost.
 
 It is still there after the app is closed or the phone restarted, and is part of the phone's
 backup. Those that were waiting go on at the next launch, in one order with the Entries that
