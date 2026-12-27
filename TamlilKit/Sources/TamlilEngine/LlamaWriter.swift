@@ -41,7 +41,12 @@ public actor LlamaWriter: SummaryWriter {
     self.model = model
     self.file = file
     self.templates = templates
-    self.mayUseGPU = mayUseGPU
+    #if targetEnvironment(simulator)
+      // The simulator's Metal lacks what llama.cpp needs.
+      self.mayUseGPU = { false }
+    #else
+      self.mayUseGPU = mayUseGPU
+    #endif
   }
 
   public func release() { loaded = nil }
@@ -166,25 +171,21 @@ private final class LoadedModel {
     var options = llama_model_default_params()
     // Used where it lies on disk, for iOS to count little of it against the app.
     options.load_mode = LLAMA_LOAD_MODE_MMAP
-    if !usesGPU {
-      options.n_gpu_layers = 0
-      // Otherwise it is rearranged for the CPU, in a copy that is all in memory.
-      options.use_extra_bufts = false
+    // Otherwise it is rearranged for the CPU, in a copy that is all in memory.
+    options.use_extra_bufts = usesGPU
+    // A list of none, since without a list llama.cpp takes every GPU there is.
+    var noDevices: [ggml_backend_dev_t?] = [nil]
+    let loaded = noDevices.withUnsafeMutableBufferPointer { list in
+      if !usesGPU { options.devices = list.baseAddress }
+      return llama_model_load_from_file(file.path, options)
     }
-    #if targetEnvironment(simulator)
-      // The simulator's Metal lacks what llama.cpp needs.
-      options.n_gpu_layers = 0
-    #endif
-    guard let model = llama_model_load_from_file(file.path, options) else {
-      throw SummaryFailure.modelNotLoaded
-    }
+    guard let model = loaded else { throw SummaryFailure.modelNotLoaded }
 
     var room = llama_context_default_params()
     room.n_ctx = UInt32(size)
     room.n_batch = UInt32(Self.batch)
     room.n_ubatch = UInt32(Self.batch)
     room.n_seq_max = 1
-    if !usesGPU { (room.offload_kqv, room.op_offload) = (false, false) }
     guard let context = llama_init_from_model(model, room) else {
       llama_model_free(model)
       throw SummaryFailure.modelNotLoaded
