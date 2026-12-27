@@ -40,7 +40,8 @@ TEMPLATES = ROOT / "TamlilKit/Sources/TamlilCore/SummaryTemplate.swift"
 
 # Each is pinned to one commit and checked, as the speech model is in fetch-model.sh.
 # `origin` is the model that the file was converted from, whose licence applies. `template` is
-# the app's template that it writes by, `current` if there is none.
+# the app's template that it writes by, and `notes` the one for the parts of a long text,
+# `current` and `notes` if there are none.
 MODELS = [
     {
         "name": "Gemma 4 E2B",
@@ -51,6 +52,7 @@ MODELS = [
         "sha256": "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889",
         "licence": "Apache 2.0",
         "template": "short",
+        "notes": "shortNotes",
     },
     {
         "name": "Gemma 4 E4B",
@@ -114,7 +116,7 @@ def read_templates() -> dict:
         }
         for name, identity, instructions, _, limit in found
     }
-    if not {"current", "short", "notes"} <= templates.keys():
+    if not {"current", "short", "notes", "shortNotes"} <= templates.keys():
         sys.exit(f"error: the templates could not be read from {TEMPLATES}")
     return templates
 
@@ -485,7 +487,7 @@ def main() -> None:
         results = []
         for model, file in zip(MODELS, files):
             template = templates[model.get("template", "current")]
-            chosen = {"current": template, "notes": templates["notes"]}
+            chosen = {"current": template, "notes": templates[model.get("notes", "notes")]}
             kept = folder / f"{file.stem}.json"
             made_from = fingerprint(model, text, chosen)
             result = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
