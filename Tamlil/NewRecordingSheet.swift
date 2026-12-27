@@ -3,7 +3,8 @@ import TamlilCore
 import TamlilEngine
 
 /// Show the file a person picked and let them choose the options for its Transcription
-/// before that starts, beginning with the ones they chose last. If the Library has the
+/// before that starts, beginning with the ones they chose last. If the file is that of an
+/// Unsaved Recording with a Transcript, there is only that to save. If the Library has the
 /// file already, lead to its Entry instead.
 struct NewRecordingSheet: View {
   let library: Library<SpeechModel>
@@ -12,7 +13,8 @@ struct NewRecordingSheet: View {
   /// What the Library found out about the file.
   let file: ExaminedFile
 
-  /// Called with the chosen options when the person starts the Transcription.
+  /// Called with the chosen options when the person starts the Transcription, or saves the
+  /// Transcript there is.
   let start: (TranscriptionOptions) -> Void
 
   /// Called when the person asks to see the Entry that already holds the file.
@@ -43,7 +45,7 @@ struct NewRecordingSheet: View {
             timestampsRow
             placeRow
           } footer: {
-            Text(keepingText(ahead: library.aheadCount))
+            Text(keepingText(ahead: library.aheadCount(of: file)))
               .foregroundStyle(Theme.ink2)
           }
           .sheetCells()
@@ -140,7 +142,10 @@ struct NewRecordingSheet: View {
     if let existing = file.existing {
       WideButton(title: "Jump to Entry") { jump(existing.id) }
     } else {
-      WideButton(title: "Transcribe") { start(options) }
+      // It may be finished while the sheet is open.
+      WideButton(title: library.hasTranscript(of: file) ? "Save" : "Transcribe") {
+        start(options)
+      }
     }
   }
 }

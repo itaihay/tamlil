@@ -20,21 +20,18 @@ struct MainScreen: View {
   /// the message or tries again.
   @State private var unsavedNotices: [Notice] = []
 
-  /// The Entry the Library is to show in its list, for a moment.
-  @State private var highlighted: Entry.ID?
-
   /// The Recording whose page the Library is to open, for as long as it takes to do so.
   @State private var recordingToOpen: UUID?
 
-  /// The Recording that has just arrived, whose page the Library is to open whatever the person
-  /// is doing, for as long as it takes to do so.
-  @State private var arrived: UnsavedRecording.ID?
+  /// The Recording that has just arrived, or the one that was there with the same audio, whose
+  /// page the Library is to open whatever the person is doing, for as long as it takes to do so.
+  @State private var arrived: UUID?
 
   var body: some View {
     LibraryScreen(
       library: library, unsaved: unsaved, player: player, loader: loader,
       renameFailure: $renameFailure, unsavedNotices: $unsavedNotices,
-      highlighted: $highlighted, recordingToOpen: $recordingToOpen, arrived: $arrived
+      recordingToOpen: $recordingToOpen, arrived: $arrived
     )
     .background(Theme.paper)
     .environment(\.notices, notices)
@@ -61,28 +58,23 @@ struct MainScreen: View {
     for notice in unsavedNotices where isStillSo(notice) {
       notices.append(
         notice.content(
-          in: library, jump: { highlighted = $0 },
-          dismiss: { unsavedNotices.removeAll { $0.id == notice.id } }))
+          in: library, dismiss: { unsavedNotices.removeAll { $0.id == notice.id } }))
     }
     return notices
   }
 
   /// Whether what `notice` is about is still there.
   private func isStillSo(_ notice: Notice) -> Bool {
-    if let id = notice.reason.unsaved {
-      unsaved.recordings.contains { $0.id == id }
-    } else if let id = notice.reason.entry {
-      library.entries.contains { $0.id == id }
-    } else {
-      true
-    }
+    guard let id = notice.reason.unsaved else { return true }
+    return unsaved.recordings.contains { $0.id == id }
   }
 
   private func name(of playable: PlayableRecording) -> String {
     OpenRecording(playable.id, in: library, or: unsaved)?.recording.name ?? ""
   }
 
-  /// Open the page of each Recording that another app has shared, or say why there is none.
+  /// Open the page of each Recording that another app has shared, which is the one there was if
+  /// Tamlil had the same audio, or say why there is none.
   private func openArrivals() {
     for arrival in unsaved.takeArrivals() {
       switch arrival {

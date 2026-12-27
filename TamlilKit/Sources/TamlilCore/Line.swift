@@ -96,7 +96,19 @@ public final class Line<R: Recognizer & Sendable> {
 
   /// How many pieces of work are waiting or running, whoever asked for them.
   public var underwayCount: Int {
-    waiting.count { !$0.hasEnded } + (running.map { !$0.hasEnded } == true ? 1 : 0)
+    waiting.count { !$0.hasEnded } + runningCount
+  }
+
+  private var runningCount: Int { running.map { !$0.hasEnded } == true ? 1 : 0 }
+
+  /// How many pieces of work have their turn before `transcription`, which is none once its own
+  /// has come.
+  func aheadCount(of transcription: Transcription) -> Int {
+    let index = waiting.firstIndex { item in
+      if case .transcription(let work, _) = item { work === transcription } else { false }
+    }
+    guard let index else { return 0 }
+    return waiting[..<index].count { !$0.hasEnded } + runningCount
   }
 
   /// Put a Transcription of `recording` in the Line, and return it at once.

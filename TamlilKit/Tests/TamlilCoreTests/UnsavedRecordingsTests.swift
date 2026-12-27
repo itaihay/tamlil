@@ -522,21 +522,6 @@ extension LibraryTests {
     #expect(exists(try #require(reopened.audio(of: entry.id))))
   }
 
-  /// Guard the Entry there is, which here has yet to be transcribed: saving the same audio
-  /// adds nothing to it, and leaves the Recording unsaved.
-  @Test func addsNothingToAnEntryOfTheSameAudio() async throws {
-    defer { removeRoot() }
-    let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
-    let unsaved = openUnsaved(beside: library)
-    let shared = try await shareFinished("shared", to: unsaved)
-    let entry = try await addFinished("memo", to: library)
-
-    #expect(await unsaved.save(shared.id) == .alreadySaved(entry))
-
-    #expect(library.entries == [entry])
-    #expect(unsaved.recordings == [shared])
-  }
-
   /// Guard a tap that comes twice, and a save that is asked for as the Recording is dismissed.
   @Test func savesOnceAndNothingThatIsGone() async throws {
     defer { removeRoot() }

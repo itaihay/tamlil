@@ -77,6 +77,13 @@ name: instead of the options, the sheet offers **Jump to Entry**, which opens th
 Folder it is in and shows where it is. One that cannot be read as audio is refused with
 "This recording's format isn't supported."
 
+A file whose audio was [shared to Tamlil](#sharing-a-recording-to-tamlil) and is not saved
+yet shows the options as usual, and adding it saves that Recording: it moves from **Not
+Saved** to the Folder, with the options you chose and the name of the file you picked. If it
+has its Transcript the button says **Save**, and nothing is transcribed again. One that is
+waiting or running keeps its place and its progress, and one that failed, was cancelled or
+was interrupted is transcribed again after everything that is waiting.
+
 ### Reading
 
 Tap an Entry to open it. Its name is the heading, with when it was added, how long it is,
@@ -200,6 +207,11 @@ already waiting, and until its turn comes the page of each says "Waiting its tur
 or dismissing one, or one that fails, starts the next and leaves the rest waiting. They go on
 while you are in another app.
 
+Tamlil holds the same audio only once. If you share a Recording that it has already, in the
+Library or under **Not Saved**, the page of that one opens, whatever either is called, and
+nothing is transcribed or listed again. If that one failed or was cancelled, you can **Try
+Again** there.
+
 A shared Recording is not in the Library (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)), but it is kept until you save or
 dismiss it. You can leave its page at any time, and nothing is lost: it is on the main page
@@ -213,8 +225,7 @@ Folder and no Tags, and cannot be renamed or selected.
   [Summary](#summaries), and nothing is transcribed again. The page stays open where you are,
   as that of the Entry. Beside **Summary** or **Cancel Transcription** there is only room for
   the first word of the button's name. A Recording with no speech in it can be saved too. If
-  the phone is too full, or the Library already holds the same audio, a notice says so and
-  the Recording stays unsaved.
+  the phone is too full, a notice says so and the Recording stays unsaved.
 - You need not wait for the Transcript to save it. One that is waiting keeps its place, and
   one that is being transcribed goes on in the Entry, with its progress and its text so far.
   One that failed, was cancelled or was interrupted becomes an Entry in that state, for you

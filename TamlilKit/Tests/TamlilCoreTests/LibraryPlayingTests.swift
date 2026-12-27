@@ -221,20 +221,16 @@ extension LibraryTests {
     #expect(listening.session.requests == [.activate])
   }
 
-  /// Guard a save that adds nothing: it is still where it was, and is heard from there.
+  /// Guard a save that fails: it is still where it was, and is heard from there.
   @Test func playsOnWhenTheRecordingCannotBeSaved() async throws {
     defer { removeRoot() }
     let listening = Listening()
-    let library = openLibrary(player: listening.player)
-    let unsaved = openUnsaved(beside: library)
+    let unsaved = openUnsaved(beside: openLibrary(player: listening.player))
     let id = try await shareAndPlay(in: unsaved, with: listening.player)
     listening.audio.pass(7)
-    _ = try await addFinished(to: library)
+    try Data().write(to: root.appending(path: "Library"))
 
-    guard case .alreadySaved = await unsaved.save(id) else {
-      Issue.record("Expected the Entry there was")
-      return
-    }
+    #expect(await unsaved.save(id) == .failed(.notSaved))
 
     #expect(listening.player.isPlaying(.unsaved(id)))
     #expect(listening.audio.heard == unsaved.audio(of: id))
