@@ -86,7 +86,7 @@ extension LibraryTests {
   }
 
   /// Every file there is of the Unsaved Recordings.
-  private func unsavedFiles() throws -> [String] {
+  func unsavedFiles() throws -> [String] {
     guard exists(unsavedDirectory) else { return [] }
     return try FileManager.default.subpathsOfDirectory(atPath: unsavedDirectory.path)
       .filter { path in
@@ -557,20 +557,6 @@ extension LibraryTests {
     // Whichever came first, it is not in both places, nor half in one.
     #expect(library.entries.count == (addition == nil ? 1 : 2))
     #expect(try unsavedFiles().isEmpty)
-  }
-
-  /// Guard saving before there is a Transcript, which has to wait for it.
-  @Test func savesNoneThatHasNoTranscriptYet() async throws {
-    defer { removeRoot() }
-    let library = openLibraryWithoutAModel()
-    let unsaved = openUnsaved(beside: library)
-    let shared = try await share(recording("memo"), to: unsaved)
-    #expect(!shared.canBeSaved)
-
-    #expect(await unsaved.save(shared.id) == nil)
-
-    #expect(library.entries.isEmpty)
-    #expect(unsaved.recordings == [shared])
   }
 
   // MARK: Helpers

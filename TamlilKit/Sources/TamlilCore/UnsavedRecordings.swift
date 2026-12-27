@@ -53,6 +53,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     self.container = container
     store = library.makeStore(
       of: RecordingFiles(in: "Recordings", of: directory), playable: { .unsaved($0) })
+    // The app was closed before a Transcription had ended that was going on in an Entry.
+    store.files.removeDisowned()
     // The app was closed between the two steps of a save, and the Entry has everything.
     for record in store.records where library.holds(record.id) { store.letGo(of: record.id) }
     store.order.joinLine()
@@ -138,12 +140,16 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   // MARK: - Saving and dismissing
 
   /// Make the Unsaved Recording `id` an Entry on the main page of the Library, with its audio,
-  /// its Transcript and its Summary, or one that is being made. The Entry has the same id, and
-  /// if the Recording is playing it plays on.
+  /// its Transcript and its Summary. The Entry has the same id, and if the Recording is playing
+  /// it plays on.
+  ///
+  /// It can be saved at any point. A Transcription or a Summary that is waiting or running keeps
+  /// its place in the Line and goes on in the Entry, and one that ended without a Transcript
+  /// can be tried again there.
   ///
   /// It returns `nil` if there is no such Recording, perhaps because it was dismissed while
-  /// this waited for another addition, or if it cannot be saved in the state it is in. Unless
-  /// it was added it stays as it is.
+  /// this waited for another addition, or if it is not audio. Unless it was added it stays as
+  /// it is.
   public func save(_ id: UnsavedRecording.ID) async -> Addition? {
     await library.takeOver(id, from: store)
   }

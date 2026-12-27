@@ -60,6 +60,9 @@ struct TranscriptionPage<Heading: View>: View {
   /// What Try Again does, or `nil` if there is no trying again.
   var tryAgain: (() -> Void)?
 
+  /// What saving the Recording does, or `nil` if it is saved or cannot be.
+  var save: (() -> Void)?
+
   /// What the page begins with, most often a `RecordingHeading`.
   @ViewBuilder let heading: Heading
 
@@ -91,14 +94,20 @@ struct TranscriptionPage<Heading: View>: View {
       if let first = segments.min() { place.firstSegment = first }
     }
     .toolbar {
-      if stage.isUnderway {
+      if stage.isUnderway || save != nil {
         // One on each side, for the bar to stand in the middle.
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {
-          Button(role: .destructive, action: cancel) {
-            BarButtonLabel(title: "Cancel Transcription", symbol: "xmark", color: Theme.danger)
+          if let save {
+            // Beside the other button, all of its name would not fit on a narrow phone.
+            SaveButton(isShort: stage.isUnderway, save: save)
           }
-          .tint(Theme.danger)
+          if stage.isUnderway {
+            Button(role: .destructive, action: cancel) {
+              BarButtonLabel(title: "Cancel Transcription", symbol: "xmark", color: Theme.danger)
+            }
+            .tint(Theme.danger)
+          }
         }
         ToolbarSpacer(.flexible, placement: .bottomBar)
       }

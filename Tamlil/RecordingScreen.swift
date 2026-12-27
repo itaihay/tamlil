@@ -54,7 +54,8 @@ struct RecordingScreen: View {
             player: PlayerView(player: player, recording: open.playable, file: audio),
             includesTimestamps: recording.options.includesTimestamps, place: $place,
             cancel: { open.keeper.cancel(id) },
-            tryAgain: recording.canBeTriedAgain ? { open.keeper.tryAgain(id) } : nil
+            tryAgain: recording.canBeTriedAgain ? { open.keeper.tryAgain(id) } : nil,
+            save: open.canBeSaved ? onSave : nil
           ) {
             OpenHeading(library: library, open: open, changes: changes)
           }
@@ -140,6 +141,23 @@ private struct OpenHeading: View {
   }
 }
 
+/// Save an Unsaved Recording to the Library, from the bar at the bottom of its page.
+struct SaveButton: View {
+  /// Whether there is only room for the first word of its name.
+  let isShort: Bool
+
+  let save: () -> Void
+
+  var body: some View {
+    Button(action: save) {
+      BarButtonLabel(
+        title: "Save to Library", symbol: "square.and.arrow.down",
+        shortTitle: isShort ? "Save" : nil)
+    }
+    .buttonStyle(ProminentButtonStyle())
+  }
+}
+
 /// Show the page of a finished Recording: its Transcript, which is read from disk once, below
 /// what is known of the Recording, with its Summary a tap away, and a button that saves it if
 /// it is not saved.
@@ -205,6 +223,13 @@ private struct SavedTranscript: View {
               symbolColor: Theme.warning)
           }
         }
+        .toolbar {
+          if isUnreadable, open.canBeSaved {
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { SaveButton(isShort: false, save: onSave) }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+          }
+        }
       }
     }
     .onChange(of: isOnTop) {
@@ -239,18 +264,13 @@ private struct SavedTranscript: View {
       includesTimestamps: open.recording.options.includesTimestamps, openingWords: spokenWords,
       openingPlace: openingPlace,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
-      hasActions: offersSummary || !isSaved
+      hasActions: offersSummary || open.canBeSaved
     ) {
       heading
     } actions: {
-      if !isSaved {
-        Button(action: onSave) {
-          BarButtonLabel(
-            title: "Save to Library", symbol: "square.and.arrow.down",
-            // Beside the button for the Summary, all of it would push Share out of the bar.
-            shortTitle: offersSummary ? "Save" : nil)
-        }
-        .buttonStyle(ProminentButtonStyle())
+      if open.canBeSaved {
+        // Beside the button for the Summary, all of it would push Share out of the bar.
+        SaveButton(isShort: offersSummary, save: onSave)
       }
       if offersSummary {
         Button {
