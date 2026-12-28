@@ -49,6 +49,8 @@ struct RecordingScreen: View {
       let changes: RecordingHeading.Changes? = open.entry.map { entry in
         RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
       }
+      let detectSpeakers: (() -> Void)? =
+        open.entry?.canDetectSpeakers == true ? { library.detectSpeakers(of: id) } : nil
 
       Group {
         if let stage = open.stage {
@@ -66,14 +68,22 @@ struct RecordingScreen: View {
           SavedTranscript(
             library: library, player: player, open: open, audio: audio,
             openingWords: openingWords, isOnTop: isOnTop, arrivalCount: arrivalCount,
-            opensAtTop: hasShownTranscription, changes: changes, onSave: onSave)
+            opensAtTop: hasShownTranscription, changes: changes, detectSpeakers: detectSpeakers,
+            onSave: onSave)
         }
       }
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           if let changes {
-            // What tapping the name offers, for when it is scrolled away.
-            Menu("More", systemImage: "ellipsis") { ChangeButtons(changes: changes) }
+            Menu("More", systemImage: "ellipsis") {
+              // What tapping the name offers, for when it is scrolled away.
+              ChangeButtons(changes: changes)
+              if let detectSpeakers {
+                Section {
+                  Button("Detect Speakers", systemImage: "person.2", action: detectSpeakers)
+                }
+              }
+            }
           } else {
             Button("Dismiss", systemImage: "trash", action: onDismiss)
               .tint(Theme.danger)
@@ -183,6 +193,10 @@ private struct SavedTranscript: View {
   let opensAtTop: Bool
 
   let changes: RecordingHeading.Changes?
+
+  /// What Detect Speakers does, or `nil` if that is not offered.
+  let detectSpeakers: (() -> Void)?
+
   let onSave: () -> Void
 
   @State private var transcript: Transcript?
@@ -251,23 +265,26 @@ private struct SavedTranscript: View {
     .onChange(of: arrivalCount) { isShowingSummary = false }
     .onAppear {
       guard transcript == nil else { return }
-      transcript = open.keeper.transcript(of: open.id)
-      isUnreadable = transcript == nil
-      readLabelling()
+      readTranscript()
     }
     .onChange(of: open.recording.speakers) { _, speakers in
-      readLabelling()
+      // The person reads on undisturbed until it is over. By then it may be another text, if this
+      // one was from before the times of words were kept.
+      if speakers?.isUnderway != true { readTranscript() }
       // Nothing else tells VoiceOver, which is somewhere in the text.
       if speakers == .done {
         AccessibilityNotification.Announcement("Speakers detected").post()
-      } else if let speakers, let standing = speakers.standing, !speakers.isUnderway {
+      } else if let speakers, let standing = speakers.standing, speakers != .detecting {
         AccessibilityNotification.Announcement(standing.spokenText()).post()
       }
     }
     .onChange(of: open.recording.options.includesSpeakers) { writeLines() }
   }
 
-  private func readLabelling() {
+  /// Read the Transcript with its Labelling, keeping the one that is shown if there is none.
+  private func readTranscript() {
+    transcript = open.keeper.transcript(of: open.id) ?? transcript
+    isUnreadable = transcript == nil
     labelling = open.keeper.labelling(of: open.id)
     writeLines()
   }
@@ -278,13 +295,14 @@ private struct SavedTranscript: View {
     lines = transcript?.lines(labelledBy: shown) ?? []
   }
 
-  /// What stays in sight in the bar: how far the Speaker Detection is, or else that the Recording
-  /// is not saved.
+  /// What stays in sight in the bar: how far the Speaker Detection is, or that it is waiting, or
+  /// else that the Recording is not saved.
   private var subtitle: String {
     if let speakers = open.recording.speakers, speakers.isUnderway,
       let standing = speakers.standing
     {
-      return "\(standing.title) \(open.recording.progressText)"
+      return speakers == .waiting
+        ? standing.title : "\(standing.title) \(open.recording.progressText)"
     }
     return open.warning ?? ""
   }
@@ -319,10 +337,12 @@ private struct SavedTranscript: View {
     ) {
       heading
     } underHeading: {
-      if let speakers = open.recording.speakers, speakers.standing != nil {
-        SpeakerStanding(speakers: speakers, progress: open.recording.progress) {
-          open.keeper.cancel(open.id)
-        }
+      // Where it was never asked for, only the menu offers it, for a memo not to be told that it
+      // lacks something.
+      if let speakers = open.recording.speakers, speakers.standing != nil || detectSpeakers != nil {
+        SpeakerStanding(
+          speakers: speakers, progress: open.recording.progress,
+          cancel: { open.keeper.cancel(open.id) }, detect: detectSpeakers)
       }
     } actions: {
       if open.canBeSaved {

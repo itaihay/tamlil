@@ -247,6 +247,26 @@ extension LibraryTests {
     #expect(speakers.requests == [.search(0.1), .search(0.2), .release])
   }
 
+  /// Guard the memory of the phone: the models are let go of also when the next one, for which they
+  /// were kept, cannot have its text.
+  @Test func releasesTheModelsWhenTheNextOneFails() async throws {
+    defer { removeRoot() }
+    let speakers = FakeSpeakers(hearing: turns)
+    let line = Line<FakeRecognizer>(speakers: speakers) {
+      throw TranscriptionFailure.modelUnavailable
+    }
+    let request = SpeakerRequest(isOn: true)
+    let labelled = line.transcribe(
+      try recording("saved", level: 0.1), .atEnd, for: .screen, speakers: request,
+      knowing: transcript)
+    let failed = line.transcribe(
+      try recording("new", level: 0.2), .atEnd, for: .screen, speakers: request)
+    _ = await labelled.ending
+    _ = await failed.ending
+    try await wait { speakers.requests.last == .release }
+    #expect(speakers.requests == [.search(0.1), .release])
+  }
+
   // MARK: - When it doesn't finish
 
   /// Guard an hour of work against an engine that brings down the app: the text is on disk before

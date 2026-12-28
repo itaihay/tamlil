@@ -133,10 +133,10 @@ struct RecordingRow: View {
     .layoutPriority(1)
   }
 
-  /// The symbol for that.
+  /// The symbol for that. One that waits for its Speakers looks like one that waits for its text.
   private var symbol: String? {
     if recording.isRunning { return recording.state == .transcribing ? "waveform" : "person.2" }
-    return recording.state.symbol
+    return recording.isWaiting ? Entry.State.waiting.symbol : recording.state.symbol
   }
 
   /// The colour of what is said about its Summary.

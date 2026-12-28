@@ -180,13 +180,26 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
-  /// waiting. If its text is there and its Speakers are being detected, only that
-  /// stops. Any other Entry is left as it is.
+  /// waiting. If its text is there and its Speakers are being detected, or are
+  /// waiting for that, only that stops. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) { store.cancel(id) }
 
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
   public func tryAgain(_ id: Entry.ID) { store.tryAgain(id) }
+
+  /// Detect the Speakers of the Entry `id`, which has its Transcript, at the end of the Line.
+  /// Nothing happens unless `Entry.canDetectSpeakers`.
+  ///
+  /// A Transcript without the times of its words is no use for that, so the saved audio is
+  /// transcribed again first, in the same turn. The Transcript stays until the new one is saved,
+  /// and for good if there is none.
+  ///
+  /// Call it from the foreground, for it to go on in the background.
+  public func detectSpeakers(of id: Entry.ID) {
+    guard record(id)?.entry.canDetectSpeakers == true else { return }
+    store.detectSpeakers(of: id)
+  }
 
   /// Give the Entry `id` the name `name`, without any space or line breaks
   /// around it, and return whether that was saved.
@@ -388,7 +401,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
         id: node.id, name: node.name, entryCount: states.count,
         isEmpty: states.isEmpty && tree.folders(in: node.id).isEmpty,
         runningCount: records.count(where: \.isRunning),
-        waitingCount: states.count { $0 == .waiting },
+        waitingCount: records.count(where: \.isWaiting),
         hasProblem: states.contains { $0 == .failed || $0 == .interrupted })
     }
   }
@@ -628,7 +641,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     let searcher = searcher ?? EntrySearcher(files: store.files, model: store.model)
     self.searcher = searcher
     let entries = records(inside: searchedPlace).map(\.entry)
-    let revisions = store.summaryRevisions
+    let revisions = store.revisions
     lookup?.cancel()
     lookup = Task {
       let findings = await searcher.find(words, in: entries, revisions: revisions)

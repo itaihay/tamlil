@@ -78,6 +78,12 @@ public struct Entry: KeptRecording, Equatable {
 
   public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 
+  /// Whether its Speakers can be detected from now on: words were recognized in it, and it has no
+  /// Labelling, because that was not asked for or did not come about.
+  public var canDetectSpeakers: Bool {
+    state == .finished && openingLine != nil && speakers?.canBeTriedAgain != false
+  }
+
   /// Return the name an Entry for `recording` has until the person renames it:
   /// that of the file, without its extension.
   public static func firstName(for recording: URL) -> String {

@@ -136,8 +136,8 @@ actor EntrySearcher {
   private let model: ModelID
 
   /// What came of reading each Transcript so far, where `nil` stands for one
-  /// that cannot be read.
-  private var prepared: [Entry.ID: Prepared?] = [:]
+  /// that cannot be read, with the revision it was read for.
+  private var prepared: [Entry.ID: (revision: Int, text: Prepared?)] = [:]
 
   /// The lines of each Summary read so far, with the revision they were read for.
   private var summaries: [Entry.ID: (revision: Int, lines: [String])] = [:]
@@ -151,18 +151,21 @@ actor EntrySearcher {
   /// ones and, where they were not spoken, in the Summaries. Return `nil` if the task was
   /// cancelled.
   ///
-  /// `revisions` gives an Entry another number each time its Summary has changed, which is
-  /// then read again.
+  /// `revisions` gives an Entry another number each time its Transcript or its Summary has
+  /// changed, which is then read again.
   func find(
-    _ words: SearchWords, in entries: [Entry], revisions: [Entry.ID: Int]
+    _ words: SearchWords, in entries: [Entry], revisions: [Entry.ID: TextRevisions]
   ) -> [Entry.ID: Finding]? {
     var findings: [Entry.ID: Finding] = [:]
     for entry in entries {
       if Task.isCancelled { return nil }
-      let spoken = entry.state == .finished ? spokenMatches(of: words, in: entry.id) : nil
+      let revision = revisions[entry.id] ?? TextRevisions()
+      let spoken =
+        entry.state == .finished
+        ? spokenMatches(of: words, in: entry.id, revision: revision.transcript) : nil
       let written =
         spoken == nil && entry.hasSummary
-        ? writtenMatches(of: words, in: entry.id, revision: revisions[entry.id] ?? 0) : nil
+        ? writtenMatches(of: words, in: entry.id, revision: revision.summary) : nil
       findings[entry.id] = Finding(
         name: entry.name, nameRanges: words.ranges(in: entry.name), spoken: spoken,
         written: written)
@@ -170,8 +173,10 @@ actor EntrySearcher {
     return findings
   }
 
-  private func spokenMatches(of words: SearchWords, in id: Entry.ID) -> SpokenMatches? {
-    guard let prepared = prepare(id) else { return nil }
+  private func spokenMatches(
+    of words: SearchWords, in id: Entry.ID, revision: Int
+  ) -> SpokenMatches? {
+    guard let prepared = prepare(id, revision: revision) else { return nil }
     let matches = prepared.searchable.matches(of: words)
     guard let first = matches.first?.parts.first else { return nil }
     return SpokenMatches(
@@ -199,13 +204,13 @@ actor EntrySearcher {
     return lines
   }
 
-  /// Return the Transcript that the Entry `id` shows, reading it only once.
-  private func prepare(_ id: Entry.ID) -> Prepared? {
-    if let known = prepared[id] { return known }
+  /// Return the Transcript that the Entry `id` shows, reading each `revision` only once.
+  private func prepare(_ id: Entry.ID, revision: Int) -> Prepared? {
+    if let known = prepared[id], known.revision == revision { return known.text }
     let result = files.transcript(of: id, preferring: model).map {
       Prepared(transcript: $0, searchable: SearchableTranscript($0))
     }
-    prepared[id] = .some(result)
+    prepared[id] = (revision, result)
     return result
   }
 }
