@@ -300,6 +300,13 @@ extension UnsavedRecordings: RecordingKeeper {
 
   public func labelling(of id: UnsavedRecording.ID) -> Labelling? { store.labelling(of: id) }
 
+  @discardableResult
+  public func nameSpeaker(
+    _ voice: Int, as name: String, in labelling: Labelling, of id: UnsavedRecording.ID
+  ) throws -> Labelling? {
+    try store.nameSpeaker(voice, as: name, in: labelling, of: id)
+  }
+
   /// Show the Transcript of the Unsaved Recording `id` with or without timestamps from now on,
   /// also in the Entry it may become.
   public func includeTimestamps(_ included: Bool, in id: UnsavedRecording.ID) {

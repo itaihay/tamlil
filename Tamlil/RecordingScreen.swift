@@ -208,8 +208,18 @@ private struct SavedTranscript: View {
   /// in the Library changes, and working them out takes a while for hours of speech.
   @State private var lines: [SpokenLine] = []
 
+  /// Everybody who has a line once it is labelled, also while the labels are hidden.
+  @State private var speakers: [ListedSpeaker] = []
+
   @State private var isUnreadable = false
   @State private var isShowingSummary = false
+  @State private var isShowingSpeakers = false
+
+  /// Whether the list of Speakers is out of the way, for the page to say something itself.
+  @State private var isSpeakersSheetGone = true
+
+  /// Whether the last name given to a Speaker could not be saved.
+  @State private var hasNamingFailed = false
 
   /// Whether the Summary was shown for the words that a search found in it.
   @State private var hasOpenedAtWords = false
@@ -223,6 +233,29 @@ private struct SavedTranscript: View {
         view(of: transcript)
           .sheet(isPresented: $isShowingSummary) {
             SummarySheet(source: open, words: writtenWords) { isShowingSummary = false }
+          }
+          .sheet(isPresented: $isShowingSpeakers, onDismiss: { isSpeakersSheetGone = true }) {
+            if let labelling {
+              SpeakersSheet(
+                labelling: labelling, speakers: speakers, hasFailed: hasNamingFailed,
+                name: { nameSpeaker($0, $1, in: $2) }
+              ) {
+                isShowingSpeakers = false
+              }
+            }
+          }
+          // A name is saved on leaving its screen, and the sheet that would say so may be gone.
+          .alert(
+            "Name Not Saved",
+            isPresented: Binding {
+              hasNamingFailed && isSpeakersSheetGone
+            } set: { isPresented in
+              if !isPresented { hasNamingFailed = false }
+            }
+          ) {
+            Button("OK") {}
+          } message: {
+            Text(SpeakersSheet.failureText)
           }
           .onAppear {
             // Once, and not again on coming back from what was opened above this page.
@@ -260,9 +293,9 @@ private struct SavedTranscript: View {
       }
     }
     .onChange(of: isOnTop) {
-      if !isOnTop { isShowingSummary = false }
+      if !isOnTop { closeSheets() }
     }
-    .onChange(of: arrivalCount) { isShowingSummary = false }
+    .onChange(of: arrivalCount) { closeSheets() }
     .onAppear {
       guard transcript == nil else { return }
       readTranscript()
@@ -286,13 +319,50 @@ private struct SavedTranscript: View {
     transcript = open.keeper.transcript(of: open.id) ?? transcript
     isUnreadable = transcript == nil
     labelling = open.keeper.labelling(of: open.id)
+    if labelling == nil { isShowingSpeakers = false }
     writeLines()
   }
 
-  /// Work out the lines, without their Speakers if those are hidden.
+  /// Work out the lines, without their Speakers if those are hidden, and who the Speakers are.
   private func writeLines() {
-    let shown = open.recording.options.includesSpeakers ? labelling : nil
-    lines = transcript?.lines(labelledBy: shown) ?? []
+    let labelled = labelling.flatMap { transcript?.lines(labelledBy: $0) }
+    speakers = labelled?.speakers ?? []
+    let shown = open.recording.options.includesSpeakers ? labelled : nil
+    lines = shown ?? transcript?.lines() ?? []
+  }
+
+  private func closeSheets() {
+    isShowingSummary = false
+    isShowingSpeakers = false
+  }
+
+  private func showSpeakers() {
+    hasNamingFailed = false
+    isSpeakersSheetGone = false
+    isShowingSpeakers = true
+  }
+
+  /// Call the Speaker who is `voice` in `labelling` what the person `typed`, on every line at once,
+  /// and return false if that could not be saved.
+  private func nameSpeaker(_ voice: Int, _ typed: String, in labelling: Labelling) -> Bool {
+    // They left it as it is, which is no reason to read and write it.
+    if typed == self.labelling?.names[voice] ?? "" {
+      hasNamingFailed = false
+      return true
+    }
+    do {
+      let named = try open.keeper.nameSpeaker(voice, as: typed, in: labelling, of: open.id)
+      hasNamingFailed = false
+      if let named, named != self.labelling {
+        self.labelling = named
+        writeLines()
+      }
+      return true
+    } catch {
+      hasNamingFailed = true
+      AccessibilityNotification.Announcement(SpeakersSheet.failureText).post()
+      return false
+    }
   }
 
   /// What stays in sight in the bar: how far the Speaker Detection is, or that it is waiting, or
@@ -333,6 +403,7 @@ private struct SavedTranscript: View {
       openingWords: spokenWords, opensAtTop: opensAtTop,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
       includeSpeakers: { open.keeper.includeSpeakers($0, in: open.id) },
+      nameSpeakers: speakers.isEmpty ? nil : { showSpeakers() },
       hasActions: offersSummary || open.canBeSaved
     ) {
       heading
@@ -343,6 +414,17 @@ private struct SavedTranscript: View {
         SpeakerStanding(
           speakers: speakers, progress: open.recording.progress,
           cancel: { open.keeper.cancel(open.id) }, detect: detectSpeakers)
+      }
+      if !speakers.isEmpty {
+        // Here and not in the bars, which are full.
+        Button(action: showSpeakers) {
+          Label("Speakers", systemImage: "person.2")
+        }
+        .font(Theme.Style.detail)
+        .buttonStyle(.borderless)
+        .frame(minHeight: Theme.Distance.touchTarget)
+        // There is room enough in what can be tapped, here and in the player above.
+        .padding(.top, -Theme.Distance.segments)
       }
     } actions: {
       if open.canBeSaved {

@@ -119,8 +119,9 @@ A bar at the bottom of a Transcript has what can be done with it:
   sheet, with one Segment per line, or one line for each [Speaker](#speakers) in it. With
   timestamps shown, each line starts with its time in brackets, such as `[0:03]`.
 - **Text Options** (the letters) shows or hides the timestamps and, if there are any, the
-  [Speakers](#speakers), for this Entry alone, and sets the **Text Size** of every
-  Transcript, on top of the phone's own.
+  [Speakers](#speakers), for this Entry alone, opens the list to [name
+  them](#naming-the-speakers), and sets the **Text Size** of every Transcript, on top of the
+  phone's own.
 
 ### Speakers
 
@@ -156,6 +157,22 @@ the original lines back too, one per Segment. The page stays at about the same w
 does a search that is on. Below the last line
 stands which models detected the Speakers. All of it is kept with the Transcript, which itself
 never changes ([ADR 0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
+
+#### Naming the Speakers
+
+**Speakers**, below the player on the page of a labelled Transcript, opens a list of everyone who
+has a line in it, by their numbers, each with the longest line they have. From further down the
+text, **Name Speakers…** in **Text Options** opens the same list. Tap one and type a name, and it
+takes the place of the number on all of their lines at once: `[0:03] דנה: שלום`. **Copy** and
+**Share** give it too. It is saved when you tap **Done** or go back. Clear the name, and the number
+is there again.
+
+Two Speakers can have the same name and stay two. The list shows the number beside a name, to tell
+them apart. Names are kept with the Transcript they were given in, also while the labels are
+hidden, and mean nothing in any other. A Recording that was [shared](#sharing-a-recording-to-tamlil)
+has the same list, and its names are saved with it, or gone once it is dismissed. A name is not
+found by a search, since nobody said it, and is not used in a Summary. If a name can't be saved,
+for want of space, Tamlil says so and everyone is called what they were.
 
 #### Detecting Speakers later
 

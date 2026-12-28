@@ -114,6 +114,18 @@ public protocol RecordingKeeper: AnyObject {
   /// Speakers were not detected.
   func labelling(of id: UUID) -> Labelling?
 
+  /// Call the Speaker who is `voice` in `labelling` by this `name` on every line of the Recording
+  /// `id`, or by their number again if it is blank, and return the Labelling as it is now.
+  ///
+  /// It is `nil`, and nothing has changed, if Speakers were detected again since `labelling` was
+  /// read, since that voice may be somebody else by now.
+  ///
+  /// - Throws: When it could not be saved. Nothing has changed then.
+  @discardableResult
+  func nameSpeaker(
+    _ voice: Int, as name: String, in labelling: Labelling, of id: UUID
+  ) throws -> Labelling?
+
   /// Show the Transcript of the Recording `id` with or without timestamps from now on.
   func includeTimestamps(_ included: Bool, in id: UUID)
 

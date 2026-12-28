@@ -7,6 +7,9 @@ struct TextRevisions: Sendable {
   var summary = 0
 }
 
+/// The Speakers of a Recording were to be named, and it has no Labelling that can be read.
+private struct NoLabelling: Error {}
+
 /// A Transcription that is in the Line, or a Speaker Detection alone.
 private struct UnderwayTranscription {
   let work: Transcription
@@ -202,6 +205,26 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private func hasCurrentLabelling(_ id: UUID) -> Bool {
     guard let models = line.speakerModels else { return false }
     return labelling(of: id)?.models == models
+  }
+
+  /// Call the Speaker who is `voice` in `labelling` by the `name` that was typed, or by their
+  /// number if that is blank, in the Recording `id`, and return its Labelling as it is now.
+  ///
+  /// It is `nil` if `labelling`, which the person was looking at, is not what was heard any more.
+  /// Nothing is changed then, since the same voice may be somebody else by now.
+  ///
+  /// - Throws: When it could not be written. Nothing has changed then.
+  func nameSpeaker(
+    _ voice: Int, as name: String, in labelling: Labelling, of id: UUID
+  ) throws -> Labelling? {
+    guard
+      let transcriptModel = transcriptModel(of: id), let saved = self.labelling(of: id)
+    else { throw NoLabelling() }
+    guard saved.isSameDetection(as: labelling) else { return nil }
+    var changed = saved
+    changed.name(voice, name)
+    if changed != saved { try files.write(changed, ofTranscriptBy: transcriptModel, of: id) }
+    return changed
   }
 
   /// Return where the audio of the Recording `id` is, or `nil` if it is not here.
@@ -412,7 +435,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       switch transcribed.speakers {
       case .found(let labelling):
         let isSaved =
-          (try? files.write(labelling, ofTranscriptBy: underway.transcriptModel, of: id)) != nil
+          (try? keep(labelling, ofTranscriptBy: underway.transcriptModel, of: id)) != nil
         moveSpeakers(of: id, to: isSaved ? .done : .failed)
       case .failed: moveSpeakers(of: id, to: .failed)
       case nil: break
@@ -454,6 +477,23 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     move(id, to: .finished)
     onNewText?()
     return true
+  }
+
+  /// Save `labelling` for the Transcript that `transcriptModel` made of the Recording `id`, in
+  /// place of what the same speaker models heard before.
+  ///
+  /// The names given to that stay if the same was heard, as when the app was closed right after
+  /// it was saved. Otherwise a voice may be somebody else now, and a wrong name is worse than none.
+  private func keep(
+    _ labelling: Labelling, ofTranscriptBy transcriptModel: ModelID, of id: UUID
+  ) throws {
+    if let former = files.labelling(
+      by: labelling.models, ofTranscriptBy: transcriptModel, of: id),
+      former.isSameDetection(as: labelling)
+    {
+      return
+    }
+    try files.write(labelling, ofTranscriptBy: transcriptModel, of: id)
   }
 
   /// Record that Speaker Detection for the Recording `id` stands at `state`, giving it a `turn`
