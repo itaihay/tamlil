@@ -114,8 +114,9 @@ the [player](#playing), and then the text:
 
 A bar at the bottom of a Transcript has what can be done with it:
 
-- **Copy** puts the text on the clipboard, with one Segment per line. With timestamps
-  shown, each line starts with its time in brackets, such as `[0:03]`.
+- **Copy** puts the text on the clipboard, with one Segment per line, or one line for each
+  [Speaker](#speakers) in it. With timestamps shown, each line starts with its time in
+  brackets, such as `[0:03]`.
 - **Share** hands the same lines to the system share sheet, in one of [three
   ways](#sharing-a-transcript).
 - **Text Options** (the letters) shows or hides the timestamps and, if there are any, the
@@ -124,12 +125,15 @@ A bar at the bottom of a Transcript has what can be done with it:
 
 ### Speakers
 
-With **Detect Speakers** on, each line of the Transcript begins with the Speaker who talks for
-most of it, such as **דובר 1:**. Speakers are numbered by the first line each one has. A
+With **Detect Speakers** on, each line of the Transcript begins with the Speaker who says it,
+such as **דובר 1:**. Where one Speaker stops and another carries on alone, a new line begins,
+also without a pause between them, and its time is when that Speaker starts. While several talk
+at once the line stays with whoever was already talking, so a "כן, כן" over somebody who goes on
+does not break it. Speakers are numbered by the first line each one has. A
 Recording with one Speaker is labelled too. The labels are in Hebrew, so that a line reads
 from right to left wherever you paste it, and **Copy** and **Share** give them as they are on
-the screen: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without timestamps. Several people who
-talk with no pause between them can be in one line, which then has one label.
+the screen: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without timestamps. An answer of a word
+or two can still end up in the line before it, when its change of voice is not heard.
 
 The text comes first. It is saved as soon as it is recognized, and you can read, copy, share,
 search and summarize it while Speakers are being detected. One bar shows how far both are
@@ -140,7 +144,9 @@ If it fails, or is interrupted because Tamlil was closed or the system ended it,
 and the page says "Speakers couldn't be detected". That Recording is not searched for Speakers
 again by itself.
 
-**Speakers**, in **Text Options**, hides the labels and shows them again. Below the last line
+**Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings
+the original lines back too, one per Segment. The page stays at about the same words, and so
+does a search that is on. Below the last line
 stands which models detected the Speakers. All of it is kept with the Transcript, which itself
 never changes ([ADR 0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
 

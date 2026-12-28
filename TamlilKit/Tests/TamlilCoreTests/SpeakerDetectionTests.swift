@@ -98,6 +98,38 @@ extension LibraryTests {
     #expect(library.entries[0].speakers == nil)
   }
 
+  /// Guard the saved Transcript against the splitting of its Segments, which only the labels
+  /// show, and a search of the Library, which opens the page at words on both sides of a split.
+  @Test func splitsASegmentOnlyWhereItsSpeakersAreShown() async throws {
+    defer { removeRoot() }
+    let segment = Segment(
+      start: 0.1, end: 1.6, text: "כמה זמן? שעה.",
+      words: [
+        Word(start: 0.1, text: "כמה"), Word(start: 0.5, text: " זמן?"),
+        Word(start: 1.6, text: " שעה."),
+      ])
+    let speakers = FakeSpeakers(hearing: [
+      SpeakerTurn(start: 0, end: 0.9, voice: 0), SpeakerTurn(start: 1, end: 1.9, voice: 1),
+    ])
+    let library = openLibrary(hearing: FakeRecognizer(hearing: [segment]), speakers: speakers)
+    let id = try await addDetecting(recording("meeting", seconds: 2), to: library).id
+    try await wait { !library.isUnderway }
+
+    #expect(text(of: id, in: library) == "דובר 1: כמה זמן?\nדובר 2: שעה.")
+    for library in [library, openLibrary()] {
+      let transcript = try #require(library.transcript(of: id))
+      #expect(transcript == Transcript(segments: [segment]))
+      #expect(transcript.lines().text(includingTimestamps: true) == "[0:00] כמה זמן? שעה.")
+    }
+
+    library.search(for: "זמן שעה")
+    try await wait { library.searchResults?.entries.isEmpty == false }
+    #expect(library.searchResults?.entries.first?.spoken?.count == 1)
+    let lines = try #require(library.transcript(of: id))
+      .lines(labelledBy: library.labelling(of: id))
+    #expect(TranscriptSearch(lines, typed: "זמן שעה").currentStart?.line == 0)
+  }
+
   /// Guard hiding: it loses nothing, and holds after a restart as it does for timestamps.
   @Test func hidesAndShowsTheLabels() async throws {
     defer { removeRoot() }
