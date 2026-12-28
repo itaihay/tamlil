@@ -104,7 +104,8 @@ public actor LlamaWriter: SummaryWriter {
     // A batch at a time, to tell how far it is and to stop soon after being cancelled.
     while read < tokens.count {
       try Task.checkCancellation()
-      let batch = Array(tokens[read..<min(read + LoadedModel.batch, tokens.count)])
+      let most = model.usesGPU ? LoadedModel.batch : LoadedModel.batchOnCPU
+      let batch = Array(tokens[read..<min(read + most, tokens.count)])
       try model.decode(batch)
       read += batch.count
       report(
@@ -152,6 +153,11 @@ private struct Written {
 private final class LoadedModel {
   /// The most tokens that are read in one go.
   static let batch = 512
+
+  /// The most on the CPU, which is so slow on an iPhone that it did not get through a whole
+  /// batch in the half minute after which iOS ends a background task that shows no progress
+  /// (#102).
+  static let batchOnCPU = 32
 
   /// Whether it runs on the GPU, as far as it was asked to.
   let usesGPU: Bool

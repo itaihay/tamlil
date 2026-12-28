@@ -41,6 +41,19 @@ import Testing
     #expect(task.completions == [false])
   }
 
+  /// Guard the small steps of a Summary made on the CPU: each has to change what the system
+  /// reads, or it ends the task for standing still.
+  @Test func showsAStepOfATenThousandth() {
+    let member = continued.add { _ in }
+    let task = scheduler.launch()
+    member.report(0.5)
+    let before = task.progress.completedUnitCount
+
+    member.report(0.5001)
+
+    #expect(task.progress.completedUnitCount > before)
+  }
+
   /// Guard progress made before the system starts the task.
   @Test func showsTheProgressMadeBeforeTheTaskStarted() {
     let member = continued.add { _ in }

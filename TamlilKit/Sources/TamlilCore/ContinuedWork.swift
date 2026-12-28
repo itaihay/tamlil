@@ -110,8 +110,9 @@ final class ContinuedWork {
     case running(any BackgroundTask)
   }
 
-  /// How finely each Transcription's progress is shown.
-  private static let unitsPerMember: Int64 = 1_000
+  /// How finely each Transcription's progress is shown. A Summary that is made on the CPU
+  /// takes minute steps, and each has to change what the system reads.
+  private static let unitsPerMember: Int64 = 1_000_000
 
   private let scheduler: any BackgroundTaskScheduler
   private var stage = Stage.none
