@@ -5,9 +5,9 @@ import Foundation
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: RecordingDetails {
-  /// 2 added `includesTimestamps`, 3 `folder`, 4 `tags`, and 5 `length`
-  /// and `openingLine`.
-  static let currentFormat = 5
+  /// 2 added `includesTimestamps`, 3 `folder`, 4 `tags`, 5 `length` and
+  /// `openingLine`, and 6 `detectsSpeakers`, `includesSpeakers` and `speakers`.
+  static let currentFormat = 6
 
   var formatVersion = currentFormat
   var name: String
@@ -45,10 +45,27 @@ struct EntryDetails: RecordingDetails {
   /// `nil` if that is not known or there is no Transcript.
   var openingLine: String?
 
+  /// Whether Speakers are detected after its text, or `nil` in an Entry from before they could be.
+  var detectsSpeakers: Bool?
+
+  /// Whether the Transcript is shown with its Speakers, or `nil` in an Entry from before it
+  /// had any.
+  var includesSpeakers: Bool?
+
+  var speakers: SpeakerState?
+
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {
-    get { TranscriptionOptions(includesTimestamps: includesTimestamps ?? true) }
-    set { includesTimestamps = newValue.includesTimestamps }
+    get {
+      TranscriptionOptions(
+        includesTimestamps: includesTimestamps ?? true, detectsSpeakers: detectsSpeakers ?? false,
+        includesSpeakers: includesSpeakers ?? true)
+    }
+    set {
+      includesTimestamps = newValue.includesTimestamps
+      detectsSpeakers = newValue.detectsSpeakers
+      includesSpeakers = newValue.includesSpeakers
+    }
   }
 }
 

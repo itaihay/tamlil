@@ -89,7 +89,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     let note = ArrivalNote(
       name: Entry.firstName(for: recording),
       audioFile: RecordingFiles<UnsavedDetails>.audioName(for: recording), dateArrived: Date(),
-      order: nextOrder, includesTimestamps: options.includesTimestamps)
+      order: nextOrder, includesTimestamps: options.includesTimestamps,
+      detectsSpeakers: options.detectsSpeakers)
     nextOrder += 1
     let isHere = (try? bringIn(recording, as: id, with: note)) != nil
     takeIn(id) {
@@ -297,13 +298,22 @@ extension UnsavedRecordings: RecordingKeeper {
 
   public func transcript(of id: UnsavedRecording.ID) -> Transcript? { store.transcript(of: id) }
 
+  public func labelling(of id: UnsavedRecording.ID) -> Labelling? { store.labelling(of: id) }
+
   /// Show the Transcript of the Unsaved Recording `id` with or without timestamps from now on,
   /// also in the Entry it may become.
   public func includeTimestamps(_ included: Bool, in id: UnsavedRecording.ID) {
     store.includeTimestamps(included, in: id)
   }
 
-  /// Stop the Transcription of the Unsaved Recording `id`, which stays, and can be tried again.
+  /// Show the Transcript of the Unsaved Recording `id` with or without its Speakers from now on,
+  /// also in the Entry it may become.
+  public func includeSpeakers(_ included: Bool, in id: UnsavedRecording.ID) {
+    store.includeSpeakers(included, in: id)
+  }
+
+  /// Stop the Transcription of the Unsaved Recording `id`, which stays, and can be tried again, or
+  /// only its Speaker Detection if the text is there.
   public func cancel(_ id: UnsavedRecording.ID) { store.cancel(id) }
 
   public func tryAgain(_ id: UnsavedRecording.ID) {
@@ -330,7 +340,8 @@ extension UnsavedDetails {
     self.init(
       name: note.name, dateAdded: note.dateArrived, audioDigest: digest,
       audioFile: note.audioFile, state: state, turn: turn,
-      includesTimestamps: note.includesTimestamps, length: length, isUnreadable: isUnreadable)
+      includesTimestamps: note.includesTimestamps, length: length, isUnreadable: isUnreadable,
+      detectsSpeakers: note.detectsSpeakers)
   }
 }
 
@@ -338,8 +349,8 @@ extension RecordingStore.Record where Details == UnsavedDetails {
   var recording: UnsavedRecording {
     UnsavedRecording(
       id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
-      openingLine: openingLine, state: details.state, progress: progress, liveText: liveText,
-      options: details.options, hasSummary: hasSummary, summaryStage: summaryStage,
-      isUnreadable: details.isUnreadable)
+      openingLine: openingLine, state: details.state, speakers: details.speakers,
+      progress: progress, liveText: liveText, options: details.options,
+      hasSummary: hasSummary, summaryStage: summaryStage, isUnreadable: details.isUnreadable)
   }
 }

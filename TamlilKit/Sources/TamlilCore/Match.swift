@@ -4,7 +4,7 @@ import Foundation
 public struct Match: Equatable, Sendable {
   /// The part of a Match that lies in one Segment.
   public struct Part: Equatable, Sendable {
-    /// The place of the Segment in its Transcript.
+    /// The place of the Segment in its Transcript, or of the line if lines were searched.
     public let segment: Int
 
     /// What the Match covers of the Segment's text, always in whole characters.
@@ -56,6 +56,11 @@ public struct SearchableTranscript: Sendable {
   /// Prepare `transcript` for any number of searches.
   public init(_ transcript: Transcript) {
     text = ComparableText(transcript.segments.map(\.text))
+  }
+
+  /// Prepare the `lines` of a Transcript, as they are shown, for any number of searches.
+  public init(_ lines: [SpokenLine]) {
+    text = ComparableText(lines.map(\.text))
   }
 
   /// Return every Match of `words`, in the order spoken and without

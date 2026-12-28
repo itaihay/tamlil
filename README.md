@@ -8,23 +8,26 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md) and the decisions in
 
 - Xcode 27 with the iOS 27 simulator runtime. The app targets iOS 27 only.
 
-## Fetch the speech model
+## Fetch the models
 
 The app bundles the ivrit-ai `zipformer2-66m-streaming-he` model (int8
-sherpa-onnx export, about 72 MB, CC-BY-4.0). The model files are not in git,
-so fetch them once after cloning:
+sherpa-onnx export, about 72 MB, CC-BY-4.0), and two that tell Speakers apart:
+pyannote segmentation 3.0 (int8, 1.5 MB, MIT) and WeSpeaker VoxCeleb ResNet34
+(27 MB, CC-BY-4.0). The model files are not in git, so fetch them once after
+cloning:
 
 ```sh
 ./scripts/fetch-model.sh
 ```
 
-This downloads four files from a pinned Hugging Face commit into
+This downloads seven files from pinned Hugging Face commits into
 `Tamlil/Model` and checks each against its SHA-256. A file that does not match
 is discarded and the script exits with an error. Running it again skips the
 files that are already in place.
 
 An app built without the model files still launches and shows what is saved,
-with "The speech model couldn't be loaded." above it.
+with "The speech model couldn't be loaded." above it. Without the speaker models,
+a Transcription gets its text but no Speakers.
 
 ## Use
 
@@ -66,11 +69,14 @@ not be loaded, a notice in the Library says so.
 Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3
 or wav Recording from Files. A sheet over the Library shows its name, length and
 size, the Folder it will be saved in, how many Recordings are ahead of it, if any
-are, and the option for its Transcription:
+are, and the options for its Transcription:
 
-- **Timestamps** chooses whether each line of the Transcript has its time.
+- **Timestamps** chooses whether each line of the Transcript has its time. It is on the
+  first time.
+- **Detect Speakers** labels each line with [who says it](#speakers). It is off the first
+  time, and makes a Transcription take several times as long.
 
-It starts out as you chose it last, and on the first time. **Transcribe** saves the
+They start out as you chose them last. **Transcribe** saves the
 Recording and starts. **Cancel**, or swiping the sheet down, saves nothing. Tamlil keeps
 its own copy, so the original can be moved or deleted.
 
@@ -111,8 +117,31 @@ A bar at the bottom of a Transcript has what can be done with it:
 - **Copy** puts the text on the clipboard, and **Share** hands it to the system share
   sheet, with one Segment per line. With timestamps shown, each line starts with its
   time in brackets, such as `[0:03]`.
-- **Text Options** (the letters) shows or hides the timestamps, for this Entry alone,
-  and sets the **Text Size** of every Transcript, on top of the phone's own.
+- **Text Options** (the letters) shows or hides the timestamps and, if there are any, the
+  [Speakers](#speakers), for this Entry alone, and sets the **Text Size** of every
+  Transcript, on top of the phone's own.
+
+### Speakers
+
+With **Detect Speakers** on, each line of the Transcript begins with the Speaker who talks for
+most of it, such as **דובר 1:**. Speakers are numbered by the first line each one has. A
+Recording with one Speaker is labelled too. The labels are in Hebrew, so that a line reads
+from right to left wherever you paste it, and **Copy** and **Share** give them as they are on
+the screen: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without timestamps. Several people who
+talk with no pause between them can be in one line, which then has one label.
+
+The text comes first. It is saved as soon as it is recognized, and you can read, copy, share,
+search and summarize it while Speakers are being detected. One bar shows how far both are
+together, and the next Recording starts when both are done. **Cancel Speaker Detection**, above
+the text, stops it and keeps the text.
+
+If it fails, or is interrupted because Tamlil was closed or the system ended it, the text stays
+and the page says "Speakers couldn't be detected". That Recording is not searched for Speakers
+again by itself.
+
+**Speakers**, in **Text Options**, hides the labels and shows them again. Below the last line
+stands which models detected the Speakers. All of it is kept with the Transcript, which itself
+never changes ([ADR 0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
 
 ### Searching
 
@@ -144,7 +173,7 @@ Both searches follow the same rules:
   it across lines. In a Summary the phrase has to be in one line.
 - Punctuation, vowel points and upper or lower case make no difference, a hyphen is the
   same as a space, and a final letter is the same as its ordinary form.
-- In a Transcript only what was said is searched, and not the timestamps.
+- In a Transcript only what was said is searched, and not the timestamps or the Speakers.
 
 ### Renaming, deleting and doing several at once
 
@@ -169,7 +198,8 @@ Transcriptions carry on when you switch to another app or lock the phone, until
 every Recording has had its turn. The system shows their progress meanwhile, with a
 way to cancel. It may also end them early, for instance when resources run
 short, and does not tell Tamlil which of the two happened. Either way the Recording
-being transcribed is marked as interrupted, and those waiting continue when you
+being transcribed is marked as interrupted, or keeps its text without
+[Speakers](#speakers) if only those were missing, and those waiting continue when you
 open Tamlil again. If the system declines to run Tamlil in the background at
 all, Transcriptions run while the app is open. Closing Tamlil in the app
 switcher stops them.
@@ -219,11 +249,12 @@ search or have a Tag picked, and a search does not look through it. Such a Recor
 Folder and no Tags, and cannot be renamed. **Select** and **Select All** leave it out.
 
 - To save it, tap **Save to Library** on its page, the blue button at the bottom. It becomes
-  an Entry on the main page, dated now, with its audio, its Transcript and its
-  [Summary](#summaries), and nothing is transcribed again. The page stays open where you are,
-  as that of the Entry. Beside **Summary** or **Cancel Transcription** there is only room for
-  the first word of the button's name. A Recording with no speech in it can be saved too. If
-  the phone is too full, a notice says so and the Recording stays unsaved.
+  an Entry on the main page, dated now, with its audio, its Transcript with its
+  [Speakers](#speakers) and its [Summary](#summaries), and nothing is transcribed again.
+  The page stays open where you are, as that of the Entry. Beside **Summary** or
+  **Cancel Transcription** there is only room for the first word of the button's name. A
+  Recording with no speech in it can be saved too. If the phone is too full, a notice says so
+  and the Recording stays unsaved.
 - You need not wait for the Transcript to save it. One that is waiting keeps its place, and
   one that is being transcribed goes on in the Entry, with its progress.
   One that failed, was cancelled or was interrupted becomes an Entry in that state, for you
@@ -251,7 +282,8 @@ it and nothing is listed: free some space, and share it again.
 
 **About**, in the menu at the top of the Library and of every Folder, credits the speech
 model and links to its page, as the model's CC-BY-4.0 licence requires, and says whether it
-is loaded. It does the same for the [summary model](#summaries) that is in use, and says
+is loaded. It credits the two models that detect [Speakers](#speakers), as their licences
+require, and does the same for the [summary model](#summaries) that is in use, and says
 whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
 [Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
@@ -454,7 +486,7 @@ the piece in hand is done, ahead of every Recording that is waiting in the app.
 A shortcut hands it a Recording and receives the Transcript as text. **Include
 Timestamps**, on by default, chooses between the timestamped lines the screen
 shows and the same lines without the prefix. It does not follow the options
-chosen in the app.
+chosen in the app, and has no Speakers.
 
 Stopping the shortcut cancels the Transcription. A Recording with no speech
 in it yields empty text; one that cannot be read fails the Action with "This
@@ -500,17 +532,18 @@ thin app on top:
 | --- | --- | --- |
 | `TamlilCore` | Everything that needs no speech engine | `swift test` on the Mac |
 | `TamlilEngine` | The only code that imports sherpa-onnx and llama.cpp (iOS only) | The simulator |
-| `Tamlil` (app) | The screens, and the bundled model | The simulator |
+| `Tamlil` (app) | The screens, and the bundled models | The simulator |
 
 ```sh
 # Core, on the Mac, no simulator needed
 (cd TamlilKit && swift test --no-parallel)
 
 # Engine and app, on the simulator: proves that unusable model files are
-# refused, that the engine loads the model bundled into the app, and that the
+# refused, that the engine loads the models bundled into the app, that the
 # reference Recording in `fixtures` is transcribed to within a word-error
-# tolerance of its expected Transcript. Fails unless the model has been
-# fetched.
+# tolerance of its expected Transcript, and that the Speakers of the scripted
+# conversation there are told apart, within a tolerance too. Fails unless the
+# models have been fetched.
 xcodebuild test -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```

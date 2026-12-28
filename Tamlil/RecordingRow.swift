@@ -115,21 +115,28 @@ struct RecordingRow: View {
     }
   }
 
-  /// Show where the Transcription stands, which is `text`, beside its symbol.
+  /// Show where the Transcription or the Speaker Detection stands, which is `text`, beside its
+  /// symbol.
   private func state(_ text: String) -> some View {
     HStack(spacing: Theme.Distance.besideIcon) {
-      if let symbol = recording.state.symbol {
+      if let symbol {
         Image(systemName: symbol)
           .accessibilityHidden(true)
       }
       // The violet band says that it is running, and the percentage is what changes.
-      Text(recording.state == .transcribing ? recording.progressText : text)
+      Text(recording.isRunning ? recording.progressText : text)
         .lineLimit(isStacked ? nil : 1)
         .accessibilityLabel(text)
     }
     .font(Theme.Style.state)
-    .foregroundStyle(recording.state.color ?? quiet)
+    .foregroundStyle((recording.isRunning ? Theme.violet : recording.state.color) ?? quiet)
     .layoutPriority(1)
+  }
+
+  /// The symbol for that.
+  private var symbol: String? {
+    if recording.isRunning { return recording.state == .transcribing ? "waveform" : "person.2" }
+    return recording.state.symbol
   }
 
   /// The colour of what is said about its Summary.

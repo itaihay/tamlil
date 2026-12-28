@@ -6,15 +6,15 @@ import UIKit
 /// taking it out of the app in the bar at the bottom, with room beside them for whatever
 /// else can be done.
 ///
-/// Copy and Share give the lines that are on screen, with or without timestamps as they
-/// are there, but with each time in brackets at the start of its line. While a search is on,
+/// Copy and Share give the lines that are on screen, with or without timestamps and Speakers as
+/// they are there, but with each time in brackets at the start of its line. While a search is on,
 /// its field and arrows are there instead of that bar.
 ///
 /// Playing can start from any line. While the Recording is playing or paused, the
 /// line being heard is marked, and while it plays the text follows it: it scrolls
 /// to keep that line in view. Scrolling by hand, searching and selecting text end
 /// that at once, and only the person's asking for it starts it again.
-struct TranscriptView<Heading: View, Actions: View>: View {
+struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
 
@@ -24,7 +24,9 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// What goes below the name in the bar, if anything has to stay in sight.
   var subtitle = ""
 
-  let transcript: Transcript
+  /// The lines of the Transcript, with their Speakers if those are to be shown.
+  let lines: [SpokenLine]
+
   let player: Player
 
   /// The Recording it was made from, and where the audio of that is.
@@ -32,6 +34,13 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   let file: URL
 
   let includesTimestamps: Bool
+
+  /// Whether the `lines` have their Speakers, or `nil` if those are not known and there is
+  /// nothing to show or hide.
+  let includesSpeakers: Bool?
+
+  /// Which models told the Speakers apart, if they are shown.
+  let speakerCredit: String?
 
   /// The words to search for from the start, if the person came here from a
   /// search that found them in this Transcript.
@@ -45,11 +54,17 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// are to be included from then on.
   let includeTimestamps: (Bool) -> Void
 
+  /// The same for the Speakers.
+  let includeSpeakers: (Bool) -> Void
+
   /// Whether there is anything among the `actions`. Copy and Share are symbols alone then.
   let hasActions: Bool
 
   /// What the page begins with, most often a `RecordingHeading`.
   @ViewBuilder let heading: Heading
+
+  /// What else concerns the whole Recording, below its player, or nothing.
+  @ViewBuilder let underHeading: UnderHeading
 
   /// What else can be done with it, before Copy and Share, if `hasActions`. It is offered
   /// even when no speech was found and there is no text to take.
@@ -76,7 +91,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
-  /// Whether the text is set so large that a Segment may be taller than the page.
+  /// Whether the text is set so large that a line may be taller than the page.
   private var isLarge: Bool {
     typeSize.isAccessibilitySize || (textSize?.size.scale ?? 1) > 1
   }
@@ -87,7 +102,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   private var followingAnchor: UnitPoint { isLarge ? .top : UnitPoint(x: 0.5, y: 0.25) }
 
   var body: some View {
-    if transcript.segments.isEmpty {
+    if lines.isEmpty {
       page {
         EmptyPage(
           title: "No speech found", symbol: "waveform.slash",
@@ -108,7 +123,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
           if phase == .interacting { isFollowing = false }
         }
         .background {
-          HeardLineReader(player: player, recording: recording, segments: transcript.segments) {
+          HeardLineReader(player: player, recording: recording, lines: lines) {
             heard.index = $0
             followLineHeard()
           }
@@ -120,7 +135,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
           ToolbarItem(placement: .primaryAction) {
             Button("Search", systemImage: "magnifyingglass") {
               if search == nil {
-                search = TranscriptSearch(transcript, typed: "")
+                search = TranscriptSearch(lines, typed: "")
               } else {
                 isTyping = true
               }
@@ -162,19 +177,18 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     ) {
       heading
     } underHeading: {
-      EmptyView()
+      underHeading
     } content: {
       content()
     }
   }
 
-  /// The Transcript, one paragraph per Segment.
-  private var paragraphs: some View {
-    ForEach(transcript.segments.indices, id: \.self) { index in
+  /// The Transcript, one paragraph per line, and below it who told its Speakers apart.
+  @ViewBuilder private var paragraphs: some View {
+    ForEach(lines.indices, id: \.self) { index in
       TranscriptLine(
-        segment: transcript.segments[index], index: index,
-        includesTimestamp: includesTimestamps,
-        latestTime: transcript.segments.last?.startText,
+        line: lines[index], index: index, includesTimestamp: includesTimestamps,
+        latestTime: lines.last?.startText,
         highlights: search?.highlights(in: index) ?? TranscriptSearch.Highlights(),
         heard: heard
       ) {
@@ -184,12 +198,18 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         isFollowing = false
       }
     }
+    if let speakerCredit {
+      Text(speakerCredit)
+        .font(Theme.Style.small)
+        .foregroundStyle(Theme.ink3)
+        .padding(.top, Theme.Distance.close)
+    }
   }
 
   /// Decide what is shown first, or what is on coming back from a screen that was opened
   /// above this one.
   private func open() {
-    heard.index = player.index(heardIn: transcript.segments, of: recording)
+    heard.index = player.index(heardIn: lines, of: recording)
     let isPlaying = player.isPlaying(recording)
     guard !hasOpened else {
       if search == nil, isPlaying { showLineHeard() }
@@ -198,7 +218,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     hasOpened = true
     if let openingWords {
       isFollowing = false
-      search = TranscriptSearch(transcript, typed: openingWords)
+      search = TranscriptSearch(lines, typed: openingWords)
       showCurrentMatch(animated: false)
     } else if isPlaying {
       // The first is for the page not to scroll by itself. Follow Along is there for that.
@@ -210,13 +230,13 @@ struct TranscriptView<Heading: View, Actions: View>: View {
 
   /// Whether to offer Follow Along, which is while the text could follow and does not.
   private var offersToFollow: Bool {
-    !transcript.segments.isEmpty && !isFollowing && player.isPlaying(recording)
+    !lines.isEmpty && !isFollowing && player.isPlaying(recording)
   }
 
   /// Play from the start of the line at `index`, whatever is playing now, and
   /// follow from there.
   private func play(from index: Int) {
-    player.play(recording, in: file, from: transcript.segments[index].start)
+    player.play(recording, in: file, from: lines[index].start)
     follow()
   }
 
@@ -244,7 +264,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
       isFollowing = false
       return
     }
-    let line = player.index(heardIn: transcript.segments, of: recording) ?? 0
+    let line = player.index(heardIn: lines, of: recording) ?? 0
     withAnimation(animated && !reducesMotion && isNear(line) ? .default : nil) {
       if line == 0, !isLarge {
         // Together with the heading and the player, which are right above it.
@@ -259,7 +279,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// glide there. In hours of text, gliding past everything between takes seconds.
   private func isNear(_ index: Int) -> Bool {
     // Above the first line there is none to go by.
-    let start = position.edge == .bottom ? transcript.segments.count - 1 : 0
+    let start = position.edge == .bottom ? lines.count - 1 : 0
     return abs(index - (position.viewID(type: Int.self) ?? start)) <= 30
   }
 
@@ -291,15 +311,13 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// What the bar offers, in words too where there is room.
   @ViewBuilder private var barButtons: some View {
     actions
-    CopyButton(
-      transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
-    ShareButton(
-      transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
+    CopyButton(lines: lines, includesTimestamps: includesTimestamps, hasWords: !hasActions)
+    ShareButton(lines: lines, includesTimestamps: includesTimestamps, hasWords: !hasActions)
     textOptions
   }
 
-  /// Offer how the text is shown: the timestamps of this Transcript, and the size of
-  /// every Transcript.
+  /// Offer how the text is shown: the timestamps and the Speakers of this Transcript, and the
+  /// size of every Transcript.
   private var textOptions: some View {
     Menu {
       Toggle(
@@ -309,6 +327,15 @@ struct TranscriptView<Heading: View, Actions: View>: View {
         } set: {
           includeTimestamps($0)
         })
+      if let includesSpeakers {
+        Toggle(
+          "Speakers",
+          isOn: Binding {
+            includesSpeakers
+          } set: {
+            includeSpeakers($0)
+          })
+      }
       if let textSize {
         // A list of the sizes and not a smaller and a larger A, so that the one that is
         // on is seen, and heard. Not a `Picker`, which leaves out what the list is of.
@@ -340,10 +367,10 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     guard let search, let summary = search.summary else { return }
     var announcement = AttributedString(summary)
     if let start = search.currentStart {
-      let text = transcript.segments[start.segment].text
-      let glides = animated && !reducesMotion && isNear(start.segment)
+      let text = lines[start.line].text
+      let glides = animated && !reducesMotion && isNear(start.line)
       withAnimation(glides ? .default : nil) {
-        position.scrollTo(id: start.segment, anchor: anchor(for: start.index, in: text))
+        position.scrollTo(id: start.line, anchor: anchor(for: start.index, in: text))
       }
       announcement += AttributedString(". \(text)")
     }
@@ -353,7 +380,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     AccessibilityNotification.Announcement(announcement).post()
   }
 
-  /// Return which point of a Segment with this `text` to bring to the same point of the
+  /// Return which point of a line with this `text` to bring to the same point of the
   /// page, for the Match that begins at `index` to be in view.
   ///
   /// That is the middle, unless the text is set so large that a Segment may be taller
@@ -372,7 +399,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
 /// page is looked at again with every line that is heard and every Match. In there, the text
 /// of a Recording of hours would be written out anew each time.
 private struct CopyButton: View {
-  let transcript: Transcript
+  let lines: [SpokenLine]
   let includesTimestamps: Bool
 
   /// Whether there is room for its name beside its symbol.
@@ -380,7 +407,7 @@ private struct CopyButton: View {
 
   var body: some View {
     Button {
-      UIPasteboard.general.string = transcript.text(includingTimestamps: includesTimestamps)
+      UIPasteboard.general.string = lines.text(includingTimestamps: includesTimestamps)
       // Nothing else tells VoiceOver that it was done.
       AccessibilityNotification.Announcement("Copied").post()
     } label: {
@@ -391,14 +418,14 @@ private struct CopyButton: View {
 
 /// Share the text of a Transcript as it is on screen.
 private struct ShareButton: View {
-  let transcript: Transcript
+  let lines: [SpokenLine]
   let includesTimestamps: Bool
 
   /// Whether there is room for its name beside its symbol.
   let hasWords: Bool
 
   var body: some View {
-    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+    ShareLink(item: lines.text(includingTimestamps: includesTimestamps)) {
       TakeOutLabel(title: "Share", symbol: "square.and.arrow.up", hasWords: hasWords)
     }
   }
@@ -427,14 +454,14 @@ private struct TakeOutLabel: View {
 private struct HeardLineReader: View {
   let player: Player
   let recording: PlayableRecording
-  let segments: [Segment]
+  let lines: [SpokenLine]
 
   /// Called with the line that is heard from now on, if any.
   let change: (Int?) -> Void
 
   var body: some View {
     Color.clear
-      .onChange(of: player.index(heardIn: segments, of: recording)) { _, line in
+      .onChange(of: player.index(heardIn: lines, of: recording)) { _, line in
         change(line)
       }
   }

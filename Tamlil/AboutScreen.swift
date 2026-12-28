@@ -69,6 +69,14 @@ struct AboutScreen: View {
       model(
         "Speech model", credit: .speechModel, status: loader.status.label,
         symbol: loader.status.symbol, isFailure: loader.status == .failed)
+      Section {
+        link(to: .segmentationModel)
+        link(to: .embeddingModel)
+      } header: {
+        Text("Speaker models")
+          .foregroundStyle(Theme.ink2)
+      }
+      .sheetCells()
       model(
         "Summary model", credit: SummaryModelOption.option(for: summaryModel.model.id).credit,
         status: summaryModel.state.label, symbol: summaryModel.state.symbol,
@@ -103,20 +111,25 @@ struct AboutScreen: View {
     _ title: String, credit: ModelCredit, status: String, symbol: String, isFailure: Bool
   ) -> some View {
     Section {
-      Link(destination: credit.page) {
-        HStack(spacing: Theme.Distance.besideText) {
-          lines(credit.name, detail: credit.licence)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          leavesTheApp
-        }
-      }
-      .accessibilityHint("Opens the model's page")
+      link(to: credit)
       row(status: status, symbol: symbol, isFailure: isFailure)
     } header: {
       Text(title)
         .foregroundStyle(Theme.ink2)
     }
     .sheetCells()
+  }
+
+  /// Name a model and its licence, and lead to its page.
+  private func link(to credit: ModelCredit) -> some View {
+    Link(destination: credit.page) {
+      HStack(spacing: Theme.Distance.besideText) {
+        lines(credit.name, detail: credit.licence)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        leavesTheApp
+      }
+    }
+    .accessibilityHint("Opens the model's page")
   }
 
   /// Say how a model stands.

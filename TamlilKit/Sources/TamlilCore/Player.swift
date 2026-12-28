@@ -164,11 +164,11 @@ public final class Player {
   /// Return where in `recording` playing goes on, in seconds from its start.
   public func place(in recording: PlayableRecording) -> TimeInterval { places[recording] ?? 0 }
 
-  /// Return which of `segments`, the lines a screen shows of `recording`, is heard,
+  /// Return which of `lines`, the ones a screen shows of `recording`, is heard,
   /// or `nil` before the first of them and while `recording` is neither playing nor
   /// paused. A paused one keeps its line, since that is where it goes on.
-  public func index(heardIn segments: [Segment], of recording: PlayableRecording) -> Int? {
-    recording == current ? segments.index(heardAt: place(in: recording)) : nil
+  public func index(heardIn lines: [some Timed], of recording: PlayableRecording) -> Int? {
+    recording == current ? lines.index(heardAt: place(in: recording)) : nil
   }
 
   /// Return how long `recording` is, or `nil` until that is known.

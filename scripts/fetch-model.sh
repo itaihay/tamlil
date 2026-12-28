@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# Fetch the speech model that the app bundles.
+# Fetch the models that the app bundles: the speech model, and the two that tell Speakers
+# apart.
 #
 # The model files are too large to commit, so every checkout obtains them
-# here: each file is downloaded from one pinned Hugging Face commit and is
+# here: each file is downloaded from a pinned Hugging Face commit and is
 # only moved into place once its SHA-256 matches the value recorded below.
 # A file that is already in place and matches is left alone, so the script
 # is cheap to run again.
@@ -12,19 +13,37 @@ set -euo pipefail
 
 readonly REPOSITORY="ivrit-ai/zipformer2-66m-streaming-he"
 readonly REVISION="ee769a2a13b887f91572eec349458bfb0fe79e7a"
-readonly SOURCE="https://huggingface.co/${REPOSITORY}/resolve/${REVISION}/sherpa-onnx"
+
+# pyannote segmentation 3.0, which finds where somebody speaks and where the voice changes.
+readonly SEGMENTATION_REPOSITORY="csukuangfj/sherpa-onnx-pyannote-segmentation-3-0"
+readonly SEGMENTATION_REVISION="9403a6902bb58e3d5ae8c7e77c3422de279db2e0"
+
+# A collection of voice models, of which the app has WeSpeaker ResNet34. It tells one voice
+# from another.
+readonly EMBEDDING_REPOSITORY="csukuangfj/speaker-embedding-models"
+readonly EMBEDDING_REVISION="7829dca2f727a909e19d85983779c16db91a8f98"
 
 # Assigned apart from `readonly`, which would hide a failing `cd` from `set -e`.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 readonly ROOT
 readonly DESTINATION="${ROOT}/Tamlil/Model"
 
-# One "<sha256>  <name>" line per model file.
+readonly HUB="https://huggingface.co"
+readonly SPEECH="${HUB}/${REPOSITORY}/resolve/${REVISION}/sherpa-onnx"
+readonly SEGMENTATION="${HUB}/${SEGMENTATION_REPOSITORY}/resolve/${SEGMENTATION_REVISION}"
+readonly EMBEDDING="${HUB}/${EMBEDDING_REPOSITORY}/resolve/${EMBEDDING_REVISION}"
+
+# One "<sha256>  <name>  <address>" line per file. The build puts all of them in one folder, so
+# each has a name that says what it is. The licence of the segmentation model has to go along
+# with it.
 readonly FILES="\
-6c6febcb74a09435315a1d872a6539f6e7fc2c333533f14c74edc0e85c49ffcd  encoder.int8.onnx
-feb03e7c8aa761593a9284a6fa1e91259be3702de75f630062256c1a59c5a906  decoder.int8.onnx
-1d2c6d8e6dabc5eb52de52e95718e9bdfbffbfe7ead3808fb5ffd74e83bd9cae  joiner.int8.onnx
-e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a  tokens.txt"
+6c6febcb74a09435315a1d872a6539f6e7fc2c333533f14c74edc0e85c49ffcd  encoder.int8.onnx  ${SPEECH}/encoder.int8.onnx
+feb03e7c8aa761593a9284a6fa1e91259be3702de75f630062256c1a59c5a906  decoder.int8.onnx  ${SPEECH}/decoder.int8.onnx
+1d2c6d8e6dabc5eb52de52e95718e9bdfbffbfe7ead3808fb5ffd74e83bd9cae  joiner.int8.onnx  ${SPEECH}/joiner.int8.onnx
+e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a  tokens.txt  ${SPEECH}/tokens.txt
+d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d  speaker-segmentation.int8.onnx  ${SEGMENTATION}/model.int8.onnx
+14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba  speaker-segmentation-LICENSE.txt  ${SEGMENTATION}/LICENSE
+6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  speaker-embedding.onnx  ${EMBEDDING}/wespeaker_en_voxceleb_resnet34.onnx"
 
 # Reduce a file to the one value that the list above is compared against.
 sha256_of() {
@@ -36,7 +55,7 @@ mkdir -p "${DESTINATION}"
 # An interrupted or refused download must not linger beside the model files.
 trap 'rm -f "${DESTINATION}"/*.partial' EXIT
 
-while read -r expected name; do
+while read -r expected name address; do
   target="${DESTINATION}/${name}"
   if [[ -f "${target}" && "$(sha256_of "${target}")" == "${expected}" ]]; then
     echo "${name}: already present"
@@ -45,7 +64,7 @@ while read -r expected name; do
 
   partial="${target}.partial"
   echo "${name}: downloading"
-  curl --fail --location --silent --show-error --retry 3 --output "${partial}" "${SOURCE}/${name}"
+  curl --fail --location --silent --show-error --retry 3 --output "${partial}" "${address}"
 
   actual="$(sha256_of "${partial}")"
   if [[ "${actual}" != "${expected}" ]]; then
@@ -57,4 +76,4 @@ while read -r expected name; do
   mv "${partial}" "${target}"
 done <<< "${FILES}"
 
-echo "The speech model is in ${DESTINATION}"
+echo "The models are in ${DESTINATION}"

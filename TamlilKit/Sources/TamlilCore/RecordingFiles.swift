@@ -24,6 +24,9 @@ protocol RecordingDetails: Codable, Sendable {
 
   var options: TranscriptionOptions { get set }
 
+  /// Where Speaker Detection stands, or `nil` if it has not begun, or was not asked for.
+  var speakers: SpeakerState? { get set }
+
   /// What `Transcript.openingLine` says, or `nil` if that is not known or there is no
   /// Transcript.
   var openingLine: String? { get set }
@@ -34,7 +37,8 @@ protocol RecordingDetails: Codable, Sendable {
 /// Hold what is written to disk of a Recording that was shared and is not listed yet, beside its
 /// audio, for it not to be lost if the app is closed before it is.
 struct ArrivalNote: Codable {
-  static let currentFormat = 1
+  /// 2 added `detectsSpeakers`.
+  static let currentFormat = 2
 
   var formatVersion = currentFormat
   let name: String
@@ -48,6 +52,9 @@ struct ArrivalNote: Codable {
   let order: Int
 
   let includesTimestamps: Bool
+
+  /// Whether its Speakers are to be detected, or `nil` in a note from before that could be.
+  let detectsSpeakers: Bool?
 
   /// Whether a later launch has begun to take it in again. If it is still there after that, it
   /// may be what stopped the app.
@@ -93,6 +100,42 @@ private struct SavedTranscript: Codable {
   let formatVersion: Int
   let model: ModelID
   let segments: [SavedSegment]
+}
+
+/// Hold what is written to disk of one Labelling.
+private struct SavedLabelling: Codable {
+  static let currentFormat = 1
+
+  /// Say that one voice talks from `start` to `end`.
+  struct SavedTurn: Codable {
+    let start: TimeInterval
+    let end: TimeInterval
+    let voice: Int
+  }
+
+  let formatVersion: Int
+
+  /// The speech model of the Transcript it belongs to.
+  let transcriptModel: ModelID
+
+  let segmentationModel: ModelID
+  let embeddingModel: ModelID
+  let turns: [SavedTurn]
+
+  init(_ labelling: Labelling, ofTranscriptBy model: ModelID) {
+    formatVersion = Self.currentFormat
+    transcriptModel = model
+    segmentationModel = labelling.models.segmentation
+    embeddingModel = labelling.models.embedding
+    turns = labelling.turns.map { SavedTurn(start: $0.start, end: $0.end, voice: $0.voice) }
+  }
+
+  /// The Labelling in the form the rest of the app knows it.
+  var labelling: Labelling {
+    Labelling(
+      models: SpeakerModels(segmentation: segmentationModel, embedding: embeddingModel),
+      turns: turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: $0.voice) })
+  }
 }
 
 /// Hold what is written to disk of the Summary of a Recording.
@@ -278,7 +321,7 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
     try finish(id, with: details)
   }
 
-  /// Delete the Recording `id`, with its audio, its Transcripts and its Summary.
+  /// Delete the Recording `id`, with its audio, its Transcripts, their Labellings and its Summary.
   ///
   /// It leaves its place in one move or, when this throws, not at all, so
   /// that no part of it is ever found without the rest. What cannot be deleted
@@ -329,12 +372,44 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// another model made, so that a Transcript stays readable once the app
   /// carries a newer model. Return `nil` when there is none that can be read.
   func transcript(of id: UUID, preferring model: ModelID) -> Transcript? {
+    savedTranscript(of: id, preferring: model)?.transcript
+  }
+
+  /// Read that Transcript, and say which model made it.
+  func savedTranscript(
+    of id: UUID, preferring model: ModelID
+  ) -> (transcript: Transcript, model: ModelID)? {
     let preferred = transcriptFile(by: model, in: folder(of: id))
     let others =
       (try? FileManager.default.contentsOfDirectory(
         at: preferred.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
     let candidates = [preferred] + others.sorted { $0.path < $1.path }
     return candidates.lazy.compactMap { try? Self.readTranscript(from: $0) }.first
+  }
+
+  /// Save `labelling` as what its models heard in the Recording `id`, for the Transcript that
+  /// `model` made of it, in place of any they heard before.
+  func write(_ labelling: Labelling, ofTranscriptBy model: ModelID, of id: UUID) throws {
+    let file = labellingFile(by: labelling.models, ofTranscriptBy: model, in: folder(of: id))
+    try FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONEncoder().encode(SavedLabelling(labelling, ofTranscriptBy: model))
+      .write(to: file, options: .atomic)
+  }
+
+  /// Read the Labelling of the Transcript that `model` made of the Recording `id`, by the speaker
+  /// `models` or else by others. Return `nil` when there is none that can be read.
+  func labelling(
+    of id: UUID, preferring models: SpeakerModels?, ofTranscriptBy model: ModelID
+  ) -> Labelling? {
+    let folder = folder(of: id)
+    let preferred = models.map { labellingFile(by: $0, ofTranscriptBy: model, in: folder) }
+    let others =
+      FileManager.default.enumerator(
+        at: labellings(ofTranscriptBy: model, in: folder), includingPropertiesForKeys: nil)?
+      .compactMap { $0 as? URL }.filter { $0.pathExtension == "json" } ?? []
+    let candidates = [preferred].compactMap(\.self) + others.sorted { $0.path < $1.path }
+    return candidates.lazy.compactMap { try? Self.readLabelling(from: $0) }.first
   }
 
   /// Return the opening line of the Transcript that `transcript(of:preferring:)` reads,
@@ -375,10 +450,18 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// main actor.
   func digest(of file: URL) async throws -> String { try sha256(of: file) }
 
-  private static func readTranscript(from file: URL) throws -> Transcript {
+  private static func readTranscript(
+    from file: URL
+  ) throws -> (transcript: Transcript, model: ModelID) {
     let saved = try JSONDecoder().decode(SavedTranscript.self, from: Data(contentsOf: file))
     guard saved.formatVersion <= SavedTranscript.currentFormat else { throw UnknownFormat() }
-    return Transcript(segments: saved.segments.map(\.segment))
+    return (Transcript(segments: saved.segments.map(\.segment)), saved.model)
+  }
+
+  private static func readLabelling(from file: URL) throws -> Labelling {
+    let saved = try JSONDecoder().decode(SavedLabelling.self, from: Data(contentsOf: file))
+    guard saved.formatVersion <= SavedLabelling.currentFormat else { throw UnknownFormat() }
+    return saved.labelling
   }
 
   private static var detailsName: String { "details.json" }
@@ -408,9 +491,28 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// Name the file after the model, which is what keeps a Recording from ever
   /// holding two Transcripts by the same one.
   private func transcriptFile(by model: ModelID, in folder: URL) -> URL {
-    let name = [model.repository, model.commit, model.variant].joined(separator: "@")
+    folder.appending(path: "Transcripts", directoryHint: .isDirectory)
+      .appending(path: "\(Self.fileName(for: model)).json")
+  }
+
+  /// Return the directory of what was heard in the Recording for the Transcript by `model`.
+  private func labellings(ofTranscriptBy model: ModelID, in folder: URL) -> URL {
+    folder.appending(path: "Labellings", directoryHint: .isDirectory)
+      .appending(path: Self.fileName(for: model), directoryHint: .isDirectory)
+  }
+
+  /// Name the file after all three models, which is what keeps a Transcript from ever holding two
+  /// Labellings by the same pair. Together they would be too long for one name.
+  private func labellingFile(
+    by models: SpeakerModels, ofTranscriptBy model: ModelID, in folder: URL
+  ) -> URL {
+    labellings(ofTranscriptBy: model, in: folder)
+      .appending(path: Self.fileName(for: models.segmentation), directoryHint: .isDirectory)
+      .appending(path: "\(Self.fileName(for: models.embedding)).json")
+  }
+
+  private static func fileName(for model: ModelID) -> String {
+    [model.repository, model.commit, model.variant].joined(separator: "@")
       .replacingOccurrences(of: "/", with: "--")
-    return folder.appending(path: "Transcripts", directoryHint: .isDirectory)
-      .appending(path: "\(name).json")
   }
 }

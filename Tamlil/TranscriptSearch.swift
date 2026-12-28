@@ -4,7 +4,7 @@ import TamlilCore
 /// Hold the search that is on in an open Transcript: what was typed, the
 /// Matches, and which of them the person has got to.
 struct TranscriptSearch {
-  /// What a search does to one Segment: the parts to highlight, and which of
+  /// What a search does to one line: the parts to highlight, and which of
   /// them belongs to the current Match, if any.
   struct Highlights: Equatable {
     var ranges: [Range<String.Index>] = []
@@ -18,27 +18,27 @@ struct TranscriptSearch {
     }
   }
 
-  private let transcript: SearchableTranscript
+  private let text: SearchableTranscript
   private var isBlank = true
   private var matches: [Match] = []
   private var current = 0
 
-  /// The parts to highlight in each Segment that has any, along with the place
+  /// The parts to highlight in each line that has any, along with the place
   /// among `matches` of the Match each belongs to.
   private var parts: [Int: [(range: Range<String.Index>, match: Int)]] = [:]
 
-  /// Start searching `transcript` for what was `typed`, which may be nothing
-  /// yet.
-  init(_ transcript: Transcript, typed: String) {
-    self.transcript = SearchableTranscript(transcript)
+  /// Start searching the `lines` of a Transcript for what was `typed`, which may
+  /// be nothing yet.
+  init(_ lines: [SpokenLine], typed: String) {
+    text = SearchableTranscript(lines)
     self.typed = typed
     findMatches()
   }
 
   var hasMatches: Bool { !matches.isEmpty }
 
-  /// Where the current Match begins: in which Segment, and at which letter of it.
-  var currentStart: (segment: Int, index: String.Index)? {
+  /// Where the current Match begins: in which line, and at which letter of it.
+  var currentStart: (line: Int, index: String.Index)? {
     guard hasMatches, let part = matches[current].parts.first else { return nil }
     return (part.segment, part.range.lowerBound)
   }
@@ -57,8 +57,8 @@ struct TranscriptSearch {
     current = (current + steps + matches.count) % matches.count
   }
 
-  func highlights(in segment: Int) -> Highlights {
-    guard let parts = parts[segment] else { return Highlights() }
+  func highlights(in line: Int) -> Highlights {
+    guard let parts = parts[line] else { return Highlights() }
     return Highlights(
       ranges: parts.map(\.range), current: parts.firstIndex { $0.match == current })
   }
@@ -66,7 +66,7 @@ struct TranscriptSearch {
   private mutating func findMatches() {
     let words = SearchWords(typed)
     isBlank = words == nil
-    matches = words.map(transcript.matches) ?? []
+    matches = words.map(text.matches) ?? []
     current = 0
     parts = [:]
     for (index, match) in matches.enumerated() {

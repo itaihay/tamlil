@@ -28,10 +28,29 @@ public protocol LineUpdate: Sendable {
   var fraction: Double { get }
 }
 
-/// One Transcription, which `Line.transcribe(_:_:for:)` returns.
-public typealias Transcription = LineWork<Transcript, TranscriptionUpdate, TranscriptionFailure>
+/// Tell how far a piece of work in the Line is, from wherever it is done.
+struct LineReporter<Update: LineUpdate>: Sendable {
+  /// An update, and who waits until it was passed on, if anybody does.
+  fileprivate typealias Report = (update: Update, taken: CheckedContinuation<Bool, Never>?)
 
-public typealias TranscriptionEnding = LineEnding<Transcript, TranscriptionFailure>
+  fileprivate let reports: AsyncStream<Report>.Continuation
+
+  /// Pass on `update` when the main actor gets to it, unless there is a later one by then.
+  func callAsFunction(_ update: Update) { reports.yield((update, nil)) }
+
+  /// Pass on `update`, and return once whoever follows the work has done with it what there is to
+  /// do, such as saving what it brings. It returns whether the work is still wanted then.
+  ///
+  /// Nothing else may be reported until this returns, which would take the place of it.
+  func callAndWait(_ update: Update) async -> Bool {
+    await withCheckedContinuation { reports.yield((update, $0)) }
+  }
+}
+
+/// One Transcription, which `Line.transcribe(_:_:for:)` returns.
+public typealias Transcription = LineWork<Transcribed, TranscriptionUpdate, TranscriptionFailure>
+
+public typealias TranscriptionEnding = LineEnding<Transcribed, TranscriptionFailure>
 
 /// One Summary being made, which `Line.summarize(_:with:_:for:)` returns. It ends with the
 /// text of the Summary.
@@ -124,7 +143,8 @@ public final class LineWork<
   /// End it as cancelled, at once, or leave it as it is if it has ended.
   ///
   /// If it is running, the next in the Line starts as soon as the engine has let go of it:
-  /// for a Transcription, when the Block in hand is done.
+  /// for a Transcription, when the Block in hand is done, or the Stretch in hand if Speakers are
+  /// being detected.
   public func cancel() {
     end(.cancelled)
   }
@@ -148,14 +168,13 @@ public final class LineWork<
   /// Do the work as `body` does it, unless it was cancelled while it waited, and return
   /// when the engine is free again.
   ///
-  /// `body` is given what to pass each update to, which it may call from anywhere. If it
+  /// `body` is given what to tell each update, which it may do from anywhere. If it
   /// throws, the work ends with what `failure` makes of the error, unless it was cancelled.
   /// `advanced` is told how much of it is done, from 0 to 1, with each update.
   func run(
     failure: (any Error) -> Failure, advanced: (Double) -> Void,
     _ body:
-      @escaping @Sendable (_ report: @escaping @Sendable (Update) -> Void) async throws
-      -> Product
+      @escaping @Sendable (_ report: LineReporter<Update>) async throws -> Product
   ) async {
     guard !hasEnded else { return }
     onStart?()
@@ -163,14 +182,15 @@ public final class LineWork<
 
     // The engine never waits for the main actor to take an update.
     let (updates, reports) = AsyncStream.makeStream(
-      of: Update.self, bufferingPolicy: audience.buffering())
+      of: LineReporter<Update>.Report.self, bufferingPolicy: audience.buffering())
     let task = Task.detached {
       defer { reports.finish() }
-      return try await body { reports.yield($0) }
+      return try await body(LineReporter(reports: reports))
     }
     self.task = task
-    for await update in updates {
+    for await (update, taken) in updates {
       deliver(update)
+      taken?.resume(returning: !hasEnded)
       advanced(update.fraction)
     }
 

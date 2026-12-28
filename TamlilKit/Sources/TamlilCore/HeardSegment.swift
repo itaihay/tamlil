@@ -7,7 +7,15 @@ import Foundation
 /// notices, and far less than two Segments start apart.
 private let earliness: TimeInterval = 0.02
 
-extension RandomAccessCollection where Element == Segment {
+/// What a person hears from a certain time on: a Segment, or a line of a Transcript.
+public protocol Timed {
+  /// Seconds from the start of the Recording.
+  var start: TimeInterval { get }
+}
+
+extension Segment: Timed {}
+
+extension RandomAccessCollection where Element: Timed {
   /// Return the place of the Segment that is heard at `time`, or `nil` if none has
   /// started by then, as before the first and when there are none.
   ///
@@ -15,7 +23,7 @@ extension RandomAccessCollection where Element == Segment {
   /// pause, after the last it is the last, up to the end of the Recording, and
   /// where one starts before another has ended it is the later.
   ///
-  /// These are Segments in the order they start, as a screen shows them. It is
+  /// These are in the order they start, as a screen shows them. It is
   /// quick however many there are, since it is asked many times a second.
   public func index(heardAt time: TimeInterval) -> Index? {
     var (low, high) = (0, count)

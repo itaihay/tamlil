@@ -52,8 +52,10 @@ public struct Entry: KeptRecording, Equatable {
 
   public let state: State
 
-  /// The fraction of the Recording processed so far, from 0 to 1, which means
-  /// something only while the state is `transcribing`.
+  public let speakers: SpeakerState?
+
+  /// How much of its Transcription is done, from 0 to 1, with Speaker Detection if
+  /// that is a part of it. It means something only while `isRunning`.
   public let progress: Double
 
   /// The text recognized so far, which is empty unless the state is
