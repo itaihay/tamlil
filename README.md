@@ -63,10 +63,10 @@ not be loaded, a notice in the Library says so.
 
 ### Adding a file
 
-Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3
-or wav Recording from Files. A sheet over the Library shows its name, length and
-size, the Folder it will be saved in, how many Recordings are ahead of it, if any
-are, and the option for its Transcription:
+Tap **Add** (the plus at the bottom), choose **Add File**, and pick an m4a, mp3,
+wav or opus Recording from Files, such as a voice message downloaded from WhatsApp. A
+sheet over the Library shows its name, length and size, the Folder it will be saved in,
+how many Recordings are ahead of it, if any are, and the option for its Transcription:
 
 - **Timestamps** chooses whether each line of the Transcript has its time.
 
