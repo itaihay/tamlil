@@ -42,18 +42,25 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   @Parameter(title: "Include Timestamps", default: true)
   var includeTimestamps: Bool
 
-  /// Read the Action as a sentence about its Recording, keeping the switch
-  /// below it rather than in the sentence, where it would not read.
+  /// Off in every shortcut that was made before it existed, and whatever the
+  /// person chose in the app.
+  @Parameter(title: "Detect Speakers", default: false)
+  var detectSpeakers: Bool
+
+  /// Read the Action as a sentence about its Recording, keeping the switches
+  /// below it rather than in the sentence, where they would not read.
   static var parameterSummary: some ParameterSummary {
     Summary("Transcribe \(\.$recording)") {
       \.$includeTimestamps
+      \.$detectSpeakers
     }
   }
 
   /// Transcribe the Recording and hand the shortcut its text.
   ///
   /// - Throws: `TranscriptionFailure.interrupted` when the system ends the
-  ///   run before the Transcription has finished;
+  ///   run before the Transcription has finished, also when only the Speakers
+  ///   were still to be detected;
   ///   `TranscriptionFailure.unreadableRecording` when the Recording's audio
   ///   cannot be read; `TranscriptionFailure.modelUnavailable` when the
   ///   speech model will not load; `CancellationError` when the shortcut
@@ -62,6 +69,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     let reporter = TranscriptionProgress(progress)
     let file = recording
     let includingTimestamps = includeTimestamps
+    let detectingSpeakers = detectSpeakers
 
     // Why the run ended, which only the system knows. It says so through the
     // handler below and not through the error the work throws.
@@ -71,7 +79,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
       let text = try await performBackgroundTask {
         // The Line obtains the model, which reads tens of megabytes of weights
         // and on a cold launch from a shortcut is the longest stretch of the run
-        // with nothing to report. It belongs inside the long-running task rather
+        // with nothing of its own to report. It belongs inside the long-running task rather
         // than in the few seconds allowed before one starts.
         let action = await TranscribeRecordingAction(line: SharedLine.line)
         return try await file.withFile(contentType: .audio, allowOpenInPlace: true) {
@@ -82,7 +90,10 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
           defer {
             if isScoped { url.stopAccessingSecurityScopedResource() }
           }
-          return try await action.text(of: url, includingTimestamps: includingTimestamps) {
+          return try await action.text(
+            of: url, includingTimestamps: includingTimestamps,
+            detectingSpeakers: detectingSpeakers
+          ) {
             reporter.record($0)
           }
         }

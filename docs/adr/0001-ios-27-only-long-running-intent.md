@@ -10,5 +10,5 @@ Tamlil's Shortcuts action must run a **Transcription** to completion without ope
 ## Consequences
 
 - Apple documents neither a maximum duration for a long-running intent nor the memory available to one. Both are measured on the phone as part of the initial app; if long Recordings turn out to be cut off, the foreground hand-off above becomes the follow-up.
-- The action must report progress regularly throughout a Transcription, since the system may withdraw the extension from an intent that stops reporting.
+- The action must report progress regularly throughout a Transcription, since the system may withdraw the extension from an intent that stops reporting. The engines say nothing in some of what they do, such as loading a model or first searching a **Stretch** for speech, so an action that has had nothing to report for 10 seconds reports a very small step all the same. An engine that hangs is therefore not ended by the system, but only by stopping the shortcut.
 - Lowering the deployment target later means building the foreground hand-off first.

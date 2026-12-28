@@ -154,4 +154,258 @@ import TamlilCore
     let heard = recognizer.acceptedBlocks.compactMap(\.samples.first).filter { $0 != 0 }
     #expect(heard == [0.1, 0.3, 0.2])
   }
+
+  // MARK: - Speakers
+
+  /// A question and its answer in one Segment, which is what splitting is for, and what is said
+  /// next.
+  private static let conversation = [
+    Segment(
+      start: 0.1, end: 1.6, text: "כמה זמן? שעה.",
+      words: [
+        Word(start: 0.1, text: "כמה"), Word(start: 0.5, text: " זמן?"),
+        Word(start: 1.6, text: " שעה."),
+      ]),
+    Segment(start: 3, end: 3.5, text: "תודה", words: [Word(start: 3, text: "תודה")]),
+  ]
+
+  /// Who says it: one person asks and thanks, and another answers.
+  private static let turns = [
+    SpeakerTurn(start: 0, end: 1, voice: 1), SpeakerTurn(start: 1.4, end: 2.5, voice: 0),
+    SpeakerTurn(start: 2.9, end: 4, voice: 1),
+  ]
+
+  /// Return a Line in which the conversation is heard, and its Speakers by `speakers`.
+  private func line(
+    with speakers: FakeSpeakers?, holdingFirstBlock: Bool = false
+  ) async -> (line: Line<FakeRecognizer>, recognizer: FakeRecognizer) {
+    let recognizer = FakeRecognizer(
+      hearing: Self.conversation, holdingFirstBlock: holdingFirstBlock)
+    return (await Line(speakers: speakers) { Transcriber(recognizer: recognizer) }, recognizer)
+  }
+
+  /// Write a Recording of `seconds`, a Block for each.
+  private func recording(seconds: Double = 4) throws -> URL {
+    try writeRecording(
+      channels: [tone(frequency: 440, seconds: seconds, sampleRate: 16_000)], sampleRate: 16_000)
+  }
+
+  /// Wait until `isSo`, or give up.
+  private func wait(
+    _ location: SourceLocation = #_sourceLocation, until isSo: () async -> Bool
+  ) async throws {
+    for _ in 0..<400 {
+      if await isSo() { return }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    Issue.record("It never came about.", sourceLocation: location)
+  }
+
+  /// Guard both switches together: the lines are led by their Speakers and split between them, as
+  /// on the screen, with their times or without.
+  @Test(arguments: [
+    (true, "[0:00] דובר 1: כמה זמן?\n[0:01] דובר 2: שעה.\n[0:03] דובר 1: תודה"),
+    (false, "דובר 1: כמה זמן?\nדובר 2: שעה.\nדובר 1: תודה"),
+  ])
+  func labelsTheLinesWithTheirSpeakers(
+    _ includingTimestamps: Bool, _ expected: String
+  ) async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+
+    let text = try await TranscribeRecordingAction(
+      line: line(with: FakeSpeakers(hearing: Self.turns)).line
+    )
+    .text(of: recording, includingTimestamps: includingTimestamps, detectingSpeakers: true)
+
+    #expect(text == expected)
+  }
+
+  /// Guard the shortcuts there are already: without the switch nobody is looked for, and the lines
+  /// are the Segments.
+  @Test func looksForNoSpeakersUnlessAsked() async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let speakers = FakeSpeakers(hearing: Self.turns)
+
+    let text = try await TranscribeRecordingAction(line: line(with: speakers).line)
+      .text(of: recording, includingTimestamps: true)
+
+    #expect(text == "[0:00] כמה זמן? שעה.\n[0:03] תודה")
+    #expect(speakers.requests.isEmpty)
+  }
+
+  /// Guard the text against the Speakers: if their models fail or can't be loaded, hear nobody, or
+  /// are not there at all, the shortcut gets the text as it is without them.
+  @Test(arguments: [FakeSpeakers(failing: true), FakeSpeakers(), nil])
+  func returnsTheTextAloneWhenSpeakersCannotBeDetected(_ speakers: FakeSpeakers?) async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+
+    let text = try await TranscribeRecordingAction(line: line(with: speakers).line)
+      .text(of: recording, includingTimestamps: true, detectingSpeakers: true)
+
+    #expect(text == "[0:00] כמה זמן? שעה.\n[0:03] תודה")
+  }
+
+  /// Guard one account of both parts (ADR 0001): it goes on through the Speaker Detection, never
+  /// goes back, and is at the whole only at the end.
+  @Test func reportsProgressThroughoutBothParts() async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let speakers = FakeSpeakers(hearing: Self.turns, reporting: [0.25, 0.5, 1])
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
+
+    _ = try await TranscribeRecordingAction(line: line(with: speakers).line)
+      .text(of: recording, includingTimestamps: true, detectingSpeakers: true) { fraction in
+        reported.withLock { $0.append(fraction) }
+      }
+
+    let fractions = reported.withLock { $0 }
+    // Four Blocks, the start of the detection, and what the engine says.
+    #expect(fractions.count == 8)
+    #expect(fractions == fractions.sorted())
+    #expect(fractions.firstIndex(of: 1) == 7)
+  }
+
+  /// Guard a shortcut that is stopped, or a run that the system ends, while Speakers are being
+  /// detected: it gives no text, though that is there, and the next in the Line has its turn once
+  /// the Stretch in hand is done. The next Stretch is never searched.
+  @Test(arguments: [false, true])
+  func givesNoTextWhenItIsStoppedWhileDetectingSpeakers(_ fails: Bool) async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let speakers = FakeSpeakers(hearing: Self.turns, failing: fails, holding: true)
+    let recognizer = FakeRecognizer(hearing: Self.conversation)
+    let line = await Line(speakers: speakers, stretchLength: 1) {
+      Transcriber(recognizer: recognizer)
+    }
+    let run = Task {
+      try await TranscribeRecordingAction(line: line)
+        .text(of: recording, includingTimestamps: true, detectingSpeakers: true)
+    }
+    try await wait { speakers.searches.count == 1 }
+
+    run.cancel()
+
+    await #expect(throws: CancellationError.self) { try await run.value }
+    let next = await line.transcribe(recording, .atEnd, for: .shortcut)
+    speakers.letThrough()
+    guard case .finished = await next.ending else {
+      Issue.record("The next in the Line did not have its turn.")
+      return
+    }
+    #expect(speakers.searches.count == 1)
+  }
+
+  /// Guard ADR 0003: nothing of it is in the Library that shares the Line, nor on its disk.
+  @Test func savesNothing() async throws {
+    let recording = try recording()
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { for file in [recording, root] { try? FileManager.default.removeItem(at: file) } }
+    let line = await line(with: FakeSpeakers(hearing: Self.turns)).line
+    let library = await Library(
+      directory: root, model: ModelID(repository: "owner/model", commit: "1", variant: "int8"),
+      line: line)
+    let before = try? FileManager.default.subpathsOfDirectory(atPath: root.path)
+
+    _ = try await TranscribeRecordingAction(line: line)
+      .text(of: recording, includingTimestamps: true, detectingSpeakers: true)
+
+    #expect(await library.isEmpty)
+    #expect((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) == before)
+  }
+
+  // MARK: - When nothing moves
+
+  /// Guard the longest silence of all, in which the engine first searches a Stretch for speech: the
+  /// system hears from the Action all the same, further each time, and never of the whole.
+  @Test func reportsWhileTheEngineIsSilent() async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let speakers = FakeSpeakers(hearing: Self.turns, reporting: [0.5], holding: true)
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
+    let action = TranscribeRecordingAction(
+      line: await line(with: speakers).line, longestSilence: .milliseconds(10))
+    let run = Task {
+      try await action.text(
+        of: recording, includingTimestamps: true, detectingSpeakers: true
+      ) { fraction in
+        reported.withLock { $0.append(fraction) }
+      }
+    }
+    try await wait { speakers.searches.count == 1 }
+    let before = reported.withLock { $0.count }
+    try await wait { reported.withLock { $0.count } >= before + 5 }
+
+    let silent = reported.withLock { $0 }.suffix(4)
+    #expect(Set(silent).count == 4)
+    #expect(silent.allSatisfy { $0 < 1 })
+    speakers.letThrough()
+    _ = try await run.value
+    let fractions = reported.withLock { $0 }
+    #expect(fractions == fractions.sorted())
+  }
+
+  /// Guard the same silence of what a screen asked for, which the system would end in the
+  /// background: its task moves on all the same, and never to the end.
+  @MainActor @Test func movesTheBackgroundTaskWhileTheEngineIsSilent() async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let scheduler = FakeScheduler()
+    let recognizer = FakeRecognizer(hearing: Self.conversation)
+    let speakers = FakeSpeakers(hearing: Self.turns, reporting: [0.5], holding: true)
+    let line = Line(scheduler: scheduler, speakers: speakers, longestSilence: .milliseconds(10)) {
+      Transcriber(recognizer: recognizer)
+    }
+    let work = line.transcribe(
+      recording, .atEnd, for: .screen, speakers: SpeakerRequest(isOn: true))
+    let task = scheduler.launch()
+    var seen: Set<Int64> = []
+    for _ in 0..<400 where seen.count < 5 {
+      if !speakers.searches.isEmpty { seen.insert(task.progress.completedUnitCount) }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(seen.count == 5)
+    #expect(!task.progress.isFinished)
+    speakers.letThrough()
+    _ = await work.ending
+    #expect(task.completions == [true])
+  }
+
+  /// Guard the wait for its turn: the system hears from the Action when what is ahead of it gets
+  /// further, and also when that is silent, and never that it has gone back once its turn comes.
+  @Test(arguments: [nil, Duration.milliseconds(10)])
+  func reportsWhileItWaitsItsTurn(_ longestSilence: Duration?) async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let (line, recognizer) = await line(
+      with: FakeSpeakers(hearing: Self.turns), holdingFirstBlock: true)
+    // For a shortcut too, since a screen may skip reports.
+    _ = await line.transcribe(recording, .atEnd, for: .shortcut)
+    for await _ in recognizer.firstBlockHeld { break }
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
+    let action = TranscribeRecordingAction(line: line, longestSilence: longestSilence)
+    let run = Task {
+      try await action.text(of: recording, includingTimestamps: true) { fraction in
+        reported.withLock { $0.append(fraction) }
+      }
+    }
+    try await wait { await line.underwayCount == 2 }
+    if longestSilence != nil {
+      try await wait { reported.withLock { $0.count } >= 3 }
+    }
+
+    recognizer.letFirstBlockThrough()
+    _ = try await run.value
+
+    let fractions = reported.withLock { $0 }
+    #expect(fractions == fractions.sorted())
+    #expect(fractions.first ?? 0 > 0)
+    // Four Blocks of the one ahead, and four of its own.
+    if longestSilence == nil {
+      #expect(fractions.count == 8)
+      #expect(Set(fractions).count == 8)
+    }
+  }
 }
