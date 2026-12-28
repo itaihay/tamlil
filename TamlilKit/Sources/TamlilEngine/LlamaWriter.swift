@@ -186,6 +186,10 @@ private final class LoadedModel {
     room.n_batch = UInt32(Self.batch)
     room.n_ubatch = UInt32(Self.batch)
     room.n_seq_max = 1
+    // Its threads wait for each other without sleeping, so one more than there are cores for
+    // holds up all the others. Four is llama.cpp's own default, which an iPhone has cores for.
+    let threads = Int32(min(4, max(1, ProcessInfo.processInfo.activeProcessorCount - 1)))
+    (room.n_threads, room.n_threads_batch) = (threads, threads)
     guard let context = llama_init_from_model(model, room) else {
       llama_model_free(model)
       throw SummaryFailure.modelNotLoaded
