@@ -23,10 +23,13 @@ import TamlilEngine
   /// Guard the transcription of real Hebrew speech, within a tolerance and
   /// not word for word, because the model's Transcripts are not stable enough
   /// to pin exactly.
-  @Test func transcribesTheReferenceRecordingWithinTolerance() async throws {
-    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+  ///
+  /// The voice message is one that WhatsApp saved, Opus in an Ogg file.
+  @Test(arguments: [("reference", "m4a"), ("whatsapp-voice-message", "opus")])
+  func transcribesRealSpeechWithinTolerance(name: String, format: String) async throws {
+    let recording = try #require(fixtures.url(forResource: name, withExtension: format))
     let expected = try String(
-      contentsOf: #require(fixtures.url(forResource: "reference", withExtension: "txt")),
+      contentsOf: #require(fixtures.url(forResource: name, withExtension: "txt")),
       encoding: .utf8)
 
     let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
@@ -34,6 +37,16 @@ import TamlilEngine
 
     let errorRate = wordErrorRate(of: text, against: expected)
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
+  }
+
+  /// Guard that the voice message can be played too, by the player's own way of reading it.
+  @MainActor @Test func tellsThePlayerHowLongAVoiceMessageIs() async throws {
+    let recording = try #require(
+      fixtures.url(forResource: "whatsapp-voice-message", withExtension: "opus"))
+
+    let length = try #require(await SystemAudio().length(of: recording))
+
+    #expect((10.2...10.5).contains(length))
   }
 
   /// Guard the times of words with the real engine: every Segment has them, they

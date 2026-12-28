@@ -45,7 +45,7 @@ struct WelcomePage<Controls: View>: View {
         .listRowSeparator(.hidden)
       Button(action: addFile) {
         WayInLabel(
-          title: "Add a file", detail: "m4a, mp3 or wav from Files", symbol: "waveform.badge.plus")
+          title: "Add a file", detail: "m4a, mp3, wav or opus from Files", symbol: "waveform.badge.plus")
       }
       .disabled(!canAddFile)
       .onPage()

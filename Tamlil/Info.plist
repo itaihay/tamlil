@@ -16,7 +16,8 @@
 		<string>FrankRuhlLibre.ttf</string>
 	</array>
 	<!-- What other apps' share sheets offer Tamlil for. Voice Memos shares
-	     com.apple.m4a-audio, which has to be named in its own right. -->
+	     com.apple.m4a-audio, which has to be named in its own right. The type of an Ogg
+	     file is also that of the .opus files WhatsApp saves. See RecordingTypes. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -32,6 +33,7 @@
 				<string>public.mpeg-4-audio</string>
 				<string>public.mp3</string>
 				<string>com.microsoft.waveform-audio</string>
+				<string>org.xiph.ogg-audio</string>
 			</array>
 		</dict>
 	</array>

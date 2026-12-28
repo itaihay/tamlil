@@ -2,6 +2,8 @@ import Foundation
 import Testing
 import UniformTypeIdentifiers
 
+@testable import Tamlil
+
 /// Specify what the built app tells the system about the files it opens,
 /// which is what puts Tamlil in other apps' share sheets.
 @Suite struct SharedRecordingTypesTests {
@@ -9,7 +11,7 @@ import UniformTypeIdentifiers
   /// recordings as, which the general MPEG-4 type does not stand in for.
   @Test(arguments: [
     "com.apple.m4a-audio", UTType.mpeg4Audio.identifier, UTType.mp3.identifier,
-    UTType.wav.identifier,
+    UTType.wav.identifier, "org.xiph.ogg-audio",
   ])
   func offersToOpen(_ type: String) throws {
     let documentTypes = try #require(
@@ -17,6 +19,15 @@ import UniformTypeIdentifiers
     let declared = documentTypes.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
 
     #expect(declared.contains(type))
+  }
+
+  /// Guard that a voice message saved by WhatsApp can be picked in Files and handed to the
+  /// Action, which takes any audio. The system decides what type its extension stands for.
+  @Test func takesTheFilesWhatsAppSaves() throws {
+    let type = try #require(UTType(filenameExtension: "opus"))
+
+    #expect(UTType.recordings.contains(type))
+    #expect(type.conforms(to: .audio))
   }
 
   /// Guard that Tamlil asks for a copy of a shared file and not the original.
