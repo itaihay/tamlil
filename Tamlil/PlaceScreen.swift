@@ -474,7 +474,7 @@ struct PlaceScreen<Controls: View>: View {
     openingWords: OpeningWords?
   ) -> some View {
     let isHighlighted = entry.id == highlighted || isSelected(.entry(entry.id))
-    let isRunning = entry.state == .transcribing && !isSelecting
+    let isRunning = entry.isRunning && !isSelecting
     return row(of: .entry(entry.id), opening: .recording(entry.id, openingWords: openingWords)) {
       RecordingRow(
         recording: entry, tags: entry.tags, nameRanges: nameRanges, folderName: folderName,
@@ -486,7 +486,7 @@ struct PlaceScreen<Controls: View>: View {
   /// Show an Unsaved Recording as a row, which looks like that of an Entry and offers to dismiss
   /// it. While the person is selecting it is only there to be seen.
   @ViewBuilder private func unsavedRow(for recording: UnsavedRecording) -> some View {
-    let isRunning = recording.state == .transcribing && !isSelecting
+    let isRunning = recording.isRunning && !isSelecting
     let label = RecordingRow(recording: recording, now: now, isOnWash: isRunning)
     Group {
       if isSelecting {

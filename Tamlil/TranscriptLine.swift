@@ -12,17 +12,17 @@ final class HeardLine {
   var index: Int?
 }
 
-/// Show one Segment of a finished Transcript, marked while it is the one being heard,
+/// Show one line of a finished Transcript, marked while it is the one being heard,
 /// with text that can be selected and from which playing can start.
 ///
 /// It is a view of its own so that nothing but the lines is looked at again when another
 /// one is heard.
 struct TranscriptLine: View {
-  let segment: Segment
+  let line: SpokenLine
   let index: Int
   let includesTimestamp: Bool
 
-  /// The time of the last Segment there is.
+  /// The time of the last line there is.
   let latestTime: String?
 
   /// What a search found in it.
@@ -40,8 +40,8 @@ struct TranscriptLine: View {
     let isHeard = heard.index == index
 
     SegmentParagraph(
-      text: segment.text, highlights: highlights,
-      time: includesTimestamp ? segment.startText : nil, latestTime: latestTime,
+      text: line.text, speaker: line.speakerText, highlights: highlights,
+      time: includesTimestamp ? line.startText : nil, latestTime: latestTime,
       isHeard: isHeard, touch: SegmentParagraph.Touch(play: play, select: select)
     )
     .overlay(alignment: .leading) {
@@ -75,6 +75,9 @@ struct SegmentParagraph: View {
   /// What was said.
   let text: String
 
+  /// What names its Speaker before that, if anything.
+  var speaker: String?
+
   /// What a search found in it.
   var highlights = TranscriptSearch.Highlights()
 
@@ -101,6 +104,7 @@ struct SegmentParagraph: View {
   var body: some View {
     let size = textSize?.size ?? .standard
     let font = Theme.Style.transcript(size, at: typeSize, isBold: weight == .bold)
+    let speakerFont = Theme.Style.transcript(size, at: typeSize, isBold: true)
 
     // In the largest text the time goes above, where it does not take half of the width.
     let layout = typeSize.sideBySide(
@@ -113,7 +117,8 @@ struct SegmentParagraph: View {
       }
       LineText(
         content: LineText.Content(
-          text: text, time: time, highlights: highlights, font: font,
+          text: text, speaker: speaker, time: time, highlights: highlights,
+          font: font, speakerFont: speakerFont,
           lineSpacing: lineSpacing * size.scale),
         isHeard: isHeard, touch: touch
       )
@@ -162,11 +167,18 @@ private struct LineText: UIViewRepresentable {
   struct Content: Equatable {
     let text: String
 
+    /// What names its Speaker. It stands before the text as a part of the paragraph, for the
+    /// line to read, wrap and be selected as it is copied.
+    let speaker: String?
+
     /// The time shown beside it, for VoiceOver to read first.
     let time: String?
 
     let highlights: TranscriptSearch.Highlights
     let font: UIFont
+
+    /// The font of the Speaker, which is the bold one of the same size.
+    let speakerFont: UIFont
 
     /// The space between its lines.
     let lineSpacing: CGFloat
@@ -192,7 +204,8 @@ private struct LineText: UIViewRepresentable {
     coordinator.measured = nil
     view.show(
       LineTextCoordinator.text(of: content), font: content.font, lineSpacing: content.lineSpacing)
-    view.accessibilityLabel = content.time.map { "\($0), \(content.text)" } ?? content.text
+    let text = [content.speaker, content.text].compactMap(\.self).joined(separator: " ")
+    view.accessibilityLabel = content.time.map { "\($0), \(text)" } ?? text
     view.invalidateIntrinsicContentSize()
   }
 
@@ -241,6 +254,15 @@ private final class LineTextCoordinator: NSObject, UITextViewDelegate {
       ])
     text.highlight(
       content.highlights.ranges, of: content.text, current: content.highlights.current)
+    if let speaker = content.speaker {
+      // Only now, since the places of the Matches are counted without it.
+      text.insert(
+        NSAttributedString(
+          string: "\(speaker) ",
+          attributes: [
+            .font: content.speakerFont, .foregroundColor: Theme.Drawn.ink, .paragraphStyle: style,
+          ]), at: 0)
+    }
     return text
   }
 
@@ -333,7 +355,8 @@ final class LineTextView: UIView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("Lines are not made from a storyboard.") }
 
-  /// Show `text`, all of which is in `font` with `lineSpacing` between its lines.
+  /// Show `text`, all of which is in `font`, or bold in the same size, with `lineSpacing` between
+  /// its lines.
   func show(_ text: NSAttributedString, font: UIFont, lineSpacing: CGFloat) {
     label.attributedText = text
     selectable?.attributedText = text

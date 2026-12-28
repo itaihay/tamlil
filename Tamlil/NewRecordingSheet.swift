@@ -26,6 +26,7 @@ struct NewRecordingSheet: View {
   @State private var options = TranscriptionOptions.lastChosen
 
   @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .body) private var iconColumn = Theme.Distance.iconColumn
 
   var body: some View {
     NavigationStack {
@@ -42,7 +43,11 @@ struct NewRecordingSheet: View {
           Section { fileRow }
             .sheetCells()
           Section {
-            timestampsRow
+            optionRow("Timestamps", symbol: "clock", isOn: $options.includesTimestamps)
+            // Nothing more is done to a Recording that has its Transcript.
+            if !library.hasTranscript(of: file) {
+              optionRow("Detect Speakers", symbol: "person.2", isOn: $options.detectsSpeakers)
+            }
             placeRow
           } footer: {
             Text(keepingText(ahead: library.aheadCount(of: file)))
@@ -91,19 +96,19 @@ struct NewRecordingSheet: View {
     .accessibilityElement(children: .combine)
   }
 
-  private var timestampsRow: some View {
-    let label = settingLabel("Timestamps", symbol: "clock")
+  private func optionRow(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
+    let label = settingLabel(title, symbol: symbol)
     return Group {
       if typeSize.isAccessibilitySize {
         // The switch goes below, since beside it the word would be broken in two.
         VStack(alignment: .leading, spacing: Theme.Distance.close) {
           label
             .accessibilityHidden(true)
-          Toggle("Timestamps", isOn: $options.includesTimestamps)
+          Toggle(title, isOn: isOn)
             .labelsHidden()
         }
       } else {
-        Toggle(isOn: $options.includesTimestamps) { label }
+        Toggle(isOn: isOn) { label }
       }
     }
     .tint(Theme.blueFill)
@@ -131,10 +136,12 @@ struct NewRecordingSheet: View {
     .labelStyle(RowLabelStyle())
   }
 
-  /// Not blue, since a tap on it does nothing.
+  /// Not blue, since a tap on it does nothing. A symbol wider than the column reaches out of it on
+  /// both sides, for the words of all rows to begin at one line.
   private func icon(_ symbol: String) -> some View {
     Image(systemName: symbol)
       .foregroundStyle(Theme.ink2)
+      .frame(width: typeSize.isAccessibilitySize ? nil : iconColumn)
       .accessibilityHidden(true)
   }
 

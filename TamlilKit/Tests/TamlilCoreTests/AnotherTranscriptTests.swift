@@ -166,7 +166,8 @@ extension LibraryTests {
 
     library.transcribe(id, with: modelID("2"))
     try await waitForAnother(of: id, in: library)
-    #expect(try await search(library, for: "ראשון").isEmpty)
+    // The same words are searched for again by themselves, which takes a moment.
+    try await wait { library.searchResults?.entries.isEmpty == true }
     #expect(try await search(library, for: "שני").count == 1)
 
     library.show(modelID("1"), in: id)

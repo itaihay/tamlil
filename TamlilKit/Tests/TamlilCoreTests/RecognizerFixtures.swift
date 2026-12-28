@@ -177,10 +177,12 @@ struct FakeStream: RecognizerStream {
 extension Line {
   /// Create a Line that has one speech model, `model`, for the tests that need no other.
   convenience init(
-    scheduler: (any BackgroundTaskScheduler)? = nil,
+    scheduler: (any BackgroundTaskScheduler)? = nil, speakers: (any SpeakerEngine)? = nil,
     model: ModelID = ModelID(repository: "owner/model", commit: "1", variant: "int8"),
     transcriber: @escaping @MainActor () async throws -> Transcriber<R>
   ) {
-    self.init(scheduler: scheduler, model: { model }, transcriber: { _ in try await transcriber() })
+    self.init(
+      scheduler: scheduler, speakers: speakers, model: { model },
+      transcriber: { _ in try await transcriber() })
   }
 }

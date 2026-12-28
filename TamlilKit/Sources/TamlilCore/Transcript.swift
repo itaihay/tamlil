@@ -114,14 +114,4 @@ public struct Transcript: Equatable, Sendable {
   public func text(includingTimestamps: Bool) -> String {
     segments.map { $0.line(includingTimestamp: includingTimestamps) }.joined(separator: "\n")
   }
-
-  /// Write the Transcript out in the same way below the instructions for a Summary, for
-  /// another app to write one.
-  public func textWithSummaryInstructions(includingTimestamps: Bool) -> String {
-    let template = SummaryTemplate.forOtherApps
-    // The timestamps are not words, and would make the Summary longer.
-    let wordLimit = template.length.limit(for: text(includingTimestamps: false))
-    return template.prompt(
-      for: text(includingTimestamps: includingTimestamps), description: nil, wordLimit: wordLimit)
-  }
 }

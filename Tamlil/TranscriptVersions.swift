@@ -78,6 +78,8 @@ struct TranscriptVersions: View {
         ) {
           keeper.transcribe(recording.id, with: model)
         }
+        // Not while its Speakers are being detected, which would be shown in either.
+        .disabled(recording.isUnderway)
       }
     } label: {
       let layout = typeSize.sideBySide(

@@ -32,4 +32,16 @@ struct ModelCredit {
   static let voiceModel = ModelCredit(
     name: "Silero VAD", licence: "MIT, Silero Team",
     page: URL(string: "https://huggingface.co/ggml-org/whisper-vad")!)
+
+  /// The credit for the model that finds where somebody speaks. Its licence asks for the notice
+  /// of its copyright, and for its own text to go along, which is in the bundle beside the model.
+  static let segmentationModel = ModelCredit(
+    name: "pyannote segmentation 3.0", licence: "MIT License, copyright 2022 CNRS",
+    page: URL(string: "https://huggingface.co/pyannote/segmentation-3.0")!)
+
+  /// The credit for the model that tells one voice from another. The page is that of its authors,
+  /// where the licence is, and not that of the collection it is fetched from.
+  static let embeddingModel = ModelCredit(
+    name: "WeSpeaker VoxCeleb ResNet34", licence: "CC-BY-4.0",
+    page: URL(string: "https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md")!)
 }
