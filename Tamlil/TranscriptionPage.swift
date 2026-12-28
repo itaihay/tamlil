@@ -5,8 +5,8 @@ import TamlilCore
 enum TranscriptionStage {
   case waiting
 
-  /// It has got this far.
-  case running(TranscriptionUpdate)
+  /// This much of it is done, from 0 to 1.
+  case running(Double)
 
   /// It ended without a Transcript, which is told in these words below this symbol.
   case unfinished(Standing, symbol: String)
@@ -20,8 +20,8 @@ enum TranscriptionStage {
   }
 
   /// How far it has got, if it is running.
-  var update: TranscriptionUpdate? {
-    if case .running(let update) = self { update } else { nil }
+  var fraction: Double? {
+    if case .running(let fraction) = self { fraction } else { nil }
   }
 
   /// Whether it is still to come or still running, and so can be cancelled.
@@ -30,11 +30,11 @@ enum TranscriptionStage {
   }
 }
 
-/// Show the page of a Recording that has no Transcript yet: how far its Transcription is,
-/// with the text recognized so far, or why it did not finish.
+/// Show the page of a Recording that has no Transcript yet: only how far its Transcription
+/// is, or why it did not finish.
 ///
 /// It is laid out as the page of the finished Transcript, which then takes its place
-/// without a jump: give that one `place` to open at.
+/// without a jump.
 struct TranscriptionPage<Heading: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
@@ -47,13 +47,6 @@ struct TranscriptionPage<Heading: View>: View {
   /// The player of the Recording, which can be heard whatever becomes of the
   /// Transcription.
   let player: PlayerView
-
-  /// Whether each Segment has its time beside it, as it will in the Transcript.
-  let includesTimestamps: Bool
-
-  /// Where the person is in the live text. The caller keeps it, since this page is gone
-  /// by the time it is needed.
-  @Binding var place: ReadingPlace
 
   let cancel: () -> Void
 
@@ -71,27 +64,17 @@ struct TranscriptionPage<Heading: View>: View {
   var body: some View {
     ReadingPage(
       name: name, pageTitle: pageTitle, subtitle: subtitle, player: player,
-      leaveText: { place.isFollowing = false }, position: $position
+      leaveText: {}, position: $position
     ) {
       heading
     } underHeading: {
       if stage.isUnderway {
-        TranscriptionStanding(standing: stage.standing, progress: stage.update?.fraction)
+        TranscriptionStanding(standing: stage.standing, progress: stage.fraction)
       }
     } content: {
-      switch stage {
-      case .waiting:
-        EmptyView()
-      case .running(let update):
-        LiveParagraphs(text: update.text, includesTimestamps: includesTimestamps)
-      case .unfinished(let standing, let symbol):
+      if case .unfinished(let standing, let symbol) = stage {
         unfinished(standing, symbol: symbol)
       }
-    }
-    .following(stage.update?.text, position: $position, place: $place)
-    .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.2) { segments in
-      // None is while a single Segment fills the screen, and the last one known is near.
-      if let first = segments.min() { place.firstSegment = first }
     }
     .toolbar {
       if stage.isUnderway || save != nil {
@@ -114,18 +97,13 @@ struct TranscriptionPage<Heading: View>: View {
     }
     // The words are other ones only when the stage is, and not whenever a running
     // Transcription gets further.
-    .onChange(of: stage.standing, initial: true) {
-      let isRunning = stage.update != nil
-      place = ReadingPlace(isFollowing: isRunning)
-      position.scrollTo(edge: isRunning ? .bottom : .top)
-      announce()
-    }
+    .onChange(of: stage.standing, initial: true) { announce() }
   }
 
-  /// How far a running Transcription is, for the bar, since what is under the heading
-  /// scrolls away with it while the page follows new text.
+  /// How far a running Transcription is, for the bar, since in the largest text what is
+  /// under the heading may be scrolled away with it.
   private var subtitle: String {
-    stage.update.map { "\(stage.standing.title) \(percentageText($0.fraction))" } ?? ""
+    stage.fraction.map { "\(stage.standing.title) \(percentageText($0))" } ?? ""
   }
 
   /// Say why there is no Transcript, and offer to try again.
@@ -150,7 +128,7 @@ struct TranscriptionPage<Heading: View>: View {
   /// Have VoiceOver say where the Transcription stands.
   private func announce() {
     var announcement = AttributedString(
-      stage.standing.spokenText(progress: stage.update?.fraction))
+      stage.standing.spokenText(progress: stage.fraction))
     // Otherwise lost to what VoiceOver says of a screen that opens at the same time.
     announcement.accessibilitySpeechAnnouncementPriority = .high
     AccessibilityNotification.Announcement(announcement).post()

@@ -6,7 +6,7 @@ extension SummaryWriter {
   ///
   /// A text too long to be read at once is taken in parts, in order. Each part is noted,
   /// and the Summary is written from the notes, or from notes on the notes while those are
-  /// too long as well. `report` never gets any of the notes.
+  /// too long as well.
   func summary(
     for request: SummaryRequest, following report: @escaping @Sendable (SummaryUpdate) -> Void
   ) async throws -> String {
@@ -38,7 +38,7 @@ extension SummaryWriter {
     }
     try Task.checkCancellation()
     return try await write(request) { [request, done] in
-      progress.advance(to: done + (1 - done) * request.fraction(at: $0), text: $0.text)
+      progress.advance(to: done + (1 - done) * request.fraction(at: $0))
     }
   }
 
@@ -108,14 +108,14 @@ private final class Progress: Sendable {
 
   init(_ report: @escaping @Sendable (SummaryUpdate) -> Void) { self.report = report }
 
-  func advance(to fraction: Double, text: String = "") {
+  func advance(to fraction: Double) {
     // Reported with the lock held, or two reports at once could be passed on in the wrong order.
     furthest.withLock { furthest in
       // The end is when the Summary is there.
       let end = 0.99
       furthest =
         fraction < furthest ? furthest + (end - furthest) * 0.002 : min(fraction, end)
-      report(SummaryUpdate(fraction: furthest, text: text))
+      report(SummaryUpdate(fraction: furthest))
     }
   }
 }
