@@ -7,8 +7,9 @@ import UIKit
 /// else can be done.
 ///
 /// Copy and Share give the lines that are on screen, with or without timestamps as they
-/// are there, but with each time in brackets at the start of its line. While a search is on,
-/// its field and arrows are there instead of that bar.
+/// are there, but with each time in brackets at the start of its line. Share can also give
+/// them as a file, or below instructions for another app to summarize them. While a search is
+/// on, its field and arrows are there instead of that bar.
 ///
 /// Playing can start from any line. While the Recording is playing or paused, the
 /// line being heard is marked, and while it plays the text follows it: it scrolls
@@ -297,7 +298,8 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     CopyButton(
       transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
     ShareButton(
-      transcript: transcript, includesTimestamps: includesTimestamps, hasWords: !hasActions)
+      name: name, transcript: transcript, includesTimestamps: includesTimestamps,
+      hasWords: !hasActions)
     textOptions
   }
 
@@ -392,18 +394,60 @@ private struct CopyButton: View {
   }
 }
 
-/// Share the text of a Transcript as it is on screen.
+/// Share the text of a Transcript as it is on screen: alone, as a file, or with what another app
+/// needs to know to summarize it. The person then picks the app, and only that app receives it.
 private struct ShareButton: View {
+  /// The name of the Recording, which the file gets.
+  let name: String
+
   let transcript: Transcript
   let includesTimestamps: Bool
 
   /// Whether there is room for its name beside its symbol.
   let hasWords: Bool
 
+  /// What the share sheet shows beside the name of the file, which is an empty grid otherwise.
+  /// It is drawn here, because of a system symbol the share sheet shows only a white square.
+  private static let fileIcon = {
+    let size = CGSize(width: 120, height: 120)
+    return UIGraphicsImageRenderer(size: size).image { context in
+      UIColor.white.setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+      let symbol = UIImage(
+        systemName: "text.document", withConfiguration: UIImage.SymbolConfiguration(pointSize: 64)
+      )?.withTintColor(.darkGray, renderingMode: .alwaysOriginal)
+      guard let symbol else { return }
+      symbol.draw(
+        at: CGPoint(
+          x: (size.width - symbol.size.width) / 2, y: (size.height - symbol.size.height) / 2))
+    }
+  }()
+
   var body: some View {
-    ShareLink(item: transcript.text(includingTimestamps: includesTimestamps)) {
+    let text = transcript.text(includingTimestamps: includesTimestamps)
+    let file = TranscriptFile(recordingName: name, text: text)
+    Menu {
+      ShareLink(item: text) {
+        Label("Text", systemImage: "text.alignleft")
+      }
+      ShareLink(
+        item: file,
+        preview: SharePreview(file.name, icon: Image(uiImage: Self.fileIcon))
+      ) {
+        Label("TXT File", systemImage: "text.document")
+      }
+      ShareLink(
+        item: transcript.textWithSummaryInstructions(includingTimestamps: includesTimestamps)
+      ) {
+        Text("Text with Summary Instructions")
+        Text("For Claude, ChatGPT and other apps")
+        Image(systemName: "list.bullet.clipboard")
+      }
+    } label: {
       TakeOutLabel(title: "Share", symbol: "square.and.arrow.up", hasWords: hasWords)
     }
+    // From the top down although it opens upwards, as Text Options does.
+    .menuOrder(.fixed)
   }
 }
 
