@@ -153,6 +153,7 @@ struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
           }
         }
         .onAppear(perform: open)
+        .onChange(of: lines) { old, _ in keepPlace(from: old) }
         .onChange(of: search?.typed) { old, new in
           // Only for what is typed here, and not when the search opens or closes.
           guard old != nil, new != nil else { return }
@@ -190,7 +191,8 @@ struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
       TranscriptLine(
         line: lines[index], index: index, includesTimestamp: includesTimestamps,
         latestTime: lines.last?.startText,
-        highlights: search?.highlights(in: index) ?? TranscriptSearch.Highlights(),
+        highlights: search?.highlights(in: lines[index], at: index)
+          ?? TranscriptSearch.Highlights(),
         heard: heard
       ) {
         play(from: index)
@@ -224,6 +226,28 @@ struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
     } else if isPlaying {
       // The first is for the page not to scroll by itself. Follow Along is there for that.
       if opensAtTop { isFollowing = false } else { showLineHeard() }
+    }
+  }
+
+  /// Stay at the same words now that the lines are others than the `old` ones, because the
+  /// Speakers were detected, or shown or hidden.
+  private func keepPlace(from old: [SpokenLine]) {
+    let place = position.viewID(type: Int.self)
+    // Asked first, while the search still goes by the old lines.
+    let isAtMatch = place != nil && place == search?.currentStart?.line
+    search?.search(in: lines)
+    heard.index = player.index(heardIn: lines, of: recording)
+
+    if isFollowing, player.isPlaying(recording) {
+      followLineHeard(animated: false)
+    } else if isAtMatch, let start = search?.currentStart {
+      let text = lines[start.line].text
+      position.scrollTo(id: start.line, anchor: anchor(for: start.index, in: text))
+    } else if let place, old.indices.contains(place),
+      let line = lines.index(showing: old[place])
+    {
+      // Without one, the page is at its heading and stays there.
+      position.scrollTo(id: line, anchor: .top)
     }
   }
 

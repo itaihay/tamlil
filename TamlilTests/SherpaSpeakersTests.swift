@@ -16,11 +16,11 @@ import TamlilEngine
   /// side of what two say together.
   private static let speechTolerance = 0.25
 
-  /// The share of the lines that may have the wrong label.
+  /// The share of the words that may be in a line of the wrong Speaker.
   ///
-  /// On a computer it is one of 7. The conversation has hardly a pause, so each line has several
-  /// Speakers, and in that one three talk for about equally long.
-  private static let lineTolerance = 0.34
+  /// On a computer it is 7%, and up to 8% when the Recording is shifted a little: a few answers in
+  /// which the models hear no change, and the end of a turn that they give to another voice.
+  private static let wordTolerance = 0.15
 
   /// Guard an app that was built before the models were fetched.
   @Test func refusesADirectoryWithoutModelFiles() async throws {
@@ -94,13 +94,35 @@ import TamlilEngine
     #expect(missing <= Self.speechTolerance, "\(labelling.turns)")
 
     let segments = transcribed.transcript.segments
-    let labels = transcribed.transcript.lines(labelledBy: labelling).map { $0.speaker?.label }
-    let wrong = zip(segments, labels).count { segment, label in
-      label != "דובר \(mainSpeaker(of: segment, in: marks))"
-    }
-    #expect(!segments.isEmpty)
+    let lines = transcribed.transcript.lines(labelledBy: labelling)
+    // The speech model hears hardly a pause, so without splitting there are only 7. On a computer
+    // there are 23, for 24 turns.
+    #expect(lines.count >= 2 * segments.count, "\(lines)")
     #expect(
-      Double(wrong) <= Self.lineTolerance * Double(segments.count), "Labelled: \(labels)")
+      lines.map(\.text).joined().filter { !$0.isWhitespace }
+        == segments.map(\.text).joined().filter { !$0.isWhitespace })
+
+    let words = segments.flatMap { $0.words ?? [] }
+    let wrong = zip(words, speakers(ofWordsIn: lines, words: words)).count { word, speaker in
+      !self.speakers(at: word.start, in: marks).contains(speaker)
+    }
+    #expect(!words.isEmpty)
+    #expect(Double(wrong) <= Self.wordTolerance * Double(words.count), "\(lines)")
+  }
+
+  /// Return the number of the Speaker in whose line each of `words` is, or 0 for one without.
+  ///
+  /// A line does not tell the times of its words, so they are found by counting letters: the
+  /// `lines` have those of the `words`, in the same order.
+  private func speakers(ofWordsIn lines: [SpokenLine], words: [Word]) -> [Int] {
+    let letters = lines.flatMap { line in
+      line.text.filter { !$0.isWhitespace }.map { _ in line.speaker?.number ?? 0 }
+    }
+    var place = 0
+    return words.map { word in
+      defer { place += word.text.count { !$0.isWhitespace } }
+      return letters.indices.contains(place) ? letters[place] : 0
+    }
   }
 
   /// One row of the table of who speaks when.
@@ -120,14 +142,15 @@ import TamlilEngine
     }
   }
 
-  /// Return who talks for most of `segment` by the `marks`.
-  private func mainSpeaker(of segment: Segment, in marks: [Mark]) -> Int {
-    var lengths: [Int: Double] = [:]
-    for mark in marks {
-      let length = min(mark.end, segment.end) - max(mark.start, segment.start)
-      if length > 0 { lengths[mark.speaker, default: 0] += length }
+  /// Return who says a word that was recognized at `time`: whoever started last before it, since
+  /// words are timed late, or both if two did. One who only speaks while another goes on does not
+  /// count.
+  private func speakers(at time: Double, in marks: [Mark]) -> Set<Int> {
+    let turns = marks.filter { mark in
+      !marks.contains { $0.start < mark.start && mark.end < $0.end }
     }
-    return lengths.max { $0.value < $1.value }?.key ?? 0
+    guard let start = turns.map(\.start).filter({ $0 <= time }).max() else { return [] }
+    return Set(turns.filter { $0.start == start }.map(\.speaker))
   }
 }
 
