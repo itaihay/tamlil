@@ -35,13 +35,7 @@ public struct SummarizeTextAction<R: Recognizer & Sendable>: Sendable {
 
     let request = SummaryRequest(
       text: text, template: writer.templates.summary, description: description)
-    let work = await ask(for: request, of: writer, reporting: report)
-    for await update in work.updates {
-      let waited = await work.waited
-      report(waited + (1 - waited) * update.fraction)
-    }
-
-    switch await work.ending {
+    switch await ending(for: request, of: writer, reporting: report) {
     case .finished(let written):
       let summary = Summary.plainText(of: written)
       guard !summary.isEmpty else { throw SummaryFailure.notWritten }
@@ -51,13 +45,12 @@ public struct SummarizeTextAction<R: Recognizer & Sendable>: Sendable {
     }
   }
 
-  /// Put the work in the Line, and have its wait reported from the start.
-  @MainActor private func ask(
+  /// Put the work in the Line, and follow it from the start.
+  @MainActor private func ending(
     for request: SummaryRequest, of writer: any SummaryWriter,
     reporting report: @escaping @Sendable (Double) -> Void
-  ) -> SummaryWork {
-    let work = line.summarize(request, with: writer, .next, for: .shortcut)
-    work.onWait = report
-    return work
+  ) async -> SummaryWork.Ending {
+    await line.summarize(request, with: writer, .next, for: .shortcut)
+      .ending(reporting: report)
   }
 }

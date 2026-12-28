@@ -179,12 +179,13 @@ extension Line {
   convenience init(
     scheduler: (any BackgroundTaskScheduler)? = nil, speakers: (any SpeakerEngine)? = nil,
     stretchLength: TimeInterval = Stretch.length,
+    longestSilence: Duration? = nil,
     model: ModelID = ModelID(repository: "owner/model", commit: "1", variant: "int8"),
     transcriber: @escaping @MainActor () async throws -> Transcriber<R>
   ) {
     self.init(
       scheduler: scheduler, speakers: speakers, stretchLength: stretchLength,
-      model: { model },
+      longestSilence: longestSilence, model: { model },
       transcriber: { _ in try await transcriber() })
   }
 }
