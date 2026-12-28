@@ -100,8 +100,8 @@ extension SummaryRequest {
 /// Pass on how far a Summary is, never going back whatever order the reports come in.
 ///
 /// A report from further back still counts for a little, because the system ends a background
-/// task that seems to stand still. A model that starts over on the CPU sends those while it
-/// reads the text again.
+/// task that seems to stand still. A model that starts over on the CPU sends hundreds of those
+/// while it reads the text again, so each counts for very little.
 private final class Progress: Sendable {
   private let furthest = OSAllocatedUnfairLock(initialState: 0.0)
   private let report: @Sendable (SummaryUpdate) -> Void
@@ -114,7 +114,7 @@ private final class Progress: Sendable {
       // The end is when the Summary is there.
       let end = 0.99
       furthest =
-        fraction < furthest ? furthest + (end - furthest) * 0.01 : min(fraction, end)
+        fraction < furthest ? furthest + (end - furthest) * 0.002 : min(fraction, end)
       report(SummaryUpdate(fraction: furthest, text: text))
     }
   }
