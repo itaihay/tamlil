@@ -32,6 +32,11 @@ public actor SherpaSpeakers: SpeakerEngine {
   /// voice well, and the memory it takes grows with it.
   private static let embeddedLength = 60 * Block.sampleRate
 
+  /// The least speech without anybody else in it that an embedding is made from, in samples, if
+  /// the voice talks for longer. Half a second of the scripted conversation was too far from the
+  /// rest of the same voice to know it by (0.43), and a whole one was close enough (0.26).
+  private static let shortestAlone = Block.sampleRate
+
   /// How the work divides up, as measured on the scripted conversation: looking for where there
   /// is speech, of which the engine says nothing until it is done, and then hearing the voices in
   /// it. The rest is an embedding for each voice.
@@ -92,8 +97,8 @@ public actor SherpaSpeakers: SpeakerEngine {
     return models
   }
 
-  /// Return the samples in which `voice` talks and nobody else does, or if there are none all
-  /// in which it talks, up to `embeddedLength`.
+  /// Return the samples in which `voice` talks and nobody else does, or if there are hardly any
+  /// all in which it talks, up to `embeddedLength`.
   private static func speech(
     of voice: Int, in stretch: [Float], turns: [SpeakerTurn]
   ) -> [Float] {
@@ -116,7 +121,8 @@ public actor SherpaSpeakers: SpeakerEngine {
       }
       if end > start { alone += stretch[start..<end] }
     }
-    if alone.isEmpty {
+    if alone.count < shortestAlone {
+      alone = []
       for turn in own {
         let (start, end) = (sample(at: turn.start), sample(at: turn.end))
         if end > start { alone += stretch[start..<end] }
@@ -214,7 +220,8 @@ private final class LoadedSpeakerModels {
     return Array(UnsafeBufferPointer(start: turns, count: Int(count)))
   }
 
-  /// Return what the voice in `samples` sounds like, as a vector of length 1.
+  /// Return what the voice in `samples` sounds like, as a vector of length 1, or of zeros if they
+  /// are too few to tell.
   func embedding(of samples: [Float]) throws -> [Float] {
     guard let stream = SherpaOnnxSpeakerEmbeddingExtractorCreateStream(extractor) else {
       throw SherpaSpeakers.EngineError.noResult
@@ -223,14 +230,18 @@ private final class LoadedSpeakerModels {
     SherpaOnnxOnlineStreamAcceptWaveform(
       stream, Int32(Block.sampleRate), samples, Int32(samples.count))
     SherpaOnnxOnlineStreamInputFinished(stream)
-    guard SherpaOnnxSpeakerEmbeddingExtractorIsReady(extractor, stream) == 1,
-      let vector = SherpaOnnxSpeakerEmbeddingExtractorComputeEmbedding(extractor, stream)
+    let count = Int(SherpaOnnxSpeakerEmbeddingExtractorDim(extractor))
+    let nothing = [Float](repeating: 0, count: count)
+    guard SherpaOnnxSpeakerEmbeddingExtractorIsReady(extractor, stream) == 1 else {
+      return nothing
+    }
+    guard let vector = SherpaOnnxSpeakerEmbeddingExtractorComputeEmbedding(extractor, stream)
     else { throw SherpaSpeakers.EngineError.noResult }
     defer { SherpaOnnxSpeakerEmbeddingExtractorDestroyEmbedding(vector) }
-    let count = Int(SherpaOnnxSpeakerEmbeddingExtractorDim(extractor))
     let values = Array(UnsafeBufferPointer(start: vector, count: count))
     let length = values.reduce(0) { $0 + $1 * $1 }.squareRoot()
-    return length > 0 ? values.map { $0 / length } : values
+    // Of less than about a tenth of a second the model makes values that are no numbers.
+    return length > 0 && length.isFinite ? values.map { $0 / length } : nothing
   }
 }
 #endif

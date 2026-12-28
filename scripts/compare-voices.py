@@ -346,8 +346,9 @@ def main() -> None:
     parser.add_argument(
         "--match-threshold",
         type=float,
-        default=0.7,
-        help="the same as --threshold, for voices of different Stretches (default: %(default)s)",
+        default=0.4,
+        help="the same as --threshold, for voices of different Stretches; the default is what "
+        "the app goes by (default: %(default)s)",
     )
     parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1), help="default: %(default)s"

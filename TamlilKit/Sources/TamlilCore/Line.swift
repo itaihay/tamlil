@@ -94,6 +94,7 @@ public final class Line<R: Recognizer & Sendable> {
 
   @ObservationIgnored private let makeTranscriber: @MainActor () async throws -> Transcriber<R>
   @ObservationIgnored private let speakerEngine: (any SpeakerEngine)?
+  @ObservationIgnored private let stretchLength: TimeInterval
   @ObservationIgnored private let continued: ContinuedWork?
 
   /// What has yet to have its turn, in order, among it any that was cancelled since.
@@ -116,14 +117,15 @@ public final class Line<R: Recognizer & Sendable> {
   /// model. If it throws, every Transcription in the Line fails, and it is asked again for
   /// whatever comes after. `scheduler` is where background tasks come from. `speakers` detects
   /// Speakers, and loads its models only for a Transcription that is to do that. Without it, each
-  /// of those ends with its text alone.
+  /// of those ends with its text alone. It searches Stretches of `stretchLength` seconds.
   public init(
     scheduler: (any BackgroundTaskScheduler)? = nil,
-    speakers: (any SpeakerEngine)? = nil,
+    speakers: (any SpeakerEngine)? = nil, stretchLength: TimeInterval = Stretch.length,
     transcriber: @escaping @MainActor () async throws -> Transcriber<R>
   ) {
     makeTranscriber = transcriber
     speakerEngine = speakers
+    self.stretchLength = stretchLength
     continued = scheduler.map { ContinuedWork(scheduler: $0) }
   }
 
@@ -293,7 +295,7 @@ public final class Line<R: Recognizer & Sendable> {
     speakers: SpeakerRequest, with transcriber: Transcriber<R>?
   ) async {
     let audience = work.audience
-    let detector = SpeakerDetector(engine: speakerEngine)
+    let detector = SpeakerDetector(engine: speakerEngine, stretchLength: stretchLength)
     let holdsSpeakerModels = holdsSpeakerModels
     await work.run(
       failure: { _ in .unreadableRecording }, advanced: tellWaiting

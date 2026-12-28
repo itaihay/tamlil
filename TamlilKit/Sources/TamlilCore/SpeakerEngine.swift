@@ -42,7 +42,8 @@ public struct StretchVoices: Equatable, Sendable {
   public let turns: [SpeakerTurn]
 
   /// What each voice sounds like, as a vector of length 1. The closer two of them point, the
-  /// likelier they are of one person, also when they come from different Stretches.
+  /// likelier they are of one person, also when they come from different Stretches. One that was
+  /// heard too briefly to tell is a vector of zeros, which is close to nobody.
   public let embeddings: [[Float]]
 
   /// Hold the `turns` of the voices that sound like `embeddings`.
