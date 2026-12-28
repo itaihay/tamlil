@@ -145,6 +145,14 @@ If it fails, or is interrupted because Tamlil was closed or the system ended it,
 and the page says "Speakers couldn't be detected". That Recording is not searched for Speakers
 again by itself, but you can [ask for it](#detecting-speakers-later).
 
+A Recording can be of any length. A long one is searched a few minutes at a time, and somebody
+who speaks at the start and again at the end has one number. The bar moves all the while, and
+**Cancel Speaker Detection** counts at once, though the next Recording starts only when those few
+minutes are done. At most 10 Speakers are told apart. With more, voices that sound alike on
+the whole are joined first, and then those who say the least are taken for the one they sound most
+like. When Tamlil is not sure that two voices are one person it gives them two numbers, so somebody
+can have a second number for a part of what they say.
+
 **Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings
 the original lines back too, one per Segment. The page stays at about the same words, and so
 does a search that is on. Below the last line
