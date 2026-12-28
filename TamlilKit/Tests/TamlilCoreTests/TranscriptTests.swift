@@ -48,4 +48,29 @@ import TamlilCore
         הכול טוב.
         """)
   }
+
+  /// Guard what another app is given to write a Summary by: the instructions, with every place
+  /// filled in, and below them the lines as they are on screen.
+  @Test(arguments: [true, false])
+  func writesTheInstructionsForASummaryAboveTheText(includingTimestamps: Bool) {
+    let transcript = Transcript(segments: [
+      Segment(start: 3.2, end: 5, text: "שלום, {הטקסט}?"),
+      Segment(start: 62.9, end: 70, text: "הכול טוב."),
+    ])
+    let text = transcript.textWithSummaryInstructions(includingTimestamps: includingTimestamps)
+    let lines = transcript.text(includingTimestamps: includingTimestamps)
+
+    #expect(text.hasPrefix("סכם בעברית"))
+    #expect(text.contains("עד 100 מילים, ועד 5 שורות"))
+    #expect(text.hasSuffix("\n<תמלול>\n\(lines)\n</תמלול>"))
+    #expect(!text.dropLast(lines.count + 10).contains("{"))
+  }
+
+  /// Guard that showing the timestamps does not ask for a longer Summary.
+  @Test func doesNotCountTimestampsAsWordsOfTheText() {
+    let segment = Segment(start: 0, end: 1, text: "מילה")
+    let transcript = Transcript(segments: Array(repeating: segment, count: 600))
+    #expect(
+      transcript.textWithSummaryInstructions(includingTimestamps: true).contains("עד 100 מילים"))
+  }
 }

@@ -108,11 +108,27 @@ the [player](#playing), and then the text:
 
 A bar at the bottom of a Transcript has what can be done with it:
 
-- **Copy** puts the text on the clipboard, and **Share** hands it to the system share
-  sheet, with one Segment per line. With timestamps shown, each line starts with its
-  time in brackets, such as `[0:03]`.
+- **Copy** puts the text on the clipboard, with one Segment per line. With timestamps
+  shown, each line starts with its time in brackets, such as `[0:03]`.
+- **Share** hands the same lines to the system share sheet, in one of [three
+  ways](#sharing-a-transcript).
 - **Text Options** (the letters) shows or hides the timestamps, for this Entry alone,
   and sets the **Text Size** of every Transcript, on top of the phone's own.
+
+### Sharing a Transcript
+
+**Share** opens a menu, for a Recording that is saved and for one that is not. All it offers
+follows what is on screen, with or without timestamps:
+
+- **Text** is the text that **Copy** gives.
+- **TXT File** is that text as a file named after the Recording, to save in Files or to send.
+  A character that a file name cannot have becomes a hyphen.
+- **Text with Summary Instructions** has instructions in Hebrew above the text, for Claude,
+  ChatGPT or another app to answer with a Summary. It has the same parts as those that
+  Tamlil [writes itself](#summaries).
+
+Tamlil sends nothing itself. Only the app you pick in the share sheet receives the text, and
+what that app does with it is up to its own terms.
 
 ### Searching
 
