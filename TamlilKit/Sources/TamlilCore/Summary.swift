@@ -64,7 +64,7 @@ public struct Summary: Equatable, Sendable {
   /// in a list after `-`.
   public var elements: [Element] { Self.elements(of: text) }
 
-  /// Take apart `text`, which may be a Summary that is still being written.
+  /// Take apart the `text` of a Summary.
   public static func elements(of text: String) -> [Element] {
     text.split(whereSeparator: \.isNewline).compactMap { line in
       let line = line.trimmingCharacters(in: .whitespaces)
@@ -72,7 +72,7 @@ public struct Summary: Equatable, Sendable {
       let parts = line.split(separator: " ", maxSplits: 1)
       let isHeading = parts[0].allSatisfy { $0 == "#" }
       guard isHeading || ["-", "*", "•"].contains(parts[0]) else { return .paragraph(line) }
-      // What the mark is of may not be written yet.
+      // A mark of nothing says nothing.
       guard parts.count == 2 else { return nil }
       let rest = parts[1].trimmingCharacters(in: .whitespaces)
       return isHeading ? .heading(rest) : .item(rest)

@@ -61,10 +61,6 @@ public enum Palette {
   /// overlay 2 in the dark. The overlay 0 of both is `faint`.
   public static let ink3 = Shade(
     light: 0x5c5f77, dark: 0x9399b2, highLight: 0x444658, highDark: 0xa4a9be)
-  /// The line of a running Transcription that is still being spoken, on paper alone. As light
-  /// as can be read there, for it to be told from what is finished.
-  public static let unfinished = Shade(
-    light: 0x696c83, dark: 0x9399b2, highLight: 0x444658, highDark: 0xa4a9be)
   /// A little darker than `ink2` in the light.
   public static let inkOnWash = Shade(
     light: 0x585b72, dark: 0xa6adc8, highLight: 0x3d3f4f, highDark: 0xc6cbdc)

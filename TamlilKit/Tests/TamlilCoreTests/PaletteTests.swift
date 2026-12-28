@@ -33,7 +33,6 @@ import Testing
     Pair("ink 2 on fill", Palette.ink2, Palette.fill),
     Pair("ink 3 on paper", Palette.ink3, Palette.paper),
     Pair("ink 3 on raised", Palette.ink3, Palette.raised),
-    Pair("the line being spoken on paper", Palette.unfinished, Palette.paper),
     Pair("ink for washes on the blue wash", Palette.inkOnWash, Palette.blueWash),
     Pair("ink for washes on the violet wash", Palette.inkOnWash, Palette.violetWash),
     Pair("blue on paper", Palette.blue, Palette.paper),
@@ -85,13 +84,6 @@ import Testing
       #expect(contrast(mark.highLight, background.highLight) >= 3)
       #expect(contrast(mark.highDark, background.highDark) >= 3)
     }
-  }
-
-  /// Guard the line that is still being spoken against looking finished. In the light this is
-  /// all that a colour can do, so the line also ends in an ellipsis.
-  @Test func theLineBeingSpokenIsDimmed() {
-    #expect(contrast(Palette.ink.light, Palette.unfinished.light) >= 1.5)
-    #expect(contrast(Palette.ink.dark, Palette.unfinished.dark) >= 1.5)
   }
 
   /// Guard the current Match against looking like the others to a person who

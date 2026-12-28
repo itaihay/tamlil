@@ -319,31 +319,6 @@ extension LibraryTests {
     #expect(try filesKept().isEmpty)
   }
 
-  // MARK: Live text
-
-  /// Guard the text on screen while it is written, of which nothing is left once the
-  /// Summary is cancelled.
-  @Test func showsWhatIsWrittenSoFar() async throws {
-    defer { removeRoot() }
-    let writer = FakeWriter(
-      writing: "סיכום", reporting: [WriterUpdate(fractionRead: 1, text: "סי")], holding: true)
-    let library = openLibrary(writingWith: writer)
-    let id = try await addFinished(to: library).id
-
-    library.summarize(id, description: nil)
-    try await wait {
-      if case .making(let update) = library.entries[0].summaryStage {
-        update.text == "סי"
-      } else {
-        false
-      }
-    }
-    library.cancelSummary(id)
-
-    #expect(try entry(id, in: library).summaryStage == .ended(.cancelled))
-    #expect(library.summary(of: id) == nil)
-  }
-
   // MARK: In the Line
 
   /// Guard one thing at a time: a Summary waits for the Transcription that is running, and

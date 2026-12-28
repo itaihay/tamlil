@@ -37,9 +37,9 @@ struct TranscriptView<Heading: View, Actions: View>: View {
   /// search that found them in this Transcript.
   var openingWords: String?
 
-  /// Where to open it otherwise, which is the top unless the person was reading its text
-  /// while it was being recognized.
-  var openingPlace = ReadingPlace()
+  /// Whether to open it at its top otherwise, even while the Recording is playing and it
+  /// would open at the line being heard.
+  var opensAtTop = false
 
   /// Called when the person shows or hides the timestamps, with whether they
   /// are to be included from then on.
@@ -200,12 +200,9 @@ struct TranscriptView<Heading: View, Actions: View>: View {
       isFollowing = false
       search = TranscriptSearch(transcript, typed: openingWords)
       showCurrentMatch(animated: false)
-    } else if openingPlace != ReadingPlace() {
-      // They were reading here, and may have been listening too.
-      isFollowing = false
-      openingPlace.show(in: &position)
     } else if isPlaying {
-      showLineHeard()
+      // The first is for the page not to scroll by itself. Follow Along is there for that.
+      if opensAtTop { isFollowing = false } else { showLineHeard() }
     }
   }
 

@@ -4,7 +4,7 @@ import TamlilEngine
 import UIKit
 
 /// Show the Summary of a finished Transcript. Without one, or to make it again, ask first, and
-/// then show how far it is and the text as it is written. While there is no model to write it,
+/// then show only how far it is until all of it is there. While there is no model to write it,
 /// offer to download that, and show how the download is getting on.
 ///
 /// Closing the sheet leaves a Summary that is being made, or a download, to go on.
@@ -43,7 +43,7 @@ struct SummarySheet: View {
 
   /// Whether half a screen has no room for what there is to show.
   private var needsAllOfIt: Bool {
-    source.recording.hasSummary || typeSize.isAccessibilitySize || !(update?.text.isEmpty ?? true)
+    source.recording.hasSummary || typeSize.isAccessibilitySize
   }
 
   /// How far the Summary is that is being made, if one is.
@@ -79,8 +79,9 @@ struct SummarySheet: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
       }
     } else if stage.isUnderway {
-      SummaryBeingMade(text: update?.text ?? "") {
+      ScrollView {
         standing
+          .padding(Theme.Distance.pageMargin)
       }
       .safeAreaInset(edge: .bottom) {
         cancelButton
@@ -204,28 +205,6 @@ private struct FailureLabel: View {
   }
 }
 
-/// Show a Summary while it is written, below how far it is. The page moves along with the
-/// text until the person scrolls back.
-private struct SummaryBeingMade<Status: View>: View {
-  let text: String
-  @ViewBuilder let status: Status
-
-  @State private var position = ScrollPosition(edge: .top)
-  @State private var place = ReadingPlace(isFollowing: true)
-
-  var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: Theme.Distance.parts) {
-        status
-        SummaryText(elements: Summary.elements(of: text))
-      }
-      .padding(Theme.Distance.pageMargin)
-    }
-    .scrollPosition($position)
-    .following(text.isEmpty ? nil : text, position: $position, place: $place)
-  }
-}
-
 /// Show a Summary to read, and the two ways of taking it out of the app.
 private struct SummaryPage<Status: View>: View {
   let summary: Summary
@@ -235,6 +214,9 @@ private struct SummaryPage<Status: View>: View {
 
   /// What there is to say above it, if anything.
   @ViewBuilder let status: Status
+
+  /// What all of it goes by, for scrolling to its top. Its lines go by their index.
+  private static var page: String { "page" }
 
   var body: some View {
     let elements = summary.elements
@@ -246,7 +228,10 @@ private struct SummaryPage<Status: View>: View {
             .textSelection(.enabled)
         }
         .padding(Theme.Distance.pageMargin)
+        .id(Self.page)
       }
+      // Another one took its place, which is to be read from its beginning.
+      .onChange(of: summary) { reader.scrollTo(Self.page, anchor: .top) }
       .onAppear {
         guard let words,
           let line = elements.firstIndex(where: { !words.ranges(in: $0.text).isEmpty })

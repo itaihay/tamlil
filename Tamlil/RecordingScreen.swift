@@ -4,8 +4,7 @@ import TamlilEngine
 import UIKit
 
 /// Show one Recording, that of an Entry or an Unsaved Recording: its player, and below it its
-/// Transcript, or where its Transcription stands, with the text recognized so far, and what can
-/// be done about it.
+/// Transcript, or where its Transcription stands, and what can be done about it.
 ///
 /// An Unsaved Recording can be saved and dismissed here. Once it is saved, this goes on as the
 /// page of its Entry, with nothing moved.
@@ -36,9 +35,9 @@ struct RecordingScreen: View {
   let onSave: () -> Void
   let onDismiss: () -> Void
 
-  /// Where the person was in the live text, for the Transcript to open there when it
-  /// takes the place of that. Of a Recording that is finished already it is the top.
-  @State private var place = ReadingPlace()
+  /// Whether its Transcription was on this page before the Transcript was, which then opens
+  /// at its top.
+  @State private var hasShownTranscription = false
 
   var body: some View {
     // Looked up in both places here and not in a branch for each, or the page would be made
@@ -56,18 +55,18 @@ struct RecordingScreen: View {
           TranscriptionPage(
             name: recording.name, pageTitle: open.pageTitle, stage: stage,
             player: PlayerView(player: player, recording: open.playable, file: audio),
-            includesTimestamps: recording.options.includesTimestamps, place: $place,
             cancel: { open.keeper.cancel(id) },
             tryAgain: recording.canBeTriedAgain ? { open.keeper.tryAgain(id) } : nil,
             save: open.canBeSaved ? onSave : nil
           ) {
             OpenHeading(library: library, open: open, changes: changes)
           }
+          .onAppear { hasShownTranscription = true }
         } else {
           SavedTranscript(
             library: library, player: player, open: open, audio: audio,
             openingWords: openingWords, isOnTop: isOnTop, arrivalCount: arrivalCount,
-            openingPlace: place, changes: changes, onSave: onSave)
+            opensAtTop: hasShownTranscription, changes: changes, onSave: onSave)
         }
       }
       .toolbar {
@@ -99,8 +98,7 @@ extension OpenRecording {
   fileprivate var stage: TranscriptionStage? {
     switch recording.state {
     case .waiting: .waiting
-    case .transcribing:
-      .running(TranscriptionUpdate(fraction: recording.progress, text: recording.liveText))
+    case .transcribing: .running(recording.progress)
     case .finished: nil
     case .failed, .cancelled, .interrupted:
       if let standing = recording.standing, let symbol = recording.state.symbol {
@@ -181,7 +179,9 @@ private struct SavedTranscript: View {
   /// How many Recordings have arrived.
   let arrivalCount: Int
 
-  let openingPlace: ReadingPlace
+  /// Whether the Transcript opens at its top even while the Recording is playing.
+  let opensAtTop: Bool
+
   let changes: RecordingHeading.Changes?
   let onSave: () -> Void
 
@@ -268,7 +268,7 @@ private struct SavedTranscript: View {
       name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
       transcript: transcript, player: player, recording: open.playable, file: audio,
       includesTimestamps: open.recording.options.includesTimestamps, openingWords: spokenWords,
-      openingPlace: openingPlace,
+      opensAtTop: opensAtTop,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
       hasActions: offersSummary || open.canBeSaved
     ) {

@@ -127,7 +127,6 @@ enum Theme {
   /// The same colours for a Transcript, whose text UIKit draws.
   enum Drawn {
     static let ink = UIColor(Palette.ink)
-    static let unfinished = UIColor(Palette.unfinished)
     static let blueWash = UIColor(Palette.blueWash)
     static let match = UIColor(Palette.match)
     static let currentMatch = UIColor(Palette.violetFill)
@@ -354,10 +353,6 @@ enum Theme {
 
     /// How far the wash of the Segment being played goes beyond its words.
     static let washMargin: CGFloat = 4
-
-    /// How much of the end of a text may be out of view for the page still to be at the end:
-    /// about a line.
-    static let nearEnd: CGFloat = 20
 
     /// How far the first line of the name goes that a page begins with.
     static let nameLine: CGFloat = 44

@@ -61,8 +61,7 @@ struct TranscriptLine: View {
 }
 
 /// Set one Segment as a paragraph of a Transcript, with its time beside it and out of
-/// the sentence. A Transcription that is running sets its text with it too, so that
-/// nothing moves when the finished Transcript takes its place.
+/// the sentence.
 struct SegmentParagraph: View {
   /// What a finger on a paragraph can do, once its Transcript is finished.
   struct Touch {
@@ -85,9 +84,6 @@ struct SegmentParagraph: View {
   /// The time of the last Segment there is. No other is longer, so every paragraph leaves
   /// room for it, and all texts start at one line.
   let latestTime: String?
-
-  /// Whether it is still being spoken and may change, which dims it.
-  var isUnfinished = false
 
   /// Whether it is what is being heard.
   var isHeard = false
@@ -117,8 +113,8 @@ struct SegmentParagraph: View {
       }
       LineText(
         content: LineText.Content(
-          text: text, time: time, highlights: highlights, isUnfinished: isUnfinished,
-          font: font, lineSpacing: lineSpacing * size.scale),
+          text: text, time: time, highlights: highlights, font: font,
+          lineSpacing: lineSpacing * size.scale),
         isHeard: isHeard, touch: touch
       )
       // Said here, because SwiftUI does not know where a view of UIKit has its text.
@@ -170,7 +166,6 @@ private struct LineText: UIViewRepresentable {
     let time: String?
 
     let highlights: TranscriptSearch.Highlights
-    let isUnfinished: Bool
     let font: UIFont
 
     /// The space between its lines.
@@ -237,13 +232,11 @@ private final class LineTextCoordinator: NSObject, UITextViewDelegate {
     // Not the natural one, which in a label is that of the interface's language.
     style.alignment = .right
     style.lineSpacing = content.lineSpacing
-    // In the light no colour is both clearly dimmer than the rest and still easy to read, so
-    // the line that is not finished says it with its last mark too.
     let text = NSMutableAttributedString(
-      string: content.isUnfinished ? unfinishedText(content.text) : content.text,
+      string: content.text,
       attributes: [
         .font: content.font,
-        .foregroundColor: content.isUnfinished ? Theme.Drawn.unfinished : Theme.Drawn.ink,
+        .foregroundColor: Theme.Drawn.ink,
         .paragraphStyle: style,
       ])
     text.highlight(

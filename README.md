@@ -98,12 +98,8 @@ the [player](#playing), and then the text:
   wherever the engine detects a pause, and after 20 seconds of speech without one. Touch
   and hold it to select part of it and copy that as plain text. A Recording with no
   speech in it says "No speech found".
-- **A running one** shows how far it is as a percentage and a bar, and below them the
-  text as it is recognized. Finished Segments stay as they are, and the line still being
-  spoken, dimmed and with an ellipsis at its end, may change until its Segment ends. The page follows new text
-  until you scroll back, and follows again once you return to the end. The percentage is
-  then also under the name at the top of the screen. The finished Transcript takes the
-  place of the live text where you are reading.
+- **A running one** shows how far it is as a percentage and a bar, and none of the text.
+  When it is finished, the whole Transcript appears, from its top.
 - **A waiting one** says that it is waiting its turn. It and a running one have **Cancel
   Transcription** at the bottom, which discards whatever was recognized so far.
 - **One that failed, was cancelled or was interrupted** says what happened, and that the
@@ -195,7 +191,7 @@ A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and transcribes
 it with the options you chose last for a file. That starts at once or, if anything else
 is waiting or running, in its turn. The app opens the page of the Recording, which is
-that of an Entry, called **Unsaved Recording**, with the same progress, live text,
+that of an Entry, called **Unsaved Recording**, with the same progress,
 **Cancel Transcription** and **Try Again**. Below its name
 are when it arrived, its length and, in violet, **Not saved**. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
@@ -229,7 +225,7 @@ Folder and no Tags, and cannot be renamed. **Select** and **Select All** leave i
   the first word of the button's name. A Recording with no speech in it can be saved too. If
   the phone is too full, a notice says so and the Recording stays unsaved.
 - You need not wait for the Transcript to save it. One that is waiting keeps its place, and
-  one that is being transcribed goes on in the Entry, with its progress and its text so far.
+  one that is being transcribed goes on in the Entry, with its progress.
   One that failed, was cancelled or was interrupted becomes an Entry in that state, for you
   to **Try Again** later.
 - To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
@@ -265,8 +261,8 @@ Transcripts, which the app carries under the SIL Open Font License.
 A finished Transcript with speech in it can be summarized in Hebrew: tap **Summary**, in
 the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a few words what
 the Recording was, which helps it to get names and terms right. A percentage and a
-bar show how far it is, and a first Summary appears as it is written. **Cancel Summary** stops
-it.
+bar show how far it is, and the Summary appears once all of it is written, from its top.
+**Cancel Summary** stops it.
 
 You can close the sheet meanwhile, or leave the app: a Summary waits its turn and is made
 in the background as a Transcription is, and its Entry says so in the list. One that is
@@ -369,16 +365,15 @@ by hand, searching and selecting text stop this at once, and so does going back 
 the player from the small bar. From then on the text stays where you put it, also when
 you pause and play again or move with the slider, and **Follow Along**, a button at the
 bottom of the text, goes to the line being heard and follows again. It is there only
-while the Recording is playing and the text isn't following. If you were reading the
-text while it was being recognized, the finished Transcript opens where you were, and
-follows only when you ask.
+while the Recording is playing and the text isn't following. If the
+page was open while the Recording was transcribed, the Transcript appears from its top even
+if the Recording is playing, and follows only when you ask.
 
 With VoiceOver or Switch Control the text doesn't follow by itself, so that you don't
 lose your place: it does once you choose **Follow Along**, until VoiceOver is at a line
 when the next one is due.
 
-During a Transcription nothing is marked. Its text follows the newest words as
-always, and playing from a line waits for the Transcript.
+During a Transcription there is no text yet, so playing from a line waits for the Transcript.
 
 ### Folders
 

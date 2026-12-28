@@ -72,13 +72,6 @@ import Testing
     #expect(text(length: nil, folderName: "Work") == "Dec 21\u{A0}· \u{2068}Work\u{2069}")
   }
 
-  /// Guard the mark of a line still being spoken against four dots in a row.
-  @Test func endsALineThatIsStillBeingSpokenInAnEllipsis() {
-    #expect(unfinishedText("בוקר טוב") == "בוקר טוב…")
-    #expect(unfinishedText("בוקר טוב.") == "בוקר טוב…")
-    #expect(unfinishedText("מה שלומך?") == "מה שלומך?…")
-  }
-
   /// Guard a phone whose clock was set back since: no word fits a day to come.
   @Test func writesADateToComeAsADate() {
     #expect(
