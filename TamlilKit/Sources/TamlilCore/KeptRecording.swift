@@ -53,10 +53,11 @@ public protocol KeptRecording: Identifiable, Sendable where ID == UUID {
 }
 
 extension KeptRecording {
-  /// The words for where its Transcription stands, or `nil` once it is finished,
-  /// which is nothing to look at.
+  /// The words for where its Transcription stands, or its Speaker Detection once there is a
+  /// Transcript, or `nil` when both are over, which is nothing to look at.
   public var stateText: String? {
     if state == .finished, isRunning { return "Detecting speakers \(progressText)" }
+    if isWaiting { return "Waiting" }
     return switch state {
     case .waiting: "Waiting"
     case .transcribing: "Running \(progressText)"
@@ -102,13 +103,16 @@ extension KeptRecording {
   /// Its `progress` as a percentage.
   public var progressText: String { percentageText(progress) }
 
-  /// Whether its Transcription is still to come or still running, and will
-  /// end without the person doing anything more.
+  /// Whether its Transcription or its Speaker Detection is still to come or still running, and
+  /// will end without the person doing anything more.
   public var isUnderway: Bool { state.isUnderway || speakers?.isUnderway == true }
 
   /// Whether its turn in the Line has come and is not over: its text is being recognized, or its
   /// Speakers are being detected.
-  public var isRunning: Bool { state == .transcribing || speakers?.isUnderway == true }
+  public var isRunning: Bool { state == .transcribing || speakers == .detecting }
+
+  /// Whether its turn in the Line has yet to come, for its text or for its Speakers.
+  public var isWaiting: Bool { state == .waiting || speakers == .waiting }
 
   /// Whether a Summary can be made of it: it has a Transcript, with speech in it.
   public var canBeSummarized: Bool { state == .finished && openingLine != nil }
@@ -149,8 +153,8 @@ public protocol RecordingKeeper: AnyObject {
   /// Show the Transcript of the Recording `id` with or without its Speakers from now on.
   func includeSpeakers(_ included: Bool, in id: UUID)
 
-  /// Stop the Transcription of the Recording `id`, or skip its turn. If its text is there and
-  /// Speakers are being detected, only that stops.
+  /// Stop the Transcription of the Recording `id`, or skip its turn. If its text is there, only
+  /// its Speaker Detection stops.
   func cancel(_ id: UUID)
 
   /// Transcribe the Recording `id` again, next in turn, if its Transcription ended without a

@@ -1,6 +1,23 @@
 import Foundation
 import Observation
 
+/// How often each text of a Recording was saved since the app was opened.
+struct TextRevisions: Sendable {
+  var transcript = 0
+  var summary = 0
+}
+
+/// A Transcription that is in the Line, or a Speaker Detection alone.
+private struct UnderwayTranscription {
+  let work: Transcription
+
+  /// Whether Speakers are to be detected in it.
+  let speakers: SpeakerRequest
+
+  /// Whether its Transcript has yet to be saved.
+  var savesTranscript: Bool
+}
+
 /// Keep the Recordings of one place, with what is on disk of each and what the Line is doing
 /// about it: those that have an Entry, or those that are not saved.
 ///
@@ -23,12 +40,16 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     var openingLine: String? { details.openingLine.flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Whether its text is being recognized, or its Speakers are being detected.
-    var isRunning: Bool { details.state == .transcribing || isDetectingSpeakers }
+    var isRunning: Bool { details.state == .transcribing || details.speakers == .detecting }
+
+    /// Whether either has yet to be given its turn.
+    var isWaiting: Bool { details.state == .waiting || details.speakers == .waiting }
 
     /// Whether it is waiting or running.
-    var isUnderway: Bool { details.state.isUnderway || isDetectingSpeakers }
+    var isUnderway: Bool { isWaiting || isRunning }
 
-    private var isDetectingSpeakers: Bool { details.speakers?.isUnderway == true }
+    /// Whether it has a Transcript, which nothing that is done about its Speakers takes away.
+    var hasTranscript: Bool { details.state == .finished }
   }
 
   /// All of them, the most recently added first.
@@ -51,10 +72,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// changes what is to be found.
   @ObservationIgnored var onNewText: (() -> Void)?
 
-  /// The Transcription of each Recording that has one in the Line, until it ends, with whether
-  /// Speakers are to be detected in it.
-  @ObservationIgnored private var transcriptions:
-    [UUID: (work: Transcription, speakers: SpeakerRequest)] = [:]
+  /// What the Line was asked to do for each Recording, until it ends.
+  @ObservationIgnored private var transcriptions: [UUID: UnderwayTranscription] = [:]
 
   /// The Transcription of each Recording that has one in the Line for another Transcript than
   /// the one it has, until it ends.
@@ -65,8 +84,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   @ObservationIgnored private var summaries:
     [UUID: (work: SummaryWork, request: SummaryRequest, model: ModelID)] = [:]
 
-  /// How often the Summary of each Recording was saved since the store was opened.
-  @ObservationIgnored private(set) var summaryRevisions: [UUID: Int] = [:]
+  /// How often the texts of each Recording were saved since the store was opened.
+  @ObservationIgnored private(set) var revisions: [UUID: TextRevisions] = [:]
 
   /// Which model made the Transcript that is shown of each Recording, as far as that was read.
   /// Reading it again only for this would take long for hours of speech.
@@ -161,10 +180,15 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Read the Transcript of the Recording `id`, or return `nil` if it has none that
   /// can be read.
   func transcript(of id: UUID) -> Transcript? {
+    savedTranscript(of: id)?.transcript
+  }
+
+  /// Read that Transcript with the model that made it.
+  private func savedTranscript(of id: UUID) -> (transcript: Transcript, model: ModelID)? {
     let saved = files.savedTranscript(
       of: id, preferring: record(id)?.details.shownModel ?? line.model)
     transcriptModels[id] = saved?.model
-    return saved?.transcript
+    return saved
   }
 
   /// Show the Transcript that `model` made of the Recording `id` from now on, if there is one,
@@ -280,10 +304,10 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     // The Line was given the audio where it was, and opens it when its turn comes, and once
     // more to detect Speakers. Every later try is given the one that is here.
     let otherFiles = other.files
-    if let (work, speakers) = transcription {
+    if let transcription {
       // It may be another choice than the one it was shared with.
-      speakers.isOn = details.options.detectsSpeakers
-      follow(work, detecting: speakers, of: id) { try? otherFiles.remove(id) }
+      transcription.speakers.isOn = details.options.detectsSpeakers
+      follow(transcription, of: id) { try? otherFiles.remove(id) }
     }
     if let otherTranscription {
       followOther(otherTranscription, of: id) { try? otherFiles.remove(id) }
@@ -311,7 +335,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   var turns: [Int] { records.compactMap(\.details.turn) }
 
   var outsideLine: [(id: UUID, turn: Int)] {
-    records.filter { $0.details.state == .waiting && transcriptions[$0.id] == nil }
+    records.filter { $0.isWaiting && transcriptions[$0.id] == nil }
       .map { ($0.id, $0.details.turn ?? 0) }
   }
 
@@ -332,48 +356,67 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     order.joinLine()
   }
 
+  /// Detect the Speakers of the Recording `id`, which has its Transcript, at the end of the Line.
+  /// What it is asked for is kept, so that it is still waiting after a restart.
+  func detectSpeakers(of id: UUID) {
+    changeInMemory(id) { $0.options.detectsSpeakers = true }
+    moveSpeakers(of: id, to: .waiting, turn: order.last)
+    order.joinLine()
+  }
+
   /// Stop the Transcription of the Recording `id`, or skip its turn if it is still
   /// waiting. Text that is saved by then stays. Any other is left as it is.
   func cancel(_ id: UUID) {
-    guard record(id)?.isUnderway == true else { return }
+    guard let record = record(id), record.isUnderway else { return }
     // One that no speech model could be loaded for is waiting outside the Line.
     guard let transcription = transcriptions[id] else {
-      move(id, to: .cancelled)
+      if record.hasTranscript {
+        moveSpeakers(of: id, to: .cancelled)
+      } else {
+        move(id, to: .cancelled)
+      }
       return
     }
     transcription.work.cancel()
   }
 
   /// Ask the Line to transcribe the Recording `id`, and keep it up to date with
-  /// what comes of it.
+  /// what comes of it. If it has a Transcript with the times of its words, only its Speakers
+  /// are detected.
   func joinLine(with id: UUID, _ position: LinePosition) {
     guard let record = record(id), let audio = audio(of: id) else { return }
     let speakers = SpeakerRequest(isOn: record.details.options.detectsSpeakers)
+    var known = record.hasTranscript ? savedTranscript(of: id) : nil
+    if known?.transcript.hasWordTimes == false { known = nil }
+    let work = line.transcribe(
+      audio, position, for: .screen, with: known?.model, speakers: speakers,
+      knowing: known?.transcript)
     follow(
-      line.transcribe(audio, position, for: .screen, speakers: speakers), detecting: speakers,
-      of: id)
+      UnderwayTranscription(work: work, speakers: speakers, savesTranscript: known == nil), of: id)
   }
 
-  /// Keep the Recording `id` up to date with its `transcription`, in place of whoever did so
+  /// Keep the Recording `id` up to date with `underway`, in place of whoever did so
   /// before, and save what comes of it. `cleanUp` is called when that is done.
   private func follow(
-    _ transcription: Transcription, detecting speakers: SpeakerRequest, of id: UUID,
-    cleanUp: @escaping () -> Void = {}
+    _ underway: UnderwayTranscription, of id: UUID, cleanUp: @escaping () -> Void = {}
   ) {
-    transcriptions[id] = (transcription, speakers)
+    transcriptions[id] = underway
+    let transcription = underway.work
     transcription.onStart = { self.started(id) }
     transcription.onUpdate = { latest in
       // Every one after the first has it too.
-      if let transcript = latest.transcript, self.record(id)?.details.state != .finished {
+      if let transcript = latest.transcript, self.transcriptions[id]?.savesTranscript == true {
         guard self.keep(transcript, of: transcription, in: id, detectingSpeakers: true) else {
           self.transcriptions[id]?.work.cancel()
-          self.move(id, to: .failed)
+          self.fail(id)
           return
         }
+        self.transcriptions[id]?.savesTranscript = false
       }
       self.update(id) {
         $0.progress = latest.fraction
-        $0.liveText = latest.text
+        // One that is transcribed again has its Transcript to show.
+        $0.liveText = $0.hasTranscript ? LiveText() : latest.text
       }
     }
     transcription.onEnd = { ending in
@@ -386,9 +429,12 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private func started(_ id: UUID) {
     // If even this cannot be written, neither can the Transcript be, and a
     // crash would go unnoticed at the next launch.
-    guard !move(id, to: .transcribing) else { return }
+    let isWritten =
+      record(id)?.hasTranscript == true
+      ? moveSpeakers(of: id, to: .detecting) : move(id, to: .transcribing)
+    guard !isWritten else { return }
     transcriptions[id]?.work.cancel()
-    move(id, to: .failed)
+    fail(id)
   }
 
   /// Record how the Transcription of the Recording `id` ended, which changes nothing if
@@ -396,18 +442,15 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private func ended(
     _ id: UUID, as ending: TranscriptionEnding, _ transcription: Transcription
   ) {
-    transcriptions[id] = nil
-    // From then on nothing takes the text away, and only the Speakers are at stake.
-    let hasText = record(id)?.details.state == .finished
+    guard let underway = transcriptions.removeValue(forKey: id) else { return }
+    // With a Transcript, only the Speakers are at stake.
+    let hasText = record(id)?.hasTranscript == true
     switch ending {
     case .finished(let transcribed):
       guard
-        hasText
+        !underway.savesTranscript
           || keep(transcribed.transcript, of: transcription, in: id, detectingSpeakers: false)
-      else {
-        move(id, to: .failed)
-        return
-      }
+      else { return fail(id) }
       switch transcribed.speakers {
       case .found(let labelling):
         // Not for the one it was made with, if the person chose to see another meanwhile.
@@ -419,24 +462,37 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       case .failed: moveSpeakers(of: id, to: .failed)
       case nil: break
       }
-    case .cancelled where hasText: moveSpeakers(of: id, to: .cancelled)
-    case .failed(.interrupted) where hasText: moveSpeakers(of: id, to: .interrupted)
-    case .failed where hasText: moveSpeakers(of: id, to: .failed)
-    case .cancelled: move(id, to: .cancelled)
-    case .failed(.interrupted): move(id, to: .interrupted)
     // It stays waiting, and keeps its turn.
     case .failed(.modelUnavailable): break
-    case .failed: move(id, to: .failed)
+    case .cancelled where hasText: moveSpeakers(of: id, to: .cancelled)
+    case .failed(.interrupted) where hasText: moveSpeakers(of: id, to: .interrupted)
+    case .cancelled: move(id, to: .cancelled)
+    case .failed(.interrupted): move(id, to: .interrupted)
+    case .failed: fail(id)
+    }
+  }
+
+  /// Record that what was being done about the Recording `id` failed: its Speaker Detection if it
+  /// has a Transcript, and otherwise its Transcription.
+  private func fail(_ id: UUID) {
+    if record(id)?.hasTranscript == true {
+      moveSpeakers(of: id, to: .failed)
+    } else {
+      move(id, to: .failed)
     }
   }
 
   /// Save `transcript`, which came of `transcription`, as that of the Recording `id`, which is
   /// finished then, and return whether that could be done. With `detectingSpeakers` its Speakers
   /// are detected from now on.
+  ///
+  /// A Transcript that it has already is replaced, but not by one in which no words were
+  /// recognized. When this returns false it is as it was.
   private func keep(
     _ transcript: Transcript, of transcription: Transcription, in id: UUID,
     detectingSpeakers: Bool
   ) -> Bool {
+    if record(id)?.hasTranscript == true, transcript.segments.isEmpty { return false }
     guard (try? keep(transcript, of: transcription, in: id)) != nil else { return false }
     changeInMemory(id) { $0.speakers = detectingSpeakers ? .detecting : nil }
     move(id, to: .finished)
@@ -453,16 +509,23 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       transcript, by: transcription.model,
       in: transcription.timeTaken.map { $0 / .seconds(1) }, of: id)
     transcriptModels[id] = transcription.model
+    revisions[id, default: TextRevisions()].transcript += 1
     changeInMemory(id) {
       $0.openingLine = transcript.openingLine
       $0.shownModel = transcription.model
     }
   }
 
-  /// Record that Speaker Detection for the Recording `id` stands at `state`.
-  private func moveSpeakers(of id: UUID, to state: SpeakerState) {
-    update(id) { $0.progress = 0 }
-    changeForNow(id) { $0.speakers = state }
+  /// Record that Speaker Detection for the Recording `id` stands at `state`, giving it a `turn`
+  /// if it is to wait, and return whether that could be written to disk.
+  @discardableResult
+  private func moveSpeakers(of id: UUID, to state: SpeakerState, turn: Int? = nil) -> Bool {
+    update(id) {
+      $0.details.speakers = state
+      $0.details.turn = turn
+      $0.progress = 0
+    }
+    return write(id)
   }
 
   // MARK: - Another Transcript
@@ -470,10 +533,10 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Transcribe the Recording `id`, which has a Transcript, with `model` as well, next in turn.
   ///
   /// Nothing happens if there is a Transcript by that model, if another is on its way, or while
-  /// its Speakers are being detected. What is on disk changes only once the new one is there.
+  /// its Speakers are being detected or are to be. What is on disk changes only once the new one is there.
   func transcribe(_ id: UUID, with model: ModelID) {
-    guard let record = record(id), record.details.state == .finished,
-      record.details.speakers?.isUnderway != true, otherTranscriptions[id] == nil,
+    guard let record = record(id), record.hasTranscript, !record.isUnderway,
+      otherTranscriptions[id] == nil,
       !files.versions(of: id).contains(where: { $0.model == model }), let audio = audio(of: id)
     else { return }
     update(id) { $0.anotherTranscription = .waiting }
@@ -484,7 +547,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   func cancelAnotherTranscription(of id: UUID) { otherTranscriptions[id]?.cancel() }
 
   /// Keep the Recording `id` up to date with its `transcription` for another Transcript, as
-  /// `follow(_:detecting:of:cleanUp:)` does with the first.
+  /// `follow(_:of:cleanUp:)` does with the first.
   private func followOther(
     _ transcription: Transcription, of id: UUID, cleanUp: @escaping () -> Void = {}
   ) {
@@ -533,6 +596,12 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       $0.progress = 0
       $0.liveText = LiveText()
     }
+    return write(id)
+  }
+
+  /// Write the details of the Recording `id` as they are now, and return whether that could be
+  /// done.
+  private func write(_ id: UUID) -> Bool {
     guard let record = record(id) else { return false }
     return (try? files.write(record.details, of: id)) != nil
   }
@@ -580,7 +649,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private func keep(_ summary: Summary, of id: UUID) {
     do {
       try files.write(summary, of: id)
-      summaryRevisions[id, default: 0] += 1
+      revisions[id, default: TextRevisions()].summary += 1
       update(id) {
         $0.hasSummary = true
         $0.summaryStage = .idle

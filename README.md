@@ -55,7 +55,8 @@ menu at the top.
 
 Each Recording has one Entry, named after its file until you rename it. It shows the
 first words of its Transcript, when it was added, how long it is, and its Tags. A
-finished one has no other mark. Any other says so at its end: **Waiting**, **Failed**,
+finished one has no other mark, unless its [Speakers](#detecting-speakers-later) are still to be
+detected. Any other says so at its end: **Waiting**, **Failed**,
 **Cancelled**, **Interrupted**, or how far it is if it is running, in a violet band with
 a line along its foot that grows. Recordings are transcribed one at a time in the order they
 were added or shared, whatever Folder they are in, and more can be added meanwhile.
@@ -142,13 +143,33 @@ the text, stops it and keeps the text.
 
 If it fails, or is interrupted because Tamlil was closed or the system ended it, the text stays
 and the page says "Speakers couldn't be detected". That Recording is not searched for Speakers
-again by itself.
+again by itself, but you can [ask for it](#detecting-speakers-later).
 
 **Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings
 the original lines back too, one per Segment. The page stays at about the same words, and so
 does a search that is on. Below the last line
 stands which models detected the Speakers. All of it is kept with the Transcript, which itself
 never changes ([ADR 0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
+
+#### Detecting Speakers later
+
+An Entry that has its Transcript but no Speakers offers **Detect Speakers** in the menu at the
+top of its page (the three dots), so forgetting the option when you add a file costs nothing. If
+detection failed, was cancelled or was interrupted, the same button is also right above the text.
+
+The Entry goes behind everything that is waiting. Its row and its page say that it is waiting,
+and then how far it is, and **Cancel Speaker Detection** on the page works in both. Meanwhile you
+can read, copy, share and play it as before. The text is not recognized again: only the saved
+audio is searched for Speakers. One that is waiting is still waiting after Tamlil was closed, and
+goes on by itself.
+
+An Entry from a version of Tamlil that did not keep the time of each word is transcribed again
+first, by the same button. The text you have stays until the new one is saved. If that fails, or
+you cancel it before then, nothing has changed.
+
+A [shared Recording](#sharing-a-recording-to-tamlil) that is not saved does not offer it. Save it
+to the Library first. While it is [transcribed again](#transcribing-again), it has to wait for
+that to end.
 
 ### Transcribing again
 

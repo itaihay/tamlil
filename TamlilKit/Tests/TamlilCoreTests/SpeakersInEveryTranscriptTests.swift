@@ -13,22 +13,27 @@ extension LibraryTests {
   }
 
   /// Open a Library with two speech models, "1" which is chosen and "2", which hear different words
-  /// in the same places.
+  /// in the same places. With `another`, that is what the second hears with.
   private func openLibraryWithTwoModels(
-    speakers: FakeSpeakers
+    speakers: FakeSpeakers, another: FakeRecognizer? = nil
   ) -> Library<FakeRecognizer> {
     let current = modelID("1")
-    let others = [
-      Segment(start: segments[0].start, end: segments[0].end, text: "ערב טוב"),
-      Segment(start: segments[1].start, end: segments[1].end, text: "מה נשמע?"),
-    ]
-    let first = FakeRecognizer(hearing: segments)
-    let second = FakeRecognizer(hearing: others)
+    let first = FakeRecognizer(hearing: timed(["בוקר טוב", "מה שלומך?"]))
+    let second = another ?? FakeRecognizer(hearing: timed(["ערב טוב", "מה נשמע?"]))
     return Library(
       directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler, speakers: speakers, model: { current }) { model in
         Transcriber(recognizer: model == current ? first : second)
       })
+  }
+
+  /// Return the two Segments with these texts instead, each with the time of its words.
+  private func timed(_ texts: [String]) -> [Segment] {
+    zip(segments, texts).map { segment, text in
+      Segment(
+        start: segment.start, end: segment.end, text: text,
+        words: text.split(separator: " ").map { Word(start: segment.start, text: String($0)) })
+    }
   }
 
   private func text(of id: UUID, in keeper: any RecordingKeeper) -> String? {
@@ -97,5 +102,48 @@ extension LibraryTests {
     try await wait { !library.isUnderway }
     #expect(library.versions(of: id).count == 1)
     #expect(try entry(id, in: library).speakers == .done)
+  }
+
+  /// Guard detecting Speakers in a Recording that has two Transcripts, in what the person sees
+  /// then: they may look at the other one meanwhile.
+  @Test func labelsTheTranscriptThatIsShownByThen() async throws {
+    defer { removeRoot() }
+    let speakers = FakeSpeakers(hearing: turns, holding: true)
+    let library = openLibraryWithTwoModels(speakers: speakers)
+    let id = try await add(recording("memo"), to: library).id
+    try await wait { !library.isUnderway }
+    library.transcribe(id, with: modelID("2"))
+    try await waitForAnother(of: id, in: library)
+
+    library.detectSpeakers(of: id)
+    try await wait { speakers.searches.count == 1 }
+    library.show(modelID("1"), in: id)
+    speakers.letThrough()
+    try await wait { !library.isUnderway }
+    #expect(text(of: id, in: library) == "דובר 1: בוקר טוב\nדובר 2: מה שלומך?")
+    library.show(modelID("2"), in: id)
+    #expect(text(of: id, in: library) == "דובר 1: ערב טוב\nדובר 2: מה נשמע?")
+    #expect(speakers.searches.count == 1)
+  }
+
+  /// Guard a Recording that is transcribed again, of which only one thing is done at a time.
+  @Test func detectsNoSpeakersWhileAnotherTranscriptIsMade() async throws {
+    defer { removeRoot() }
+    let speakers = FakeSpeakers(hearing: turns)
+    let another = FakeRecognizer(hearing: timed(["ערב טוב", "מה נשמע?"]), holdingFirstBlock: true)
+    let library = openLibraryWithTwoModels(speakers: speakers, another: another)
+    let id = try await add(recording("memo"), to: library).id
+    try await wait { !library.isUnderway }
+    #expect(try entry(id, in: library).canDetectSpeakers)
+
+    library.transcribe(id, with: modelID("2"))
+    for await _ in another.firstBlockHeld { break }
+    #expect(try !entry(id, in: library).canDetectSpeakers)
+    library.detectSpeakers(of: id)
+    #expect(try entry(id, in: library).speakers == nil)
+    another.letFirstBlockThrough()
+    try await waitForAnother(of: id, in: library)
+    #expect(try entry(id, in: library).canDetectSpeakers)
+    #expect(speakers.requests.isEmpty)
   }
 }
