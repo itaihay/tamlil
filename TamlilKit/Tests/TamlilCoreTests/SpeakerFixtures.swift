@@ -17,23 +17,32 @@ final class FakeSpeakers: SpeakerEngine, Sendable {
   let models: SpeakerModels
 
   private let turns: [SpeakerTurn]
+
+  /// What is heard in each Stretch in place of the `turns`, in the order they are searched, where
+  /// a test has more than one. Nobody is heard in any beyond them.
+  private let script: [StretchVoices]?
+
   private let reports: [Double]
   private let fails: Bool
   private let isHeld: Bool
   private let onSearch: @Sendable () -> Void
   private let gate = DispatchSemaphore(value: 0)
   private let noted = OSAllocatedUnfairLock<[Request]>(initialState: [])
+  private let notedLengths = OSAllocatedUnfairLock<[TimeInterval]>(initialState: [])
 
   /// Hear `turns` in every Recording, or fail to if it `fails`, after saying that it is as far as
-  /// each of `reports`. With `holding`, each search stalls after that until `letThrough()`.
+  /// each of `reports`. With `holding`, each search stalls after that until `letThrough()`. With a
+  /// `script` it hears that instead, one part of it in each Stretch.
   /// `onSearch` is called as each search begins, away from the main actor.
   init(
-    hearing turns: [SpeakerTurn] = [], models commit: String = "1",
+    hearing turns: [SpeakerTurn] = [], inStretches script: [StretchVoices]? = nil,
+    models commit: String = "1",
     reporting reports: [Double] = [],
     failing fails: Bool = false, holding isHeld: Bool = false,
     onSearch: @escaping @Sendable () -> Void = {}
   ) {
     self.turns = turns
+    self.script = script
     self.reports = reports
     self.fails = fails
     self.isHeld = isHeld
@@ -50,17 +59,28 @@ final class FakeSpeakers: SpeakerEngine, Sendable {
     requests.compactMap { if case .search(let level) = $0 { level } else { nil } }
   }
 
+  /// How long each Stretch that was searched is in seconds, in order.
+  var stretchLengths: [TimeInterval] { notedLengths.withLock { $0 } }
+
   /// Let one search that is held carry on.
   func letThrough() { gate.signal() }
 
   func voices(
     in stretch: [Float], reporting report: @escaping @Sendable (Double) -> Void
   ) async throws -> StretchVoices {
+    let place = notedLengths.withLock { lengths in
+      lengths.append(Double(stretch.count) / Double(Block.sampleRate))
+      return lengths.count - 1
+    }
     noted.withLock { $0.append(.search(stretch.first ?? 0)) }
     onSearch()
     for fraction in reports { report(fraction) }
     if isHeld { hold() }
     if fails { throw Failure() }
+    if let script {
+      return script.indices.contains(place)
+        ? script[place] : StretchVoices(turns: [], embeddings: [])
+    }
     let count = (turns.map(\.voice).max() ?? -1) + 1
     return StretchVoices(turns: turns, embeddings: Array(repeating: [1], count: count))
   }

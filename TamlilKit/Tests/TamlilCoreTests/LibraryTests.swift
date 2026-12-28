@@ -39,12 +39,16 @@ extension Library {
   /// Open the Library with a speech model that has loaded.
   func openLibrary(
     hearing recognizer: FakeRecognizer? = nil, model commit: String = "1",
-    player: Player? = nil, speakers: FakeSpeakers? = nil
+    player: Player? = nil, speakers: FakeSpeakers? = nil,
+    stretchLength: TimeInterval = Stretch.length
   ) -> Library<FakeRecognizer> {
     let recognizer = recognizer ?? FakeRecognizer(or: speech)
     return Library(
       directory: root.appending(path: "Library"),
-      line: Line(scheduler: scheduler, speakers: speakers, model: modelID(commit)) {
+      line: Line(
+        scheduler: scheduler, speakers: speakers, stretchLength: stretchLength,
+        model: modelID(commit)
+      ) {
         Transcriber(recognizer: recognizer)
       }, player: player)
   }

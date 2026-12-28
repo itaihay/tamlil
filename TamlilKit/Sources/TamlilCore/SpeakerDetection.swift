@@ -117,7 +117,7 @@ struct CombinedProgress {
   }
 }
 
-/// Detect the Speakers of a Recording with an engine.
+/// Detect the Speakers of a Recording with an engine, one Stretch after another.
 struct SpeakerDetector {
   /// The engine heard nobody, although words were recognized.
   struct NobodyHeard: Error {}
@@ -127,31 +127,76 @@ struct SpeakerDetector {
 
   let engine: (any SpeakerEngine)?
 
-  /// Return who talks when in `recording`, all of which is one Stretch.
+  /// How long a Stretch is, in seconds.
+  let stretchLength: TimeInterval
+
+  /// Return who talks when in `recording`.
   ///
-  /// `report` is given how much of it is done, from 0 to 1.
+  /// `report` is given how much of it is done, from 0 to 1: with every Stretch, and within one as
+  /// often as the engine says.
   ///
   /// - Throws: `CancellationError` when the task is cancelled, though perhaps only once the
-  ///   engine is done with the Stretch. Any other error means that the Speakers could not be
-  ///   detected.
+  ///   engine is done with the Stretch in hand. Any other error means that the Speakers could not
+  ///   be detected.
   func labelling(
     of recording: URL, reporting report: @escaping @Sendable (Double) -> Void
   ) async throws -> Labelling {
     guard let engine else { throw NoEngine() }
-    let samples = try Self.samples(of: recording)
-    let voices = try await engine.voices(in: samples, reporting: report)
-    try Task.checkCancellation()
-    guard !voices.turns.isEmpty else { throw NobodyHeard() }
-    return Labelling(models: engine.models, turns: voices.turns)
+    var reader = try StretchReader(recording: recording, length: stretchLength)
+    var voices: [HeardVoice] = []
+    // The turns of each Stretch, whose voices are places among all the `voices`.
+    var turns: [[SpeakerTurn]] = []
+    while let stretch = try reader.nextStretch() {
+      if !turns.isEmpty { report(stretch.progress(0)) }
+      let heard = try await engine.voices(in: stretch.samples) { report(stretch.progress($0)) }
+      try Task.checkCancellation()
+
+      let first = voices.count
+      voices += heard.embeddings.enumerated().map { voice, embedding in
+        HeardVoice(
+          stretch: turns.count, embedding: embedding,
+          speech: heard.turns.reduce(0) { $0 + ($1.voice == voice ? $1.end - $1.start : 0) })
+      }
+      turns.append(
+        heard.turns.map {
+          SpeakerTurn(
+            start: stretch.start + $0.start, end: stretch.start + $0.end, voice: first + $0.voice)
+        })
+    }
+    guard turns.contains(where: { !$0.isEmpty }) else { throw NobodyHeard() }
+
+    let speakers = VoiceMatching.speakers(of: voices)
+    return Labelling(
+      models: engine.models,
+      turns: Self.joined(
+        turns.map { turns in
+          turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: speakers[$0.voice]) }
+        }))
   }
 
-  private static func samples(of recording: URL) throws -> [Float] {
-    let reader = try BlockReader(recording: recording, blockLength: Block.sampleRate)
-    var samples: [Float] = []
-    while let block = try reader.nextBlock() {
-      try Task.checkCancellation()
-      samples += block.samples
+  /// Return the turns of all the `stretches`, in which one that a Stretch ended in the middle of is
+  /// whole again.
+  ///
+  /// The engine does not end a turn at a short pause, and neither does this.
+  private static func joined(_ stretches: [[SpeakerTurn]]) -> [SpeakerTurn] {
+    var joined: [SpeakerTurn] = []
+    // The latest turn of each voice, by its place in those, and the Stretch it ends in.
+    var latest: [Int: (place: Int, stretch: Int)] = [:]
+    for (stretch, turns) in stretches.enumerated() {
+      for turn in turns {
+        if let last = latest[turn.voice], last.stretch == stretch - 1,
+          turn.start - joined[last.place].end < Conversation.shortestChange
+        {
+          let start = joined[last.place].start
+          joined[last.place] = SpeakerTurn(
+            start: start, end: max(joined[last.place].end, turn.end), voice: turn.voice)
+          latest[turn.voice] = (last.place, stretch)
+        } else {
+          latest[turn.voice] = (joined.count, stretch)
+          joined.append(turn)
+        }
+      }
     }
-    return samples
+    return joined
   }
 }

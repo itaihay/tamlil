@@ -12,14 +12,15 @@ import TamlilEngine
 @Suite struct SherpaSpeakersTests {
   /// The share of the marked speech for which the right Speaker may be missing.
   ///
-  /// On a computer it is 14%: short answers given at once go to the wrong Speaker, and so does one
-  /// side of what two say together.
+  /// On a computer it is 14%, and 13% in three Stretches: short answers given at once go to the
+  /// wrong Speaker, and so does one side of what two say together.
   private static let speechTolerance = 0.25
 
   /// The share of the words that may be in a line of the wrong Speaker.
   ///
-  /// On a computer it is 7%, and up to 8% when the Recording is shifted a little: a few answers in
-  /// which the models hear no change, and the end of a turn that they give to another voice.
+  /// On a computer it is 7%, 6% in three Stretches, and up to 8% when the Recording is shifted a
+  /// little: a few answers in which the models hear no change, and the end of a turn that they give
+  /// to another voice.
   private static let wordTolerance = 0.15
 
   /// Guard an app that was built before the models were fetched.
@@ -41,16 +42,22 @@ import TamlilEngine
     #expect(heard == StretchVoices(turns: [], embeddings: []))
   }
 
-  /// Guard the whole path from a Recording to its labels.
+  /// Guard the whole path from a Recording to its labels, with the Recording as the one Stretch
+  /// that it is, and forced into three.
   @MainActor
-  @Test func labelsTheScriptedConversationWithinTolerance() async throws {
+  @Test(arguments: [Stretch.length, 45])
+  func labelsTheScriptedConversationWithinTolerance(
+    inStretchesOf stretchLength: TimeInterval
+  ) async throws {
     let fixtures = Bundle(for: BundleAnchor.self)
     let recording = try #require(
       fixtures.url(forResource: "conversation", withExtension: "m4a"))
     let marks = try marks(
       in: #require(fixtures.url(forResource: "conversation", withExtension: "tsv")))
     let transcriber = try Transcriber(recognizer: SpeechModel.bundled())
-    let line = Line(speakers: SherpaSpeakers.bundled(), model: { .bundled }) { _ in
+    let line = Line(
+      speakers: SherpaSpeakers.bundled(), stretchLength: stretchLength, model: { .bundled }
+    ) { _ in
       transcriber
     }
 
