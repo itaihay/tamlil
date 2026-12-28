@@ -146,4 +146,27 @@ extension LibraryTests {
     #expect(try entry(id, in: library).canDetectSpeakers)
     #expect(speakers.requests.isEmpty)
   }
+
+  /// Guard the names a person gave, whichever Transcript they were looking at: before there was
+  /// another, and in either of them since.
+  @Test func namesSpeakersInEveryTranscript() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithTwoModels(speakers: FakeSpeakers(hearing: turns))
+    let id = try await addDetecting(to: library)
+    try await wait { !library.isUnderway }
+    func name(_ voice: Int, _ name: String) throws {
+      try library.nameSpeaker(voice, as: name, in: #require(library.labelling(of: id)), of: id)
+    }
+
+    try name(1, "דנה")
+    library.transcribe(id, with: modelID("2"))
+    try await waitForAnother(of: id, in: library)
+    #expect(text(of: id, in: library) == "דנה: ערב טוב\nדובר 2: מה נשמע?")
+    try name(0, "יואב")
+    library.show(modelID("1"), in: id)
+    #expect(text(of: id, in: library) == "דנה: בוקר טוב\nיואב: מה שלומך?")
+    try name(1, "")
+    library.show(modelID("2"), in: id)
+    #expect(text(of: id, in: library) == "דובר 1: ערב טוב\nיואב: מה נשמע?")
+  }
 }
