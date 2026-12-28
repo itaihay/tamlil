@@ -183,9 +183,11 @@ public final class LineWork<
   ///
   /// `body` is given what to tell each update, which it may do from anywhere. If it
   /// throws, the work ends with what `failure` makes of the error, unless it was cancelled.
-  /// `advanced` is told how much of it is done, from 0 to 1, with each update.
+  /// `advanced` is told how much of it is done, from 0 to 1, with each update. The background task
+  /// is told as well when nothing has got further for as long as `silence`, since the system would
+  /// end it.
   func run(
-    failure: (any Error) -> Failure, advanced: (Double) -> Void,
+    failure: (any Error) -> Failure, advanced: (Double) -> Void, within silence: Duration,
     _ body:
       @escaping @Sendable (_ report: LineReporter<Update>) async throws -> Product
   ) async {
@@ -202,8 +204,12 @@ public final class LineWork<
       return try await body(LineReporter(reports: reports))
     }
     self.task = task
+    let signs = SignsOfLife(reporting: { [weak self] in self?.member?.report($0) }, within: silence)
+    let quiet = Task { await signs.breakSilences() }
+    defer { quiet.cancel() }
     for await (update, taken) in updates {
       deliver(update)
+      signs.record(update.fraction)
       taken?.resume(returning: !hasEnded)
       advanced(update.fraction)
     }
@@ -217,12 +223,11 @@ public final class LineWork<
     }
   }
 
-  /// Pass `update` on to whoever follows it and to the background task.
+  /// Pass `update` on to whoever follows it.
   private func deliver(_ update: Update) {
     guard !hasEnded else { return }
     reports.yield(update)
     onUpdate?(update)
-    member?.report(update.fraction)
   }
 
   /// End it as interrupted if it is running. One that is waiting has lost

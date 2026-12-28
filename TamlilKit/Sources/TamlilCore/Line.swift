@@ -102,6 +102,7 @@ public final class Line<R: Recognizer & Sendable> {
     @MainActor (ModelID) async throws -> Transcriber<R>
   @ObservationIgnored private let speakerEngine: (any SpeakerEngine)?
   @ObservationIgnored private let stretchLength: TimeInterval
+  @ObservationIgnored private let longestSilence: Duration
   @ObservationIgnored private let continued: ContinuedWork?
 
   /// What has yet to have its turn, in order, among it any that was cancelled since.
@@ -130,17 +131,19 @@ public final class Line<R: Recognizer & Sendable> {
   /// model fails, and it is asked again for whatever comes after. `scheduler` is where
   /// background tasks come from. `speakers` detects Speakers, and loads its models only for a
   /// Transcription that is to do that. Without it, each of those ends with its text alone. It
-  /// searches Stretches of `stretchLength` seconds.
+  /// searches Stretches of `stretchLength` seconds. The background task goes without a report no
+  /// longer than `longestSilence`, or than the system is thought to bear if that is left out.
   public init(
     scheduler: (any BackgroundTaskScheduler)? = nil,
     speakers: (any SpeakerEngine)? = nil, stretchLength: TimeInterval = Stretch.length,
-    model: @escaping @MainActor () -> ModelID,
+    longestSilence: Duration? = nil, model: @escaping @MainActor () -> ModelID,
     transcriber: @escaping @MainActor (ModelID) async throws -> Transcriber<R>
   ) {
     currentModel = model
     makeTranscriber = transcriber
     speakerEngine = speakers
     self.stretchLength = stretchLength
+    self.longestSilence = longestSilence ?? SignsOfLife.longestSilence
     continued = scheduler.map { ContinuedWork(scheduler: $0) }
   }
 
@@ -276,7 +279,8 @@ public final class Line<R: Recognizer & Sendable> {
       case .summary(let work, let request, let writer):
         loaded.letGo()
         await work.run(
-          failure: { $0 as? SummaryFailure ?? .notWritten }, advanced: tellWaiting
+          failure: { $0 as? SummaryFailure ?? .notWritten }, advanced: tellWaiting,
+          within: longestSilence
         ) { report in
           try await writer.summary(for: request, following: { report($0) })
         }
@@ -333,7 +337,8 @@ public final class Line<R: Recognizer & Sendable> {
     let detector = SpeakerDetector(engine: speakerEngine, stretchLength: stretchLength)
     let holdsSpeakerModels = holdsSpeakerModels
     await work.run(
-      failure: { $0 as? TranscriptionFailure ?? .unreadableRecording }, advanced: tellWaiting
+      failure: { $0 as? TranscriptionFailure ?? .unreadableRecording }, advanced: tellWaiting,
+      within: longestSilence
     ) { report in
       let progress = OSAllocatedUnfairLock(initialState: CombinedProgress(hasText: known != nil))
       /// Report that `fraction` of the text is there, which is `text` so far.

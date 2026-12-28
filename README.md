@@ -103,8 +103,9 @@ the [player](#playing), and then the text:
   paragraph with the time at which it starts beside it, such as `0:03`, or `1:02:45`
   past an hour. Tap the time to [play from there](#playing-from-a-line). A Segment ends
   wherever the engine detects a pause, and after 20 seconds of speech without one. Touch
-  and hold it to select part of it and copy that as plain text. A Recording with no
-  speech in it says "No speech found".
+  and hold it to select part of it and copy that as plain text. With [Speakers](#speakers)
+  shown, a new paragraph also begins where one stops and another carries on. A Recording with
+  no speech in it says "No speech found".
 - **A running one** shows how far it is as a percentage and a bar, and none of the text.
   When it is finished, the whole Transcript appears, from its top.
 - **A waiting one** says that it is waiting its turn. It and a running one have **Cancel
@@ -115,8 +116,8 @@ the [player](#playing), and then the text:
 
 A bar at the bottom of a Transcript has what can be done with it:
 
-- **Copy** puts the text on the clipboard, with one Segment per line, or one line for each
-  [Speaker](#speakers) in it. With timestamps shown, each line starts with its time in
+- **Copy** puts the text on the clipboard, with one Segment per line, or more where its
+  [Speaker](#speakers) changes. With timestamps shown, each line starts with its time in
   brackets, such as `[0:03]`.
 - **Share** hands the same lines to the system share sheet, in one of [three
   ways](#sharing-a-transcript).
@@ -131,11 +132,11 @@ With **Detect Speakers** on, each line of the Transcript begins with the Speaker
 such as **דובר 1:**. Where one Speaker stops and another carries on alone, a new line begins,
 also without a pause between them, and its time is when that Speaker starts. While several talk
 at once the line stays with whoever was already talking, so a "כן, כן" over somebody who goes on
-does not break it. Speakers are numbered by the first line each one has. A
-Recording with one Speaker is labelled too. The labels are in Hebrew, so that a line reads
-from right to left wherever you paste it, and **Copy** and **Share** give them as they are on
-the screen: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without timestamps. An answer of a word
-or two can still end up in the line before it, when its change of voice is not heard.
+does not break it. Speakers are numbered by the first line each one has. A Recording with one
+Speaker is labelled too. The labels are in Hebrew, so that a line reads from right to left
+wherever you paste it, and **Copy** and **Share** give them as they are on the screen:
+`[0:03] דובר 1: שלום`, or `דובר 1: שלום` without timestamps. An answer of a word or two can still
+end up in the line before it, when its change of voice is not heard.
 
 The text comes first. It is saved as soon as it is recognized, and you can read, copy, share,
 search and summarize it while Speakers are being detected. One bar shows how far both are
@@ -144,21 +145,21 @@ the text, stops it and keeps the text.
 
 If it fails, or is interrupted because Tamlil was closed or the system ended it, the text stays
 and the page says "Speakers couldn't be detected". That Recording is not searched for Speakers
-again by itself, but you can [ask for it](#detecting-speakers-later).
+again by itself, but you can [ask for it](#detecting-speakers-later) once it is in the Library.
 
 A Recording can be of any length. A long one is searched a few minutes at a time, and somebody
-who speaks at the start and again at the end has one number. The bar moves all the while, and
-**Cancel Speaker Detection** counts at once, though the next Recording starts only when those few
-minutes are done. At most 10 Speakers are told apart. With more, voices that sound alike on
-the whole are joined first, and then those who say the least are taken for the one they sound most
-like. When Tamlil is not sure that two voices are one person it gives them two numbers, so somebody
-can have a second number for a part of what they say.
+who speaks at the start and again at the end has one number. The bar can stand still for some
+seconds as each of those parts begins. **Cancel Speaker Detection** counts at once, though the
+next Recording starts only when the part in hand is done. At most 10 Speakers are told apart.
+With more, voices that sound alike on the whole are joined first, and then those who say the least
+are taken for the one they sound most like. When Tamlil is not sure that two voices are one person
+it gives them two numbers, so somebody can have a second number for a part of what they say.
 
-**Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings
-the original lines back too, one per Segment. The page stays at about the same words, and so
-does a search that is on. Below the last line
-stands which models detected the Speakers. All of it is kept with the Transcript, which itself
-never changes ([ADR 0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
+**Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings the
+original lines back too, one per Segment. The page stays at about the same words, and so does a
+search that is on. Below the last line stands which models detected the Speakers. All of it is
+kept with the Transcript, which itself never changes ([ADR
+0005](docs/adr/0005-keep-speakers-beside-the-transcript.md)).
 
 #### Naming the Speakers
 
@@ -574,7 +575,9 @@ by passing the text of the first on to the second.
 Both run without Tamlil coming to the foreground, and without the time limit an
 ordinary background Action has, because they do their work in iOS 27's long-running
 mode (see [ADR 0001](docs/adr/0001-ios-27-only-long-running-intent.md)). They report how
-far they have got, which that mode requires and the Lock Screen shows.
+far they have got, which that mode requires and the Lock Screen shows, also while they wait
+their turn. Where nothing can be told for a while, as when a model is loaded, the bar still moves
+on a very little.
 
 They save nothing to the Library. All that Tamlil transcribes and summarizes goes through
 one Line, one piece at a time: a shortcut run while the app is already working is next once
@@ -582,16 +585,21 @@ the piece in hand is done, ahead of every Recording that is waiting in the app.
 
 ### Transcribe Recording
 
-A shortcut hands it a Recording and receives the Transcript as text. **Include
-Timestamps**, on by default, chooses between the timestamped lines the screen
-shows and the same lines without the prefix. It does not follow the options
-chosen in the app, and has no Speakers.
+A shortcut hands it a Recording and receives the Transcript as text, in lines like those the
+app copies and shares. It has two switches, which do not follow the options chosen in the app:
 
-Stopping the shortcut cancels the Transcription. A Recording with no speech
+- **Include Timestamps**, on by default, begins each line with its time.
+- **Detect Speakers**, off by default, labels each line with [who says it](#speakers), and begins
+  a new one where the Speaker changes: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without
+  timestamps. Speakers go by their numbers, and the shortcut takes several times as long. If
+  only the Speakers can't be detected, it receives the text without them, and no error.
+
+Stopping the shortcut stops the Transcription, and the Speaker Detection with it: no text is
+returned, also when only the Speakers were missing. A Recording with no speech
 in it yields empty text; one that cannot be read fails the Action with "This
 recording's format isn't supported."; and a run the system ends early fails
 with "Transcription was interrupted. Open Tamlil to transcribe this
-recording."
+recording.", even if only the Speakers were still to be detected.
 
 ### Summarize Text
 
@@ -599,7 +607,6 @@ A shortcut hands it any text, typed or from another step, and receives a Hebrew 
 plain text, as **Copy** gives it. **What It Is** can say in a few words what the text is, as
 the question in the app does, and can be left empty.
 
-While it waits its turn it reports progress as well, by how far the work ahead of it is.
 Stopping the shortcut stops the Summary. Empty text fails the Action with "There is no text
 to summarize." The Action never downloads the model: while that is not on the phone, it
 fails with "The summary model isn't on this iPhone. Open Tamlil to download it."

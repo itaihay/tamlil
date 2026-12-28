@@ -38,6 +38,12 @@ import TamlilEngine
     #expect(TranscribeRecordingIntent().includeTimestamps)
   }
 
+  /// Guard the shortcuts there are already, which go on as before: Speakers are detected only once
+  /// the person turns that on.
+  @Test func detectsNoSpeakersUnlessTheSwitchIsTurnedOn() {
+    #expect(!TranscribeRecordingIntent().detectSpeakers)
+  }
+
   /// Guard that a failed Action says why in the words Shortcuts shows, and
   /// not in the name of an error case.
   @Test(arguments: TranscriptionFailure.allCases)
@@ -105,10 +111,14 @@ import TamlilEngine
     let seconds = Double(file.length) / file.processingFormat.sampleRate
     let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
 
-    let text = try await TranscribeRecordingAction(line: SharedLine.line)
-      .text(of: recording, includingTimestamps: false) { fraction in
-        reported.withLock { $0.append(fraction) }
-      }
+    // A slow computer may be silent for so long that the Action says meanwhile that it is still at
+    // work, which is one report more. `TranscribeRecordingActionTests` specify that.
+    let text = try await TranscribeRecordingAction(
+      line: SharedLine.line, longestSilence: .seconds(3600)
+    )
+    .text(of: recording, includingTimestamps: false) { fraction in
+      reported.withLock { $0.append(fraction) }
+    }
 
     #expect(!text.isEmpty)
     let fractions = reported.withLock { $0 }

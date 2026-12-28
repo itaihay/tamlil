@@ -13,8 +13,9 @@ public struct TranscriptionProgress: @unchecked Sendable {
   /// How finely the fraction processed is reported, the last of the units
   /// being reserved by `record(_:)`. A Transcription reports once per second
   /// of audio, so this is finer than any Recording's own reporting until it
-  /// runs past two and a half hours. A Summary takes smaller steps than that
-  /// while it waits its turn, which is only a part of the whole.
+  /// runs past two and a half hours. Steps are smaller than that while an Action
+  /// waits its turn, or when Speaker Detection is to follow, since each is only a
+  /// part of the whole.
   private static let units: Int64 = 10_000
 
   private let progress: Progress
