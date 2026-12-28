@@ -38,21 +38,38 @@ public struct SpokenLine: Equatable, Sendable, Timed {
 }
 
 extension Transcript {
-  /// Return its lines, one for each Segment, each with the Speaker who talks for most of it by
-  /// `labelling`. Without one they have no Speakers, which is how labels are hidden.
+  /// Return its lines: one for each Segment, or several where one Speaker of the `labelling`
+  /// stops and another carries on alone. Without one they have no Speakers and are the Segments
+  /// as they were saved, which is how labels are hidden.
   ///
   /// Speakers are numbered by the first line each has, so one who is only heard while others talk
   /// takes no number.
   public func lines(labelledBy labelling: Labelling? = nil) -> [SpokenLine] {
+    guard let labelling else {
+      return segments.map { SpokenLine(start: $0.start, text: $0.text) }
+    }
+    let conversation = Conversation(labelling.turns)
     var numbers: [Int: Int] = [:]
-    return segments.map { segment in
-      let speaker = labelling?.voice(from: segment.start, to: segment.end).map { voice in
+    return segments.flatMap(conversation.parts).map { part in
+      let speaker = part.voice.map { voice in
         let number = numbers[voice, default: numbers.count + 1]
         numbers[voice] = number
         return Speaker(voice: voice, number: number)
       }
-      return SpokenLine(start: segment.start, speaker: speaker, text: segment.text)
+      return SpokenLine(
+        start: part.start, speaker: speaker,
+        text: part.text.trimmingCharacters(in: Word.spaces))
     }
+  }
+}
+
+extension RandomAccessCollection where Element == SpokenLine {
+  /// Return the place of the line that begins with, or holds, what `line` begins with.
+  ///
+  /// That is one of the same Transcript as these, with its Speakers shown where they are hidden
+  /// here or the other way around. A page keeps its place by it when its lines change.
+  public func index(showing line: SpokenLine) -> Index? {
+    index(heardAt: line.start) ?? indices.first
   }
 }
 
