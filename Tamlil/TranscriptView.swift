@@ -58,6 +58,9 @@ struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
   /// The same for the Speakers.
   let includeSpeakers: (Bool) -> Void
 
+  /// Called when the person asks to name the Speakers, or `nil` if there are none.
+  let nameSpeakers: (() -> Void)?
+
   /// Whether there is anything among the `actions`. Copy and Share are symbols alone then.
   let hasActions: Bool
 
@@ -361,6 +364,12 @@ struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
           } set: {
             includeSpeakers($0)
           })
+      }
+      if let nameSpeakers {
+        // The button for it is at the top of the page, which may be hours of text away.
+        Button("Name Speakers…", systemImage: "person.2", action: nameSpeakers)
+          // Unlike the rest it opens something, which the menu would be in front of.
+          .menuActionDismissBehavior(.enabled)
       }
       if let textSize {
         // A list of the sizes and not a smaller and a larger A, so that the one that is

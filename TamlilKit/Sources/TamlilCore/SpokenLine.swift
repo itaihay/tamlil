@@ -54,12 +54,38 @@ extension Transcript {
       let speaker = part.voice.map { voice in
         let number = numbers[voice, default: numbers.count + 1]
         numbers[voice] = number
-        return Speaker(voice: voice, number: number)
+        return Speaker(voice: voice, number: number, name: labelling.names[voice])
       }
       return SpokenLine(
         start: part.start, speaker: speaker,
         text: part.text.trimmingCharacters(in: Word.spaces))
     }
+  }
+}
+
+/// One Speaker of a Transcript as the list of them shows it.
+public struct ListedSpeaker: Identifiable, Equatable, Sendable {
+  public let speaker: Speaker
+
+  /// The longest line they have, by which the person can tell who they are.
+  public let sample: String
+
+  /// The voice of the Speaker, which stays the same whatever they are called.
+  public var id: Int { speaker.voice }
+}
+
+extension Sequence where Element == SpokenLine {
+  /// Everybody who has a line here, by their numbers. One who is only heard while others talk
+  /// has none, and is not among them.
+  public var speakers: [ListedSpeaker] {
+    var longest: [Speaker: (text: String, length: Int)] = [:]
+    for line in self {
+      guard let speaker = line.speaker else { continue }
+      let length = line.text.count
+      if length > longest[speaker]?.length ?? -1 { longest[speaker] = (line.text, length) }
+    }
+    return longest.map { ListedSpeaker(speaker: $0.key, sample: $0.value.text) }
+      .sorted { $0.speaker.number < $1.speaker.number }
   }
 }
 

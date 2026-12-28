@@ -241,6 +241,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// not detected.
   public func labelling(of id: Entry.ID) -> Labelling? { store.labelling(of: id) }
 
+  @discardableResult
+  public func nameSpeaker(
+    _ voice: Int, as name: String, in labelling: Labelling, of id: Entry.ID
+  ) throws -> Labelling? {
+    try store.nameSpeaker(voice, as: name, in: labelling, of: id)
+  }
+
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? { store.transcript(of: id) }

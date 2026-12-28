@@ -62,8 +62,8 @@ public struct TranscriptSearch: Sendable {
     current = (current + steps + matches.count) % matches.count
   }
 
-  /// Search `lines` from now on, which are those of the same Transcript with its Speakers shown
-  /// or hidden.
+  /// Search `lines` from now on, which are those of the same Transcript with its Speakers shown,
+  /// hidden or named.
   ///
   /// The current Match stays the current one. The lines have the same words in the same order,
   /// and a Match may run from one into the next, so there are as many as before.

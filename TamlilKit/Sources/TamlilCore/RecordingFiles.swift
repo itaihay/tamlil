@@ -121,7 +121,8 @@ private struct SavedVersion: Decodable {
 
 /// Hold what is written to disk of one Labelling.
 private struct SavedLabelling: Codable {
-  static let currentFormat = 1
+  /// 2 added `names`.
+  static let currentFormat = 2
 
   /// Say that one voice talks from `start` to `end`.
   struct SavedTurn: Codable {
@@ -139,19 +140,25 @@ private struct SavedLabelling: Codable {
   let embeddingModel: ModelID
   let turns: [SavedTurn]
 
+  /// What the person calls each voice that they gave a name, or `nil` in one from before that
+  /// could be done.
+  let names: [Int: String]?
+
   init(_ labelling: Labelling, ofTranscriptBy model: ModelID) {
     formatVersion = Self.currentFormat
     transcriptModel = model
     segmentationModel = labelling.models.segmentation
     embeddingModel = labelling.models.embedding
     turns = labelling.turns.map { SavedTurn(start: $0.start, end: $0.end, voice: $0.voice) }
+    names = labelling.names
   }
 
   /// The Labelling in the form the rest of the app knows it.
   var labelling: Labelling {
     Labelling(
       models: SpeakerModels(segmentation: segmentationModel, embedding: embeddingModel),
-      turns: turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: $0.voice) })
+      turns: turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: $0.voice) },
+      names: names ?? [:])
   }
 }
 
@@ -444,6 +451,15 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
       .compactMap { $0 as? URL }.filter { $0.pathExtension == "json" } ?? []
     let candidates = [preferred].compactMap(\.self) + others.sorted { $0.path < $1.path }
     return candidates.lazy.compactMap { try? Self.readLabelling(from: $0) }.first
+  }
+
+  /// Read what exactly these speaker `models` heard for the Transcript that `model` made of the
+  /// Recording `id`, or return `nil` when there is none that can be read.
+  func labelling(by models: SpeakerModels, ofTranscriptBy model: ModelID, of id: UUID)
+    -> Labelling?
+  {
+    try? Self.readLabelling(
+      from: labellingFile(by: models, ofTranscriptBy: model, in: folder(of: id)))
   }
 
   /// Return the opening line of the Transcript that `transcript(of:preferring:)` reads,
