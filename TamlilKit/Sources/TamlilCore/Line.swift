@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// Say where in the Line a piece of work goes.
 public enum LinePosition: Sendable {
@@ -40,12 +41,12 @@ public enum LineAudience: Sendable {
 public final class Line<R: Recognizer & Sendable> {
   /// A piece of work that is waiting, with what it is to be made of.
   private enum Item {
-    case transcription(Transcription, of: URL)
+    case transcription(Transcription, of: URL, speakers: SpeakerRequest)
     case summary(SummaryWork, of: SummaryRequest, by: any SummaryWriter)
 
     @MainActor var hasEnded: Bool {
       switch self {
-      case .transcription(let work, _): work.hasEnded
+      case .transcription(let work, _, _): work.hasEnded
       case .summary(let work, _, _): work.hasEnded
       }
     }
@@ -53,7 +54,7 @@ public final class Line<R: Recognizer & Sendable> {
     /// The model that does it.
     @MainActor var model: ModelID {
       switch self {
-      case .transcription(let work, _): work.model
+      case .transcription(let work, _, _): work.model
       case .summary(let work, _, _): work.model
       }
     }
@@ -63,16 +64,24 @@ public final class Line<R: Recognizer & Sendable> {
       if case .summary = self { model } else { nil }
     }
 
+    /// Whether Speakers are to be detected in it.
+    var detectsSpeakers: Bool {
+      switch self {
+      case .transcription(_, _, let speakers): speakers.isOn
+      case .summary: false
+      }
+    }
+
     @MainActor func waitBehindAnother() {
       switch self {
-      case .transcription(let work, _): work.waitBehindAnother()
+      case .transcription(let work, _, _): work.waitBehindAnother()
       case .summary(let work, _, _): work.waitBehindAnother()
       }
     }
 
     @MainActor func wait(behind fraction: Double) {
       switch self {
-      case .transcription(let work, _): work.wait(behind: fraction)
+      case .transcription(let work, _, _): work.wait(behind: fraction)
       case .summary(let work, _, _): work.wait(behind: fraction)
       }
     }
@@ -81,6 +90,7 @@ public final class Line<R: Recognizer & Sendable> {
   @ObservationIgnored private let currentModel: @MainActor () -> ModelID
   @ObservationIgnored private let makeTranscriber:
     @MainActor (ModelID) async throws -> Transcriber<R>
+  @ObservationIgnored private let speakerEngine: (any SpeakerEngine)?
   @ObservationIgnored private let continued: ContinuedWork?
 
   /// What has yet to have its turn, in order, among it any that was cancelled since.
@@ -88,6 +98,10 @@ public final class Line<R: Recognizer & Sendable> {
 
   /// What an engine is at work on, if only on the last bit of it because it was cancelled.
   private var running: Item?
+
+  /// Whether the speaker models may be in memory: Speakers were detected, and they were not let go
+  /// of since.
+  @ObservationIgnored private let holdsSpeakerModels = OSAllocatedUnfairLock(initialState: false)
 
   /// The task that works through the Line, while there is anything in it.
   @ObservationIgnored private var worker: Task<Void, Never>?
@@ -97,18 +111,22 @@ public final class Line<R: Recognizer & Sendable> {
   /// `model` returns the speech model that a Transcription asked for now is made with, unless
   /// it is asked for with another. `transcriber` is asked for the transcriber over a model
   /// when there is something to transcribe with it, and may take its time, since it stands for
-  /// loading the model. It is let go of before another model is loaded or a Summary is
-  /// written, and when nothing is left to do, so that a large one does not stay in memory.
+  /// loading the model. It is let go of before another model is loaded, Speakers are detected or
+  /// a Summary is written, and when nothing is left to do, so that a large one does not stay in
+  /// memory.
   ///
   /// If `transcriber` throws, every Transcription in the Line that is to be made with that
   /// model fails, and it is asked again for whatever comes after. `scheduler` is where
-  /// background tasks come from.
+  /// background tasks come from. `speakers` detects Speakers, and loads its models only for a
+  /// Transcription that is to do that. Without it, each of those ends with its text alone.
   public init(
-    scheduler: (any BackgroundTaskScheduler)? = nil, model: @escaping @MainActor () -> ModelID,
+    scheduler: (any BackgroundTaskScheduler)? = nil,
+    speakers: (any SpeakerEngine)? = nil, model: @escaping @MainActor () -> ModelID,
     transcriber: @escaping @MainActor (ModelID) async throws -> Transcriber<R>
   ) {
     currentModel = model
     makeTranscriber = transcriber
+    speakerEngine = speakers
     continued = scheduler.map { ContinuedWork(scheduler: $0) }
   }
 
@@ -127,7 +145,7 @@ public final class Line<R: Recognizer & Sendable> {
   /// has come.
   func aheadCount(of transcription: Transcription) -> Int {
     let index = waiting.firstIndex { item in
-      if case .transcription(let work, _) = item { work === transcription } else { false }
+      if case .transcription(let work, _, _) = item { work === transcription } else { false }
     }
     guard let index else { return 0 }
     return waiting[..<index].count { !$0.hasEnded } + runningCount
@@ -147,19 +165,25 @@ public final class Line<R: Recognizer & Sendable> {
     return items.contains { $0.writingModel == nil && $0.model == model }
   }
 
+  /// The models that Speakers are detected with, if any can be.
+  var speakerModels: SpeakerModels? { speakerEngine?.models }
+
   /// Put a Transcription of `recording` in the Line, and return it at once. It is made with
   /// `model` or, without one, with the one that is chosen now, also if that changes while it
   /// waits.
+  ///
+  /// If `speakers` asks for it by the time the text is there, its Speakers are detected next, in
+  /// the same turn. Every update has the Transcript from then on.
   ///
   /// Call it from the foreground if it is for a screen, because the system accepts
   /// no request for a background task otherwise. No update of one for a shortcut carries
   /// any text.
   public func transcribe(
     _ recording: URL, _ position: LinePosition, for audience: LineAudience,
-    with model: ModelID? = nil
+    with model: ModelID? = nil, speakers: SpeakerRequest = SpeakerRequest()
   ) -> Transcription {
     let work = Transcription(for: audience, by: model ?? currentModel())
-    put(.transcription(work, of: recording), position)
+    put(.transcription(work, of: recording, speakers: speakers), position)
     carry(work)
     return work
   }
@@ -207,16 +231,17 @@ public final class Line<R: Recognizer & Sendable> {
   /// Do what is in the Line until nothing is left.
   private func workThrough() async {
     defer { worker = nil }
-    var loaded: (model: ModelID, transcriber: Transcriber<R>)?
+    let loaded = LoadedTranscriber<R>()
     while let first = waiting.first {
-      if case .transcription(let work, _) = first, loaded?.model != work.model, !work.hasEnded {
+      if case .transcription(let work, _, _) = first, loaded.model != work.model, !work.hasEnded {
         // Let go first, or both would be in memory.
-        loaded = nil
+        loaded.letGo()
         // It stays in the Line meanwhile, and another may be put before it.
         do {
-          loaded = (work.model, try await makeTranscriber(work.model))
+          loaded.hold(try await makeTranscriber(work.model), of: work.model)
         } catch {
           failTranscriptions(by: work.model, as: error as? TranscriptionFailure)
+          await releaseSpeakerModels()
         }
         continue
       }
@@ -224,17 +249,15 @@ public final class Line<R: Recognizer & Sendable> {
       running = first
       for item in waiting { item.waitBehindAnother() }
       switch first {
-      case .transcription(let work, let recording):
-        // There is none for one that was cancelled before, which has nothing left to run.
-        if let transcriber = loaded?.transcriber {
-          await run(work, of: recording, with: transcriber)
-        }
+      case .transcription(let work, let recording, let speakers):
+        await run(work, of: recording, speakers: speakers, with: loaded)
+        await releaseSpeakerModels()
       case .summary(let work, let request, let writer):
-        loaded = nil
+        loaded.letGo()
         await work.run(
           failure: { $0 as? SummaryFailure ?? .notWritten }, advanced: tellWaiting
         ) { report in
-          try await writer.summary(for: request, following: report)
+          try await writer.summary(for: request, following: { report($0) })
         }
         // Loading it takes a while, so it is kept for a Summary that is next.
         if !isNextWritten(with: writer.model) { await writer.release() }
@@ -248,6 +271,17 @@ public final class Line<R: Recognizer & Sendable> {
     waiting.first { !$0.hasEnded }?.writingModel == model
   }
 
+  /// Let go of the speaker models if they are in memory, unless what has its turn next is a
+  /// Transcription with Speaker Detection. They are kept for that, as the model of a Summary is.
+  private func releaseSpeakerModels() async {
+    if waiting.first(where: { !$0.hasEnded })?.detectsSpeakers == true { return }
+    let isHolding = holdsSpeakerModels.withLock { isHolding in
+      defer { isHolding = false }
+      return isHolding
+    }
+    if isHolding { await speakerEngine?.release() }
+  }
+
   /// Tell everything that is waiting that what is running is `fraction` done.
   private func tellWaiting(_ fraction: Double) {
     for item in waiting { item.wait(behind: fraction) }
@@ -258,28 +292,90 @@ public final class Line<R: Recognizer & Sendable> {
   private func failTranscriptions(by model: ModelID, as failure: TranscriptionFailure?) {
     var failed: [Transcription] = []
     waiting.removeAll { item in
-      guard case .transcription(let work, _) = item, work.model == model else { return false }
+      guard case .transcription(let work, _, _) = item, work.model == model else { return false }
       failed.append(work)
       return true
     }
     for work in failed { work.end(.failed(failure ?? .modelUnavailable)) }
   }
 
+  /// Recognize the text of `recording` and then detect its Speakers, if `speakers` asks for that.
+  /// The speech model is let go of in between, since a large one leaves too little memory.
   private func run(
-    _ work: Transcription, of recording: URL, with transcriber: Transcriber<R>
+    _ work: Transcription, of recording: URL, speakers: SpeakerRequest,
+    with loaded: LoadedTranscriber<R>
   ) async {
     let audience = work.audience
+    let detector = SpeakerDetector(engine: speakerEngine)
+    let holdsSpeakerModels = holdsSpeakerModels
     await work.run(
       failure: { $0 as? TranscriptionFailure ?? .unreadableRecording }, advanced: tellWaiting
     ) { report in
-      switch audience {
-      case .screen:
-        return try await transcriber.transcribe(recording, following: report)
-      case .shortcut:
-        return try await transcriber.transcribe(recording) { fraction in
-          report(TranscriptionUpdate(fraction: fraction, text: LiveText()))
+      let progress = OSAllocatedUnfairLock(initialState: CombinedProgress())
+      /// Report that `fraction` of the text is there, which is `text` so far.
+      @Sendable func reportText(_ fraction: Double, _ text: LiveText) {
+        let detects = speakers.isOn
+        let whole = progress.withLock { $0.advance(text: fraction, detects: detects) }
+        report(TranscriptionUpdate(fraction: whole, text: text))
+      }
+
+      let transcript: Transcript
+      do {
+        guard let transcriber = loaded.transcriber else {
+          throw TranscriptionFailure.modelUnavailable
         }
+        switch audience {
+        case .screen:
+          transcript = try await transcriber.transcribe(recording, following: { update in
+            reportText(update.fraction, update.text)
+          })
+        case .shortcut:
+          transcript = try await transcriber.transcribe(
+            recording, progress: { reportText($0, LiveText()) })
+        }
+      }
+      guard speakers.isOn, !transcript.segments.isEmpty else { return Transcribed(transcript) }
+
+      /// Return the update that says that `fraction` of the Speaker Detection is done.
+      @Sendable func detection(_ fraction: Double) -> TranscriptionUpdate {
+        let whole = progress.withLock {
+          $0.advance(text: 1, detection: fraction, detects: true)
+        }
+        return TranscriptionUpdate(fraction: whole, text: LiveText(), transcript: transcript)
+      }
+      // The engine may bring down the app, so it begins only once the text is saved, and not at all
+      // if that could not be done.
+      guard await report.callAndWait(detection(0)) else { throw CancellationError() }
+      loaded.letGo()
+      holdsSpeakerModels.withLock { $0 = true }
+      do {
+        return Transcribed(
+          transcript,
+          speakers: .found(
+            try await detector.labelling(of: recording) { report(detection($0)) }))
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        return Transcribed(transcript, speakers: .failed)
       }
     }
   }
+}
+
+/// Hold the transcriber over the one speech model that is loaded, for whoever is done with it to
+/// let it go, on whatever thread that is.
+private final class LoadedTranscriber<R: Recognizer & Sendable>: Sendable {
+  private let held = OSAllocatedUnfairLock<(model: ModelID, transcriber: Transcriber<R>)?>(
+    initialState: nil)
+
+  /// The model it is over, if there is one.
+  var model: ModelID? { held.withLock { $0?.model } }
+
+  var transcriber: Transcriber<R>? { held.withLock { $0?.transcriber } }
+
+  func hold(_ transcriber: Transcriber<R>, of model: ModelID) {
+    held.withLock { $0 = (model, transcriber) }
+  }
+
+  func letGo() { held.withLock { $0 = nil } }
 }

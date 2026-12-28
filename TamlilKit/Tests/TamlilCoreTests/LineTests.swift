@@ -98,7 +98,7 @@ import TamlilCore
     let second = line.transcribe(try recording(0.2), .atEnd, for: .screen)
 
     #expect(await first.ending == .cancelled)
-    #expect(await second.ending == .finished(Transcript(segments: [])))
+    #expect(await second.ending == .finished(Transcribed(Transcript(segments: []))))
     #expect(levelsHeard(by: recognizer) == [0.2])
   }
 
@@ -140,9 +140,9 @@ import TamlilCore
     #expect(await updates.next() == TranscriptionUpdate(fraction: 0.5, text: live))
     recognizer.letSecondBlockThrough()
 
-    #expect(await transcription.ending == .finished(Transcript(segments: segments)))
+    #expect(await transcription.ending == .finished(Transcribed(Transcript(segments: segments))))
     // Once it has ended, whoever asks again hears the same.
-    #expect(await transcription.ending == .finished(Transcript(segments: segments)))
+    #expect(await transcription.ending == .finished(Transcribed(Transcript(segments: segments))))
     while await updates.next() != nil {}
   }
 
@@ -178,7 +178,7 @@ import TamlilCore
 
     #expect(await unreadable.ending == .failed(.unreadableRecording))
     #expect(await unstarted.ending == .failed(.unreadableRecording))
-    #expect(await last.ending == .finished(Transcript(segments: segments)))
+    #expect(await last.ending == .finished(Transcribed(Transcript(segments: segments))))
   }
 
   /// Guard a speech model that cannot be loaded: everything in the Line ends, the
@@ -226,7 +226,7 @@ import TamlilCore
     #expect(levelsHeard(by: recognizer) == [0.1])
     recognizer.letFirstBlockThrough()
 
-    #expect(await second.ending == .finished(Transcript(segments: segments)))
+    #expect(await second.ending == .finished(Transcribed(Transcript(segments: segments))))
     #expect(levelsHeard(by: recognizer) == [0.1, 0.2])
     #expect(endings == [.cancelled])
   }
@@ -246,8 +246,8 @@ import TamlilCore
     #expect(await second.ending == .cancelled)
     recognizer.letFirstBlockThrough()
 
-    #expect(await first.ending == .finished(Transcript(segments: [])))
-    #expect(await third.ending == .finished(Transcript(segments: [])))
+    #expect(await first.ending == .finished(Transcribed(Transcript(segments: []))))
+    #expect(await third.ending == .finished(Transcribed(Transcript(segments: []))))
     #expect(levelsHeard(by: recognizer) == [0.1, 0.3])
   }
 
@@ -333,7 +333,7 @@ import TamlilCore
     let task = scheduler.launch()
     recognizer.letFirstBlockThrough()
 
-    #expect(await second.ending == .finished(Transcript(segments: [])))
+    #expect(await second.ending == .finished(Transcribed(Transcript(segments: []))))
     #expect(task.completions.count == 1)
   }
 
@@ -349,8 +349,8 @@ import TamlilCore
     scheduler.launch().onExpiry?()
     recognizer.letFirstBlockThrough()
 
-    #expect(await shortcut.ending == .finished(Transcript(segments: [])))
-    #expect(await waiting.ending == .finished(Transcript(segments: [])))
+    #expect(await shortcut.ending == .finished(Transcribed(Transcript(segments: []))))
+    #expect(await waiting.ending == .finished(Transcribed(Transcript(segments: []))))
   }
 
   // MARK: The model of a Summary

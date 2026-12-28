@@ -34,8 +34,8 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
     let transcription = await line.transcribe(recording, .next, for: .shortcut)
     for await update in transcription.updates { report(update.fraction) }
     switch await transcription.ending {
-    case .finished(let transcript):
-      return transcript.text(includingTimestamps: includingTimestamps)
+    case .finished(let transcribed):
+      return transcribed.transcript.text(includingTimestamps: includingTimestamps)
     case .cancelled: throw CancellationError()
     case .failed(let failure): throw failure
     }

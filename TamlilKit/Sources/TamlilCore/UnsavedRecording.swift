@@ -14,6 +14,7 @@ public struct UnsavedRecording: KeptRecording, Equatable {
   public let length: TimeInterval?
   public let openingLine: String?
   public let state: Entry.State
+  public let speakers: SpeakerState?
   public let progress: Double
   public let liveText: LiveText
   public let options: TranscriptionOptions
@@ -132,7 +133,8 @@ extension Dismissal {
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct UnsavedDetails: RecordingDetails {
-  static let currentFormat = 1
+  /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`.
+  static let currentFormat = 2
 
   var formatVersion = currentFormat
   let name: String
@@ -159,8 +161,24 @@ struct UnsavedDetails: RecordingDetails {
   /// known, nor whether it is audio at all.
   var isExamined: Bool { !audioDigest.isEmpty }
 
+  /// Whether Speakers are detected after its text, or `nil` in one from before they could be.
+  var detectsSpeakers: Bool?
+
+  /// Whether the Transcript is shown with its Speakers, or `nil` in one from before it had any.
+  var includesSpeakers: Bool?
+
+  var speakers: SpeakerState?
+
   var options: TranscriptionOptions {
-    get { TranscriptionOptions(includesTimestamps: includesTimestamps) }
-    set { includesTimestamps = newValue.includesTimestamps }
+    get {
+      TranscriptionOptions(
+        includesTimestamps: includesTimestamps, detectsSpeakers: detectsSpeakers ?? false,
+        includesSpeakers: includesSpeakers ?? true)
+    }
+    set {
+      includesTimestamps = newValue.includesTimestamps
+      detectsSpeakers = newValue.detectsSpeakers
+      includesSpeakers = newValue.includesSpeakers
+    }
   }
 }

@@ -36,9 +36,10 @@ import TamlilCore
   /// Make a Line whose recognizers hear the name of their model, except that of `failing`,
   /// which cannot be loaded.
   private func makeLine(
-    current: @escaping @MainActor () -> ModelID, failing: ModelID? = nil
+    current: @escaping @MainActor () -> ModelID, failing: ModelID? = nil,
+    speakers: FakeSpeakers? = nil
   ) -> Line<FakeRecognizer> {
-    Line(model: current) { [unowned self] model in
+    Line(speakers: speakers, model: current) { [unowned self] model in
       inMemory.append(recognizers.count { $0.recognizer != nil })
       loaded.append(model)
       if model == failing { throw TranscriptionFailure.modelFailed }
@@ -50,8 +51,8 @@ import TamlilCore
   }
 
   private func text(_ transcription: Transcription) async -> String? {
-    guard case .finished(let transcript) = await transcription.ending else { return nil }
-    return transcript.text(includingTimestamps: false)
+    guard case .finished(let transcribed) = await transcription.ending else { return nil }
+    return transcribed.transcript.text(includingTimestamps: false)
   }
 
   /// Guard the choice: a Transcription keeps to the model that was chosen when it was asked
@@ -88,6 +89,26 @@ import TamlilCore
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(recognizers.allSatisfy { $0.recognizer == nil })
+  }
+
+  /// Guard the memory while Speakers are detected, for which there may be too little beside a large
+  /// speech model.
+  @Test func holdsNoSpeechModelWhileSpeakersAreDetected() async throws {
+    let speakers = FakeSpeakers(holding: true)
+    let line = makeLine(current: { [large] in large }, speakers: speakers)
+    let first = line.transcribe(
+      try recording(), .atEnd, for: .shortcut, speakers: SpeakerRequest(isOn: true))
+    let second = line.transcribe(try recording(), .atEnd, for: .shortcut)
+    for _ in 0..<400 where speakers.searches.isEmpty {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(speakers.searches.count == 1)
+    #expect(recognizers.allSatisfy { $0.recognizer == nil })
+    speakers.letThrough()
+
+    _ = await first.ending
+    #expect(await text(second) == "owner/large")
+    #expect(inMemory == [0, 0])
   }
 
   /// Guard a model that cannot be loaded: only what is to be made with it fails, and says why.

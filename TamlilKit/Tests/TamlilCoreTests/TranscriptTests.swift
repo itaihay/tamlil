@@ -57,7 +57,7 @@ import TamlilCore
       Segment(start: 3.2, end: 5, text: "שלום, {הטקסט}?"),
       Segment(start: 62.9, end: 70, text: "הכול טוב."),
     ])
-    let text = transcript.textWithSummaryInstructions(includingTimestamps: includingTimestamps)
+    let text = transcript.lines().textWithSummaryInstructions(includingTimestamps: includingTimestamps)
     let lines = transcript.text(includingTimestamps: includingTimestamps)
 
     #expect(text.hasPrefix("סכם בעברית"))
@@ -71,6 +71,7 @@ import TamlilCore
     let segment = Segment(start: 0, end: 1, text: "מילה")
     let transcript = Transcript(segments: Array(repeating: segment, count: 600))
     #expect(
-      transcript.textWithSummaryInstructions(includingTimestamps: true).contains("עד 100 מילים"))
+      transcript.lines().textWithSummaryInstructions(includingTimestamps: true)
+        .contains("עד 100 מילים"))
   }
 }

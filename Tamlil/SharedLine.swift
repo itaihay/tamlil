@@ -16,7 +16,8 @@ enum SharedLine {
   static let loader = ModelLoader { try Transcriber(recognizer: SpeechModel.bundled()) }
 
   static let line: Line<SpeechModel> = Line(
-    scheduler: ContinuedProcessingScheduler.line, model: { SharedSpeechModels.models.current }
+    scheduler: ContinuedProcessingScheduler.line, speakers: SherpaSpeakers.bundled(),
+    model: { SharedSpeechModels.models.current }
   ) { model in
     guard model == .bundled else { return try await SharedSpeechModels.load(model) }
     await loader.load()

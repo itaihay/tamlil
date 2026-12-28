@@ -187,6 +187,14 @@ private struct SavedTranscript: View {
   let onSave: () -> Void
 
   @State private var transcript: Transcript?
+
+  /// Who speaks in it, once that is known.
+  @State private var labelling: Labelling?
+
+  /// The lines as they are shown. They are kept, since this is looked at again whenever anything
+  /// in the Library changes, and working them out takes a while for hours of speech.
+  @State private var lines: [SpokenLine] = []
+
   @State private var isUnreadable = false
 
   /// Whether the Transcript of another speech model has taken the place of the one that was
@@ -255,12 +263,45 @@ private struct SavedTranscript: View {
       hasSwitched = true
       read()
     }
+    .onChange(of: open.recording.speakers) { _, speakers in
+      readLabelling()
+      // Nothing else tells VoiceOver, which is somewhere in the text.
+      if speakers == .done {
+        AccessibilityNotification.Announcement("Speakers detected").post()
+      } else if let speakers, let standing = speakers.standing, !speakers.isUnderway {
+        AccessibilityNotification.Announcement(standing.spokenText()).post()
+      }
+    }
+    .onChange(of: open.recording.options.includesSpeakers) { writeLines() }
   }
 
-  /// Read the Transcript that is to be shown.
+  /// Read the Transcript that is to be shown, and who speaks in it.
   private func read() {
     transcript = open.keeper.transcript(of: open.id)
     isUnreadable = transcript == nil
+    readLabelling()
+  }
+
+  private func readLabelling() {
+    labelling = open.keeper.labelling(of: open.id)
+    writeLines()
+  }
+
+  /// Work out the lines, without their Speakers if those are hidden.
+  private func writeLines() {
+    let shown = open.recording.options.includesSpeakers ? labelling : nil
+    lines = transcript?.lines(labelledBy: shown) ?? []
+  }
+
+  /// What stays in sight in the bar: how far the Speaker Detection is, or else that the Recording
+  /// is not saved.
+  private var subtitle: String {
+    if let speakers = open.recording.speakers, speakers.isUnderway,
+      let standing = speakers.standing
+    {
+      return "\(standing.title) \(open.recording.progressText)"
+    }
+    return open.warning ?? ""
   }
 
   /// The words to search the Transcript for from the start, if any.
@@ -279,17 +320,26 @@ private struct SavedTranscript: View {
   /// are in the text.
   private func view(of transcript: Transcript) -> some View {
     let offersSummary = !transcript.segments.isEmpty
+    let options = open.recording.options
     return TranscriptView(
-      name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
-      transcript: transcript, player: player, recording: open.playable, file: audio,
-      includesTimestamps: open.recording.options.includesTimestamps,
+      name: open.recording.name, pageTitle: open.pageTitle, subtitle: subtitle,
+      lines: lines, player: player, recording: open.playable, file: audio,
+      includesTimestamps: options.includesTimestamps,
+      includesSpeakers: labelling == nil ? nil : options.includesSpeakers,
+      speakerCredit: options.includesSpeakers ? labelling?.models.credit : nil,
       openingWords: hasSwitched ? nil : spokenWords, opensAtTop: opensAtTop && !hasSwitched,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
+      includeSpeakers: { open.keeper.includeSpeakers($0, in: open.id) },
       hasActions: offersSummary || open.canBeSaved
     ) {
       heading
     } underHeading: {
       TranscriptVersions(recording: open.recording, keeper: open.keeper)
+      if let speakers = open.recording.speakers, speakers.standing != nil {
+        SpeakerStanding(speakers: speakers, progress: open.recording.progress) {
+          open.keeper.cancel(open.id)
+        }
+      }
     } actions: {
       if open.canBeSaved {
         // Beside the button for the Summary, all of it would push Share out of the bar.

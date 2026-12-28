@@ -6,8 +6,21 @@ public struct TranscriptionOptions: Equatable, Sendable {
   /// finished Transcript.
   public var includesTimestamps: Bool
 
-  /// Choose the options, which are timestamps for whoever has not chosen.
-  public init(includesTimestamps: Bool = true) {
+  /// Whether its Speakers are detected once the text is there. Changing it on a
+  /// finished Transcript detects nothing.
+  public var detectsSpeakers: Bool
+
+  /// Whether each line is prefixed with its Speaker, if those were detected. It
+  /// too says only how the text is shown.
+  public var includesSpeakers: Bool
+
+  /// Choose the options, which for whoever has not chosen are timestamps and no
+  /// Speaker Detection.
+  public init(
+    includesTimestamps: Bool = true, detectsSpeakers: Bool = false, includesSpeakers: Bool = true
+  ) {
     self.includesTimestamps = includesTimestamps
+    self.detectsSpeakers = detectsSpeakers
+    self.includesSpeakers = includesSpeakers
   }
 }

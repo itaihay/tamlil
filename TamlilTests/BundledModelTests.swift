@@ -21,4 +21,22 @@ import TamlilEngine
     #expect(ModelID.bundled.commit == (try FetchScript.setting("REVISION")))
     #expect(try FetchScript.text().contains("  encoder.\(ModelID.bundled.variant).onnx"))
   }
+
+  /// Guard the same two things for the speaker models: that the files are those the engine asks
+  /// for, and that a Labelling is kept under the models that made it.
+  @Test func identifiesTheSpeakerModelsThatTheFetchScriptObtains() throws {
+    let models = SpeakerModels.bundled
+    let script = try FetchScript.text()
+    #expect(models.segmentation.repository == (try FetchScript.setting("SEGMENTATION_REPOSITORY")))
+    #expect(models.segmentation.commit == (try FetchScript.setting("SEGMENTATION_REVISION")))
+    #expect(
+      script.contains(
+        "  \(SherpaSpeakers.segmentationFile)  "
+          + "${SEGMENTATION}/model.\(models.segmentation.variant).onnx"))
+    #expect(models.embedding.repository == (try FetchScript.setting("EMBEDDING_REPOSITORY")))
+    #expect(models.embedding.commit == (try FetchScript.setting("EMBEDDING_REVISION")))
+    #expect(
+      script.contains(
+        "  \(SherpaSpeakers.embeddingFile)  ${EMBEDDING}/\(models.embedding.variant).onnx"))
+  }
 }

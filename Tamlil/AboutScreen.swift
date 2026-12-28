@@ -76,6 +76,14 @@ struct AboutScreen: View {
           "Larger speech model", credit: .largerSpeechModel, and: .voiceModel,
           status: state.label, symbol: state.symbol, isFailure: state.isFailure)
       }
+      Section {
+        link(to: .segmentationModel)
+        link(to: .embeddingModel)
+      } header: {
+        Text("Speaker models")
+          .foregroundStyle(Theme.ink2)
+      }
+      .sheetCells()
       model(
         "Summary model", credit: SummaryModelOption.option(for: summaryModel.model.id).credit,
         status: summaryModel.state.label, symbol: summaryModel.state.symbol,
@@ -122,6 +130,7 @@ struct AboutScreen: View {
     .sheetCells()
   }
 
+  /// Name a model and its licence, and lead to its page.
   private func link(to credit: ModelCredit) -> some View {
     Link(destination: credit.page) {
       HStack(spacing: Theme.Distance.besideText) {

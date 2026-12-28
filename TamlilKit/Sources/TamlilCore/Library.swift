@@ -25,7 +25,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Whether it holds nothing at all, neither an Entry nor a Folder.
   public var isEmpty: Bool { records.isEmpty && tree.folders(in: nil).isEmpty }
 
-  /// Whether any Entry is waiting or being transcribed.
+  /// Whether any Entry is waiting or being transcribed, or having its Speakers detected.
   public var isUnderway: Bool { records.contains(where: \.isUnderway) }
 
   /// How many pieces of work are ahead of the Transcription of a Recording that goes to the end
@@ -179,7 +179,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Stop the Transcription of the Entry `id`, or skip its turn if it is still
-  /// waiting. Any other Entry is left as it is.
+  /// waiting. If its text is there and its Speakers are being detected, only that
+  /// stops. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) { store.cancel(id) }
 
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
@@ -216,6 +217,16 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   public func includeTimestamps(_ included: Bool, in id: Entry.ID) {
     store.includeTimestamps(included, in: id)
   }
+
+  /// Show the Transcript of the Entry `id` with or without its Speakers from now on, as
+  /// `includeTimestamps(_:in:)` does with timestamps. The Labelling stays.
+  public func includeSpeakers(_ included: Bool, in id: Entry.ID) {
+    store.includeSpeakers(included, in: id)
+  }
+
+  /// Read the Labelling of the Transcript of the Entry `id`, or return `nil` if its Speakers were
+  /// not detected.
+  public func labelling(of id: Entry.ID) -> Labelling? { store.labelling(of: id) }
 
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
@@ -375,18 +386,19 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Entries inside each at any depth.
   private func present(_ nodes: [FolderTree.Node]) -> [Folder] {
     guard !nodes.isEmpty else { return [] }
-    var inside: [Folder.ID: [Entry.State]] = [:]
+    var inside: [Folder.ID: [Record]] = [:]
     for record in records {
       for id in tree.path(to: record.details.folder) {
-        inside[id, default: []].append(record.details.state)
+        inside[id, default: []].append(record)
       }
     }
     return nodes.map { node in
-      let states = inside[node.id] ?? []
+      let records = inside[node.id] ?? []
+      let states = records.map(\.details.state)
       return Folder(
         id: node.id, name: node.name, entryCount: states.count,
         isEmpty: states.isEmpty && tree.folders(in: node.id).isEmpty,
-        runningCount: states.count { $0 == .transcribing },
+        runningCount: records.count(where: \.isRunning),
         waitingCount: states.count { $0 == .waiting },
         hasProblem: states.contains { $0 == .failed || $0 == .interrupted })
     }
@@ -689,7 +701,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
           audioFile: RecordingFiles<EntryDetails>.audioName(for: recording),
           state: .waiting, turn: store.order.last,
           includesTimestamps: options.includesTimestamps,
-          folder: tree.existing(place), length: length))
+          folder: tree.existing(place), length: length,
+          detectsSpeakers: options.detectsSpeakers))
       try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
@@ -714,7 +727,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Make `shared` an Entry of the same id in `place`, with these `options`. It is added now,
-  /// and not when it arrived.
+  /// and not when it arrived. Whether Speakers are detected and shown stays as it is once there is
+  /// a Transcript.
   ///
   /// With `transcribing`, one that ended without a Transcript goes to the end of the Line, and
   /// otherwise it stays as it is. All of it is done at once, for nothing to change meanwhile in
@@ -730,7 +744,10 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
       turn: startsAgain ? store.order.last : former.turn,
       includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
-      length: former.length, openingLine: former.openingLine, shownModel: former.shownModel)
+      length: former.length, openingLine: former.openingLine, shownModel: former.shownModel,
+      detectsSpeakers: former.state == .finished
+        ? former.detectsSpeakers : options.detectsSpeakers,
+      includesSpeakers: former.includesSpeakers, speakers: former.speakers)
     guard let unsaved, (try? store.takeOver(shared.id, from: unsaved, as: details)) != nil,
       let record = record(shared.id)
     else { return .failed(.notSaved) }
@@ -841,8 +858,8 @@ extension RecordingStore.Record where Details == EntryDetails {
   fileprivate var entry: Entry {
     Entry(
       id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
-      openingLine: openingLine, state: details.state, progress: progress,
-      liveText: liveText, options: details.options, tags: tags,
+      openingLine: openingLine, state: details.state, speakers: details.speakers,
+      progress: progress, liveText: liveText, options: details.options, tags: tags,
       hasSummary: hasSummary, summaryStage: summaryStage, shownModel: details.shownModel,
       anotherTranscription: anotherTranscription)
   }

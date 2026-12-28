@@ -24,14 +24,19 @@ public struct LiveText: Equatable, Sendable {
 /// Each update carries everything recognized so far and not merely what is
 /// new, so whoever follows a Transcription may skip any but the latest.
 public struct TranscriptionUpdate: LineUpdate, Equatable {
-  /// How much of the Recording has been processed, from 0 to 1.
+  /// How much of it is done, from 0 to 1, with Speaker Detection if that is a part of it.
   public let fraction: Double
   public let text: LiveText
 
-  /// Describe a Transcription that has processed `fraction` of its Recording
-  /// and recognized `text` in it.
-  public init(fraction: Double, text: LiveText) {
+  /// The whole Transcript, once Speakers are being detected, which is when it can be read and
+  /// saved. It is `nil` while text is recognized.
+  public let transcript: Transcript?
+
+  /// Describe a Transcription of which `fraction` is done, and that has recognized `text` or
+  /// come to its `transcript`.
+  public init(fraction: Double, text: LiveText, transcript: Transcript? = nil) {
     self.fraction = fraction
     self.text = text
+    self.transcript = transcript
   }
 }

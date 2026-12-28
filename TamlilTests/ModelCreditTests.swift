@@ -27,4 +27,24 @@ import Testing
     #expect(ModelCredit.speechModel.name == "ivrit-ai zipformer2-66m-streaming-he")
     #expect(ModelCredit.speechModel.licence == "CC-BY-4.0")
   }
+
+  /// Guard the credit of the speaker models, both on the About page and on that of a Transcript.
+  @Test func creditsTheSpeakerModels() throws {
+    #expect(ModelCredit.segmentationModel.name == "pyannote segmentation 3.0")
+    #expect(ModelCredit.segmentationModel.licence == "MIT License, copyright 2022 CNRS")
+    #expect(ModelCredit.embeddingModel.name == "WeSpeaker VoxCeleb ResNet34")
+    #expect(ModelCredit.embeddingModel.licence == "CC-BY-4.0")
+    #expect(
+      SpeakerModels.bundled.credit
+        == "Speakers detected with pyannote segmentation 3.0 and WeSpeaker VoxCeleb ResNet34")
+  }
+
+  /// Guard what the MIT licence asks for: that its text goes along with the model.
+  @Test func carriesTheLicenceOfTheSegmentationModel() throws {
+    let file = try #require(
+      Bundle.main.url(forResource: "speaker-segmentation-LICENSE", withExtension: "txt"))
+    let licence = try String(contentsOf: file, encoding: .utf8)
+    #expect(licence.contains("Copyright (c) 2022 CNRS"))
+    #expect(licence.contains("Permission is hereby granted"))
+  }
 }

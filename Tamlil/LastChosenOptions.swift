@@ -8,12 +8,21 @@ extension TranscriptionOptions {
   /// The **Action** has a switch of its own and does not read these.
   static var lastChosen: TranscriptionOptions {
     get {
-      guard let timestamps = UserDefaults.standard.object(forKey: timestampsKey) as? Bool
-      else { return TranscriptionOptions() }
-      return TranscriptionOptions(includesTimestamps: timestamps)
+      var options = TranscriptionOptions()
+      if let timestamps = UserDefaults.standard.object(forKey: timestampsKey) as? Bool {
+        options.includesTimestamps = timestamps
+      }
+      if let speakers = UserDefaults.standard.object(forKey: speakersKey) as? Bool {
+        options.detectsSpeakers = speakers
+      }
+      return options
     }
-    set { UserDefaults.standard.set(newValue.includesTimestamps, forKey: timestampsKey) }
+    set {
+      UserDefaults.standard.set(newValue.includesTimestamps, forKey: timestampsKey)
+      UserDefaults.standard.set(newValue.detectsSpeakers, forKey: speakersKey)
+    }
   }
 
   private static let timestampsKey = "includesTimestamps"
+  private static let speakersKey = "detectsSpeakers"
 }
