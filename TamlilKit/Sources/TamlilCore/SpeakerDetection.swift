@@ -26,6 +26,8 @@ public struct Transcribed: Equatable, Sendable {
 ///
 /// The raw values are what is written to disk, so a case may be added but never renamed.
 public enum SpeakerState: String, Codable, Sendable {
+  /// It was asked for on a finished Transcript, and has yet to be given its turn.
+  case waiting
   case detecting
   /// It has a Labelling.
   case done
@@ -36,13 +38,23 @@ public enum SpeakerState: String, Codable, Sendable {
   /// background.
   case interrupted
 
-  /// Whether it is still going, and will end without the person doing anything more.
-  public var isUnderway: Bool { self == .detecting }
+  /// Whether it is still to come or still going, and will end without the person doing anything
+  /// more.
+  public var isUnderway: Bool { self == .waiting || self == .detecting }
+
+  /// Whether it ended without a Labelling, and so can be asked for again.
+  var canBeTriedAgain: Bool {
+    switch self {
+    case .failed, .cancelled, .interrupted: true
+    case .waiting, .detecting, .done: false
+    }
+  }
 
   /// What the page says of it above the Transcript, or `nil` if there is nothing to say: the
   /// labels are there, or the person knows that they stopped it.
   public var standing: Standing? {
     switch self {
+    case .waiting: .waitingForSpeakers
     case .detecting: .detectingSpeakers
     case .failed, .interrupted: .speakersNotDetected
     case .done, .cancelled: nil
@@ -73,6 +85,9 @@ struct CombinedProgress {
   /// times that of the text, and #49 measures it on the phone.
   static let shareOfDetection = 0.85
 
+  /// How much of the bar is for Speaker Detection where that is to follow.
+  private let share: Double
+
   /// What was last shown.
   private(set) var fraction = 0.0
 
@@ -81,6 +96,9 @@ struct CombinedProgress {
   private var detects: Bool?
   private var origin = (done: 0.0, fraction: 0.0)
 
+  /// Begin at 0. With `hasText` there is no text to recognize, and Speaker Detection is all of it.
+  init(hasText: Bool = false) { share = hasText ? 1 : Self.shareOfDetection }
+
   /// Take in that `text` of the Transcription is done and, if Speaker Detection is to follow,
   /// `detection` of that. Both are from 0 to 1.
   ///
@@ -88,14 +106,13 @@ struct CombinedProgress {
   /// what is left of the work.
   mutating func advance(text: Double, detection: Double = 0, detects: Bool) -> Double {
     func done(_ detects: Bool) -> Double {
-      detects
-        ? (1 - Self.shareOfDetection) * text + Self.shareOfDetection * detection : text
+      detects ? (1 - share) * text + share * detection : text
     }
     if let before = self.detects, before != detects { origin = (done(detects), fraction) }
     self.detects = detects
     let left = 1 - origin.done
-    let share = left > 0 ? (done(detects) - origin.done) / left : 1
-    fraction = max(fraction, min(origin.fraction + (1 - origin.fraction) * share, 1))
+    let part = left > 0 ? (done(detects) - origin.done) / left : 1
+    fraction = max(fraction, min(origin.fraction + (1 - origin.fraction) * part, 1))
     return fraction
   }
 }
