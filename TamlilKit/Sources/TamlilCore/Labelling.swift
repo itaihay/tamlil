@@ -235,6 +235,12 @@ public struct Labelling: Equatable, Sendable {
     self = changed
   }
 
+  /// Give the Speakers the names they have in `former`, which was heard in the same Recording
+  /// before. Its Merges stay behind.
+  mutating func takeNames(from former: Labelling) {
+    for (voice, namesake) in namesakes(in: former) { names[voice] = former.name(of: namesake) }
+  }
+
   /// Return whose name in `former` each Speaker here is to have, as a voice there for one voice of
   /// each here who is to have any. Both are of the same Recording.
   ///

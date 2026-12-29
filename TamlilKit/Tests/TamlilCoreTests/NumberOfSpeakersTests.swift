@@ -509,7 +509,7 @@ extension LibraryTests {
 
 /// Hold a meeting of three people in three Stretches of 10 seconds. Each of them has two of the
 /// six lines, and sounds different in the second.
-private enum Meeting {
+enum Meeting {
   /// When each line starts and ends. Of the first person the second is longer, of the second the
   /// first, and of the third the second.
   private static let times: [(start: TimeInterval, end: TimeInterval)] = [
@@ -539,8 +539,11 @@ private enum Meeting {
   }
 
   /// Hear them, one Stretch after another. If they are `alike`, everybody sounds the same in both
-  /// of their lines.
-  static func speakers(alike: Bool = false) -> FakeSpeakers {
+  /// of their lines. The rest is as in `FakeSpeakers`.
+  static func speakers(
+    alike: Bool = false, models commit: String = "1", failing fails: Bool = false,
+    holding isHeld: Bool = false
+  ) -> FakeSpeakers {
     let voices = voices(alike: alike)
     return FakeSpeakers(
       inStretches: (0..<3).map { stretch in
@@ -552,7 +555,7 @@ private enum Meeting {
               start: times[line].start - start, end: times[line].end - start, voice: voice)
           },
           embeddings: lines.map { voices[$0] })
-      })
+      }, models: commit, failing: fails, holding: isHeld)
   }
 
   /// The same, heard as one Stretch.

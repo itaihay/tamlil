@@ -81,11 +81,17 @@ public struct Entry: KeptRecording, Equatable {
 
   public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 
-  /// Whether its Speakers can be detected from now on: words were recognized in it, and it has no
-  /// Labelling, because that was not asked for or did not come about. While it is transcribed again
+  /// Whether its Speakers can be detected from now on: words were recognized in it, and that was
+  /// not asked for yet or did not come about. While it is transcribed again
   /// that has to end first, or two would be at work on one Recording.
   public var canDetectSpeakers: Bool {
-    state == .finished && openingLine != nil && speakers?.canBeTriedAgain != false
+    canDetectSpeakersAgain && speakers?.canBeTriedAgain != false
+  }
+
+  /// Whether nothing is in the way of detecting them again, if it has a Labelling whose number of
+  /// Speakers can't be chosen without that: neither this nor another Transcription is under way.
+  public var canDetectSpeakersAgain: Bool {
+    state == .finished && openingLine != nil && speakers?.isUnderway != true
       && !anotherTranscription.isUnderway
   }
 

@@ -48,6 +48,39 @@ struct SpeakerChanges {
   let limit: (Int?, Labelling) -> Labelling?
 }
 
+/// Detect the Speakers of an Entry again for another number of them, where that can't be changed
+/// at once because Tamlil did not keep what each voice sounds like.
+struct AnotherDetection {
+  /// Where the last Speaker Detection stands.
+  let speakers: SpeakerState?
+
+  /// How much of it is done, from 0 to 1, while it is running.
+  let progress: Double
+
+  /// The number that was asked for with it, if any.
+  let limit: Int?
+
+  /// Ask for this many Speakers at most, or `nil` while that has to wait for something else.
+  let detect: ((Int) -> Void)?
+
+  /// Whether it is waiting or running.
+  var isUnderway: Bool { speakers?.isUnderway == true }
+
+  /// Why the number can't be chosen now, or `nil` if it can be.
+  var obstacle: String? {
+    if let speakers, isUnderway, let standing = speakers.standing {
+      let title =
+        speakers == .waiting ? standing.title : "\(standing.title) \(percentageText(progress))"
+      return "\(title). The speakers below stay until that is done."
+    }
+    return detect == nil
+      ? "You can choose it once the recording has been transcribed again." : nil
+  }
+
+  /// That the last one did not come about, if so.
+  var failure: String? { isUnderway ? nil : speakers?.standing.map { "\($0.title)." } }
+}
+
 /// Play the Voice Samples of one Recording.
 struct VoiceSamplePlayer {
   let player: Player
@@ -89,8 +122,15 @@ struct SpeakersSheet: View {
 
   let changes: SpeakerChanges
 
+  /// What choosing a number comes to where it can't apply at once, or `nil` if it isn't offered
+  /// there.
+  let anotherDetection: AnotherDetection?
+
   /// Called when the person is done.
   let close: () -> Void
+
+  /// The number that was chosen, while the person is asked whether to detect the Speakers again.
+  @State private var askedLimit: Int?
 
   /// The voice of the Speaker whose screen is open, if any.
   @State private var path: [Int] = []
@@ -109,6 +149,20 @@ struct SpeakersSheet: View {
             voice: voice, labelling: labelling, speakers: speakers, detected: detected,
             voiceSamples: voiceSamples, failure: failure, changes: changes, close: close)
         }
+    }
+    .alert(
+      "Detect Speakers Again?",
+      isPresented: Binding {
+        askedLimit != nil
+      } set: { isPresented in
+        if !isPresented { askedLimit = nil }
+      },
+      presenting: askedLimit
+    ) { limit in
+      Button("Detect Again") { anotherDetection?.detect?(limit) }
+      Button("Cancel", role: .cancel) {}
+    } message: { _ in
+      Text(detectionReason)
     }
     .presentationDetents(
       typeSize.isAccessibilitySize ? [.large] : [.medium, .large],
@@ -149,15 +203,38 @@ struct SpeakersSheet: View {
     fewerSpeakersText(detected.count, limit: labelling.speakerLimit)
   }
 
-  /// Offer the number of Speakers, which applies at once.
+  /// Why the Speakers have to be detected again for another number, and what that comes to.
+  private var detectionReason: String {
+    let reason =
+      "These speakers were detected before Tamlil kept what each voice sounds like, so it has to "
+      + "listen to the recording again, which takes a while. The speakers you have stay until "
+      + "then."
+    // Nothing brings those back, unlike after every later change of the number.
+    return labelling.merges.isEmpty
+      ? reason : "\(reason) After that, the ones you merged are separate again."
+  }
+
+  /// The number that is shown. While the person is asked about one it is that, and Automatic again
+  /// if they say no.
+  private var shownLimit: Int? {
+    guard !labelling.canLimitSpeakers, let anotherDetection else { return labelling.speakerLimit }
+    return askedLimit ?? (anotherDetection.isUnderway ? anotherDetection.limit : nil)
+  }
+
+  /// Offer the number of Speakers, which applies at once or, where it can't, once the person has
+  /// agreed to have them detected again.
   private var limitSection: some View {
     Section {
       let title = "Number of Speakers"
       let picker = Picker(
         selection: Binding {
-          labelling.speakerLimit
-        } set: {
-          _ = changes.limit($0, labelling)
+          shownLimit
+        } set: { limit in
+          if labelling.canLimitSpeakers {
+            _ = changes.limit(limit, labelling)
+          } else {
+            askedLimit = limit
+          }
         }
       ) {
         Text("Automatic").tag(Int?.none)
@@ -170,6 +247,7 @@ struct SpeakersSheet: View {
       }
       .pickerStyle(.menu)
       .tint(Theme.blue)
+      .disabled(limitObstacle != nil)
       if typeSize.isAccessibilitySize {
         // The number goes below, since beside it the words would be broken in two.
         VStack(alignment: .leading, spacing: Theme.Distance.close) {
@@ -186,6 +264,12 @@ struct SpeakersSheet: View {
       if failure == .limit {
         Text(SpeakerFailure.limit.text)
           .foregroundStyle(Theme.warning)
+      } else if let limitObstacle {
+        Text(limitObstacle)
+          .foregroundStyle(Theme.ink2)
+      } else if !labelling.canLimitSpeakers, let failure = anotherDetection?.failure {
+        Text(failure)
+          .foregroundStyle(Theme.warning)
       } else if let fewerText {
         Text(fewerText)
           .foregroundStyle(Theme.ink2)
@@ -194,9 +278,14 @@ struct SpeakersSheet: View {
     .sheetCells()
   }
 
+  /// Why the number can't be chosen now, if so.
+  private var limitObstacle: String? {
+    labelling.canLimitSpeakers ? nil : anotherDetection?.obstacle
+  }
+
   private var list: some View {
     List {
-      if labelling.canLimitSpeakers { limitSection }
+      if labelling.canLimitSpeakers || anotherDetection != nil { limitSection }
       Section {
         ForEach(speakers) { listed in
           HStack(spacing: Theme.Distance.close) {

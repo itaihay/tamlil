@@ -123,7 +123,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     }
     for record in records where record.details.speakers == .detecting {
       // Unless it was over, and only that was not written any more.
-      moveSpeakers(of: record.id, to: hasCurrentLabelling(record.id) ? .done : .interrupted)
+      moveSpeakers(of: record.id, to: hasWantedLabelling(record.id) ? .done : .interrupted)
     }
     order.include(self)
   }
@@ -235,10 +235,12 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     }
   }
 
-  /// Whether that Transcript has a Labelling by the speaker models there are now.
-  private func hasCurrentLabelling(_ id: UUID) -> Bool {
-    guard let models = line.speakerModels else { return false }
-    return labelling(of: id)?.models == models
+  /// Whether that Transcript has a Labelling by the speaker models there are now, as was asked
+  /// for. With a number of Speakers, one that can't have any is the one from before.
+  private func hasWantedLabelling(_ id: UUID) -> Bool {
+    guard let models = line.speakerModels, let labelling = labelling(of: id) else { return false }
+    let wantsLimit = record(id)?.details.options.speakerLimit != nil
+    return labelling.models == models && (labelling.canLimitSpeakers || !wantsLimit)
   }
 
   /// Make a `change` to what the person says of the Speakers in `labelling`, in the Recording
@@ -381,9 +383,13 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   }
 
   /// Detect the Speakers of the Recording `id`, which has its Transcript, at the end of the Line.
-  /// What it is asked for is kept, so that it is still waiting after a restart.
-  func detectSpeakers(of id: UUID) {
-    changeInMemory(id) { $0.options.detectsSpeakers = true }
+  /// What it is asked for is kept, so that it is still waiting after a restart. Without a `limit`
+  /// it is for as many Speakers as were asked for before.
+  func detectSpeakers(of id: UUID, atMost limit: Int? = nil) {
+    changeInMemory(id) {
+      $0.options.detectsSpeakers = true
+      $0.options.speakerLimit = limit ?? $0.options.speakerLimit
+    }
     moveSpeakers(of: id, to: .waiting, turn: order.last)
     order.joinLine()
   }
@@ -540,25 +546,31 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     }
   }
 
-  /// Save `labelling` for the Transcript that `transcriptModel` made of the Recording `id`, in
-  /// place of what the same speaker models heard before.
+  /// Save `labelling` for the Transcript that `transcriptModel` made of the Recording `id`, which
+  /// is the one that is shown, in place of what the same speaker models heard before.
   ///
   /// The names given to that, its Merges and the number of Speakers stay if the same was heard, as
   /// when the app was closed right after it was saved. Otherwise a voice may be somebody else now,
   /// and a wrong name or Merge is worse than none.
+  ///
+  /// If a number of Speakers was asked for, it applies from the start. The names go from the
+  /// Speakers that were shown until now to whoever says most of the same, and the Merges are gone,
+  /// as with every change of the number.
   private func keep(
     _ labelling: Labelling, ofTranscriptBy transcriptModel: ModelID, of id: UUID
   ) throws {
     var labelling = labelling
-    if let former = files.labelling(
-      by: labelling.models, ofTranscriptBy: transcriptModel, of: id),
-      former.heardTheSame(as: labelling)
-    {
-      if former.canLimitSpeakers { return }
+    let former = files.labelling(by: labelling.models, ofTranscriptBy: transcriptModel, of: id)
+    let same = former.flatMap { $0.heardTheSame(as: labelling) ? $0 : nil }
+    if same?.canLimitSpeakers == true { return }
+    if let limit = record(id)?.details.options.speakerLimit {
+      if let shown = self.labelling(of: id) { labelling.takeNames(from: shown) }
+      labelling.limitSpeakers(to: limit)
+    } else if let same {
       // It is from before it was kept what each voice sounds like, which is known now.
       labelling = Labelling(
-        models: labelling.models, turns: labelling.turns, names: former.names,
-        merges: former.merges, stretches: labelling.stretches)
+        models: labelling.models, turns: labelling.turns, names: same.names,
+        merges: same.merges, stretches: labelling.stretches)
     }
     try files.write(labelling, ofTranscriptBy: transcriptModel, of: id)
   }

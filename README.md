@@ -200,8 +200,17 @@ Speaker who has none there. If the number can't be saved, Tamlil says so and not
 
 For this Tamlil keeps what each voice sounds like, as numbers, beside the audio of the Recording and
 in the phone's backup. They are never in what you copy, share or export, nor in a
-[Summary](#summaries). A Recording whose Speakers were detected by an earlier version of Tamlil has
-none, and its list doesn't offer the number.
+[Summary](#summaries).
+
+An Entry whose Speakers were detected by an earlier version of Tamlil has none of that. Choose a
+number there, and Tamlil asks whether to detect the Speakers again, for which it has to listen to the
+Recording once more. Tap **Detect Again**, and the Entry goes behind everything that is waiting, as
+when you [detect Speakers later](#detecting-speakers-later). The Speakers you have stay until the new
+ones are saved, also if it fails, is cancelled or is interrupted, and **Detect Speakers** above the
+text then tries again with the same number. Once it is done, the names have gone to whoever says most
+of the same and Merges are undone, and from then on the number changes at once. **Automatic** can't
+bring those Merges back. A [shared Recording](#sharing-a-recording-to-tamlil) from an earlier version
+has to be saved to the Library first.
 
 #### Hearing the Speakers
 
