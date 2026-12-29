@@ -1,9 +1,9 @@
 name: Auto-merge
 
 on:
+  # For every base branch, because GitHub asks each pull request of a stack for
+  # the checks of main, and doesn't start a workflow when a stack is made.
   pull_request:
-    # Only main, because a branch without required checks merges at once.
-    branches: [main]
     types: [opened, reopened, ready_for_review, synchronize]
 
 # issues: write lets the merge close the issues a pull request says it closes.
@@ -49,9 +49,15 @@ jobs:
           fi
 
       # Not after a push, so auto-merge that someone turned off stays off.
+      # Only into main, because a branch without required checks merges at once.
+      # Not in a stack, because GitHub refuses it there.
       # The ruleset on main allows rebase merges only.
       - name: Enable auto-merge
-        if: ${{ steps.files.outputs.manual == 'false' && github.event.action != 'synchronize' }}
+        if: >-
+          ${{ steps.files.outputs.manual == 'false'
+          && github.event.action != 'synchronize'
+          && github.event.pull_request.base.ref == 'main'
+          && github.event.pull_request.stack == null }}
         run: gh pr merge "$PR_URL" --auto --rebase
 
       # A failed file check leaves the output empty, and auto-merge then goes off.
