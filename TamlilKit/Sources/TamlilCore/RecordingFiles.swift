@@ -104,14 +104,20 @@ private struct SavedTranscript: Codable {
 
 /// Hold what is written to disk of one Labelling.
 private struct SavedLabelling: Codable {
-  /// 2 added `names`.
-  static let currentFormat = 2
+  /// 2 added `names`, and 3 `merges`.
+  static let currentFormat = 3
 
   /// Say that one voice talks from `start` to `end`.
   struct SavedTurn: Codable {
     let start: TimeInterval
     let end: TimeInterval
     let voice: Int
+  }
+
+  /// Say that several voices are one Speaker, and what each is called while they are.
+  struct SavedMerge: Codable {
+    let voices: [Int]
+    let names: [Int: String]
   }
 
   let formatVersion: Int
@@ -127,6 +133,9 @@ private struct SavedLabelling: Codable {
   /// could be done.
   let names: [Int: String]?
 
+  /// Which voices the person merged, or `nil` in one from before that could be done.
+  let merges: [SavedMerge]?
+
   init(_ labelling: Labelling, ofTranscriptBy model: ModelID) {
     formatVersion = Self.currentFormat
     transcriptModel = model
@@ -134,6 +143,7 @@ private struct SavedLabelling: Codable {
     embeddingModel = labelling.models.embedding
     turns = labelling.turns.map { SavedTurn(start: $0.start, end: $0.end, voice: $0.voice) }
     names = labelling.names
+    merges = labelling.merges.map { SavedMerge(voices: $0.voices, names: $0.names) }
   }
 
   /// The Labelling in the form the rest of the app knows it.
@@ -141,7 +151,8 @@ private struct SavedLabelling: Codable {
     Labelling(
       models: SpeakerModels(segmentation: segmentationModel, embedding: embeddingModel),
       turns: turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: $0.voice) },
-      names: names ?? [:])
+      names: names ?? [:],
+      merges: (merges ?? []).map { Labelling.Merge(voices: $0.voices, names: $0.names) })
   }
 }
 

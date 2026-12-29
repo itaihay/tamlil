@@ -211,6 +211,9 @@ private struct SavedTranscript: View {
   /// Everybody who has a line once it is labelled, also while the labels are hidden.
   @State private var speakers: [ListedSpeaker] = []
 
+  /// The same as they were detected, before any Merge.
+  @State private var detectedSpeakers: [ListedSpeaker] = []
+
   @State private var isUnreadable = false
   @State private var isShowingSummary = false
   @State private var isShowingSpeakers = false
@@ -218,8 +221,8 @@ private struct SavedTranscript: View {
   /// Whether the list of Speakers is out of the way, for the page to say something itself.
   @State private var isSpeakersSheetGone = true
 
-  /// Whether the last name given to a Speaker could not be saved.
-  @State private var hasNamingFailed = false
+  /// What was changed about a Speaker the last time, if that could not be saved.
+  @State private var speakerFailure: SpeakerFailure?
 
   /// Whether the Summary was shown for the words that a search found in it.
   @State private var hasOpenedAtWords = false
@@ -237,8 +240,8 @@ private struct SavedTranscript: View {
           .sheet(isPresented: $isShowingSpeakers, onDismiss: { isSpeakersSheetGone = true }) {
             if let labelling {
               SpeakersSheet(
-                labelling: labelling, speakers: speakers, hasFailed: hasNamingFailed,
-                name: { nameSpeaker($0, $1, in: $2) }
+                labelling: labelling, speakers: speakers, detected: detectedSpeakers,
+                failure: speakerFailure, changes: speakerChanges
               ) {
                 isShowingSpeakers = false
               }
@@ -246,16 +249,17 @@ private struct SavedTranscript: View {
           }
           // A name is saved on leaving its screen, and the sheet that would say so may be gone.
           .alert(
-            "Name Not Saved",
+            speakerFailure?.title ?? "",
             isPresented: Binding {
-              hasNamingFailed && isSpeakersSheetGone
+              speakerFailure != nil && isSpeakersSheetGone
             } set: { isPresented in
-              if !isPresented { hasNamingFailed = false }
-            }
-          ) {
+              if !isPresented { speakerFailure = nil }
+            },
+            presenting: speakerFailure
+          ) { _ in
             Button("OK") {}
-          } message: {
-            Text(SpeakersSheet.failureText)
+          } message: { failure in
+            Text(failure.text)
           }
           .onAppear {
             // Once, and not again on coming back from what was opened above this page.
@@ -327,6 +331,10 @@ private struct SavedTranscript: View {
   private func writeLines() {
     let labelled = labelling.flatMap { transcript?.lines(labelledBy: $0) }
     speakers = labelled?.speakers ?? []
+    detectedSpeakers = speakers
+    if let labelling, !labelling.merges.isEmpty {
+      detectedSpeakers = transcript?.lines(labelledBy: labelling.separated).speakers ?? []
+    }
     let shown = open.recording.options.includesSpeakers ? labelled : nil
     lines = shown ?? transcript?.lines() ?? []
   }
@@ -337,31 +345,54 @@ private struct SavedTranscript: View {
   }
 
   private func showSpeakers() {
-    hasNamingFailed = false
+    speakerFailure = nil
     isSpeakersSheetGone = false
     isShowingSpeakers = true
   }
 
-  /// Call the Speaker who is `voice` in `labelling` what the person `typed`, on every line at once,
-  /// and return false if that could not be saved.
-  private func nameSpeaker(_ voice: Int, _ typed: String, in labelling: Labelling) -> Bool {
-    // They left it as it is, which is no reason to read and write it.
-    if typed == self.labelling?.names[voice] ?? "" {
-      hasNamingFailed = false
-      return true
-    }
+  /// What the list of Speakers does, on every line at once.
+  private var speakerChanges: SpeakerChanges {
+    SpeakerChanges(
+      name: { voice, typed, labelling in
+        // They left it as it is, which is no reason to read and write it.
+        if let current = self.labelling, typed == current.name(of: voice) ?? "" {
+          speakerFailure = nil
+          return current
+        }
+        return change(orFail: .name) {
+          try open.keeper.nameSpeaker(voice, as: typed, in: labelling, of: open.id)
+        }
+      },
+      merge: { one, other, labelling in
+        change(orFail: .merge) {
+          try open.keeper.mergeSpeakers(one, other, in: labelling, of: open.id)
+        }
+      },
+      separate: { voice, labelling in
+        change(orFail: .separation) {
+          try open.keeper.separateSpeaker(voice, in: labelling, of: open.id)
+        }
+      })
+  }
+
+  /// Show the lines as they are after `change`, and return the Labelling there is now. It is `nil`
+  /// if the change could not be saved, which the person is told as `failure`.
+  private func change(
+    orFail failure: SpeakerFailure, _ change: () throws -> Labelling?
+  ) -> Labelling? {
     do {
-      let named = try open.keeper.nameSpeaker(voice, as: typed, in: labelling, of: open.id)
-      hasNamingFailed = false
-      if let named, named != self.labelling {
-        self.labelling = named
+      let changed = try change()
+      speakerFailure = nil
+      if let changed, changed != labelling {
+        labelling = changed
         writeLines()
       }
-      return true
+      // Without a change, Speakers were detected again since, which is no failure.
+      return changed ?? labelling
     } catch {
-      hasNamingFailed = true
-      AccessibilityNotification.Announcement(SpeakersSheet.failureText).post()
-      return false
+      speakerFailure = failure
+      AccessibilityNotification.Announcement(failure.text).post()
+      return nil
     }
   }
 

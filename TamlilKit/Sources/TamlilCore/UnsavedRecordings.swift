@@ -304,7 +304,21 @@ extension UnsavedRecordings: RecordingKeeper {
   public func nameSpeaker(
     _ voice: Int, as name: String, in labelling: Labelling, of id: UnsavedRecording.ID
   ) throws -> Labelling? {
-    try store.nameSpeaker(voice, as: name, in: labelling, of: id)
+    try store.change(labelling, of: id) { $0.name(voice, name) }
+  }
+
+  @discardableResult
+  public func mergeSpeakers(
+    _ one: Speaker, _ other: Speaker, in labelling: Labelling, of id: UnsavedRecording.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.merge(one, with: other) }
+  }
+
+  @discardableResult
+  public func separateSpeaker(
+    _ voice: Int, in labelling: Labelling, of id: UnsavedRecording.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.separate(voice) }
   }
 
   /// Show the Transcript of the Unsaved Recording `id` with or without timestamps from now on,

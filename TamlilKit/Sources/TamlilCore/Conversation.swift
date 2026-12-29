@@ -24,7 +24,7 @@ struct Conversation {
   private struct Hold {
     let voice: Int
     let start: TimeInterval
-    let end: TimeInterval
+    var end: TimeInterval
 
     /// The time from which on a recognized word is theirs.
     ///
@@ -44,16 +44,24 @@ struct Conversation {
   /// to them from another.
   private let changes: [Hold]
 
-  /// Work it out from the `turns` of a Labelling, which are in the order they start.
-  init(_ turns: [SpeakerTurn]) {
+  /// Work it out from the `turns` of a Labelling, which are in the order they start. A voice that
+  /// is merged counts as the one that `leads` says.
+  init(_ turns: [SpeakerTurn], leads: [Int: Int] = [:]) {
     var holds: [Hold] = []
     for turn in Self.joined(turns) {
+      let voice = leads[turn.voice] ?? turn.voice
       let end = holds.last?.end ?? -.infinity
       // All of it was said while another went on.
       if turn.end <= end { continue }
+      // Two who are merged, with nobody in between. Whoever answers there keeps their line, which
+      // is why only what one voice says was joined before.
+      if voice == holds.last?.voice, turn.start - end < Self.shortestChange {
+        holds[holds.count - 1].end = turn.end
+        continue
+      }
       holds.append(
         Hold(
-          voice: turn.voice, start: max(turn.start, end), end: turn.end,
+          voice: voice, start: max(turn.start, end), end: turn.end,
           firstWord: turn.start < end ? end + Self.lateness : turn.start))
     }
     self.holds = holds
@@ -110,17 +118,26 @@ struct Conversation {
     }
     if let longest = lengths.values.max() {
       // Of two that have it equally long, the one who began.
-      return holds.first { lengths[$0.voice] == longest }?.voice
+      return holds[first...].first { lengths[$0.voice] == longest }?.voice
     }
     let middle = (start + end) / 2
-    return holds.min { $0.distance(to: middle) < $1.distance(to: middle) }?.voice
+    // Either the last that is over or the next.
+    return holds[max(first - 1, 0)...].prefix(2)
+      .min { $0.distance(to: middle) < $1.distance(to: middle) }?.voice
   }
 
   /// A part of a Segment that is a line of its own: whole words, from `start` on.
   struct Part {
     let start: TimeInterval
+
+    /// Where the next begins, or the Segment ends.
+    var end: TimeInterval
+
     let voice: Int?
     var text: String
+
+    /// The words of the text, or none if their times are not known.
+    var words: [Word]
   }
 
   /// Divide `segment` before every word at which another has the word, into at least one part.
@@ -128,7 +145,7 @@ struct Conversation {
   /// The parts put together are exactly its text. It stays whole if the times of its words are
   /// not known.
   func parts(of segment: Segment) -> [Part] {
-    var pieces: [(start: TimeInterval, text: String)] = []
+    var pieces: [(start: TimeInterval, text: String, words: [Word])] = []
     var lastWord = segment.start
     // The first change that the words so far have not reached.
     var next = Self.firstPlace(in: changes) { $0.firstWord > segment.start }
@@ -136,18 +153,21 @@ struct Conversation {
       let reached = next
       while next < changes.count, changes[next].firstWord <= word.start { next += 1 }
       if pieces.isEmpty {
-        pieces.append((segment.start, word.text))
+        pieces.append((segment.start, word.text, [word]))
       } else if next > reached {
         // Where they start, since their first word is timed late. Never before a word that
         // stands in the line above.
-        pieces.append((max(changes[next - 1].start, lastWord), word.text))
+        pieces.append((max(changes[next - 1].start, lastWord), word.text, [word]))
       } else {
         pieces[pieces.count - 1].text += word.text
+        pieces[pieces.count - 1].words.append(word)
       }
       lastWord = word.start
     }
     // Which it is by how a Segment is made, but a file could say anything.
-    if pieces.map(\.text).joined() != segment.text { pieces = [(segment.start, segment.text)] }
+    if pieces.map(\.text).joined() != segment.text {
+      pieces = [(segment.start, segment.text, [])]
+    }
 
     var parts: [Part] = []
     for (index, piece) in pieces.enumerated() {
@@ -155,8 +175,11 @@ struct Conversation {
       let voice = voice(from: piece.start, to: end)
       if let last = parts.last, last.voice == voice {
         parts[parts.count - 1].text += piece.text
+        parts[parts.count - 1].words += piece.words
+        parts[parts.count - 1].end = end
       } else {
-        parts.append(Part(start: piece.start, voice: voice, text: piece.text))
+        parts.append(
+          Part(start: piece.start, end: end, voice: voice, text: piece.text, words: piece.words))
       }
     }
     return parts

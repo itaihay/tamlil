@@ -151,7 +151,8 @@ seconds as each of those parts begins. **Cancel Speaker Detection** counts at on
 next Recording starts only when the part in hand is done. At most 10 Speakers are told apart.
 With more, voices that sound alike on the whole are joined first, and then those who say the least
 are taken for the one they sound most like. When Tamlil is not sure that two voices are one person
-it gives them two numbers, so somebody can have a second number for a part of what they say.
+it gives them two numbers, so somebody can have a second number for a part of what they say. You
+can then [merge the two](#merging-two-speakers).
 
 **Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings the
 original lines back too, one per Segment. The page stays at about the same words, and so does a
@@ -174,6 +175,26 @@ hidden, and mean nothing in any other. A Recording that was [shared](#sharing-a-
 has the same list, and its names are saved with it, or gone once it is dismissed. A name is not
 found by a search, since nobody said it, and is not used in a Summary. If a name can't be saved,
 for want of space, Tamlil says so and everyone is called what they were.
+
+#### Merging two Speakers
+
+If somebody was detected as two Speakers, open one of them in the list of
+[**Speakers**](#naming-the-speakers), tap **Same person as…** and choose the other, who is shown
+with their number, their name and something they said. All lines change at once. The others stay
+listed for the next Merge, as somebody is often heard as three or four.
+
+The merged Speaker has the lower of the two numbers, and that Speaker's name if there is one, or
+else the other's. Everyone else keeps their number, so there can be a gap: 1, 2, 4. A line that was
+divided only between the two is one line again, and when they talk at once that counts as one
+person talking.
+
+Below **Also detected as**, the screen of a merged Speaker lists who is merged with them.
+**Separate**, beside each, takes that one out again, in any order, with the lines, number and name they had before. A name you give to a
+merged Speaker, or clear, is that of the Merge: once the last is separated, each is called what they
+were before it.
+
+Merges are kept as names are: with the Transcript, apart from what was detected, and with a shared
+Recording too. If one can't be saved, Tamlil says so and nobody is merged.
 
 #### Detecting Speakers later
 
