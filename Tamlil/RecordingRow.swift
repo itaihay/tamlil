@@ -53,6 +53,12 @@ struct RecordingRow: View {
             .font(Theme.Style.state)
             .foregroundStyle(summaryColor)
         }
+        if let text = recording.anotherTranscriptionText {
+          Label(text, systemImage: "waveform")
+            .labelStyle(CloseLabelStyle())
+            .font(Theme.Style.state)
+            .foregroundStyle(anotherColor)
+        }
         if let folderName {
           Label(folderName, systemImage: "folder")
             .labelStyle(CloseLabelStyle())
@@ -138,6 +144,15 @@ struct RecordingRow: View {
     case .making where !isOnWash: Theme.violet
     case .ended: Theme.warning
     case .idle, .waiting, .making: quiet
+    }
+  }
+
+  /// The colour of what is said about another Transcript of it.
+  private var anotherColor: Color {
+    switch recording.anotherTranscription {
+    case .running where !isOnWash: Theme.violet
+    case .failed: Theme.warning
+    case .none, .waiting, .running: quiet
     }
   }
 

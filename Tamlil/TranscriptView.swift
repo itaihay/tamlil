@@ -15,7 +15,7 @@ import UIKit
 /// line being heard is marked, and while it plays the text follows it: it scrolls
 /// to keep that line in view. Scrolling by hand, searching and selecting text end
 /// that at once, and only the person's asking for it starts it again.
-struct TranscriptView<Heading: View, Actions: View>: View {
+struct TranscriptView<Heading: View, UnderHeading: View, Actions: View>: View {
   /// The name of the Recording, for the bar once the heading is scrolled away.
   let name: String
 
@@ -51,6 +51,9 @@ struct TranscriptView<Heading: View, Actions: View>: View {
 
   /// What the page begins with, most often a `RecordingHeading`.
   @ViewBuilder let heading: Heading
+
+  /// What else concerns the whole Transcript, below the player, or nothing.
+  @ViewBuilder let underHeading: UnderHeading
 
   /// What else can be done with it, before Copy and Share, if `hasActions`. It is offered
   /// even when no speech was found and there is no text to take.
@@ -163,7 +166,7 @@ struct TranscriptView<Heading: View, Actions: View>: View {
     ) {
       heading
     } underHeading: {
-      EmptyView()
+      underHeading
     } content: {
       content()
     }

@@ -19,9 +19,9 @@ enum SharedSummaryModels {
       mayUseGPU: { UIApplication.shared.applicationState != .background })
   }
 
-  /// Where all of them are. They can be downloaded again, so the phone's backup need not
+  /// Where all of them are, and the larger speech model beside them. They can be downloaded again, so the phone's backup need not
   /// carry them.
-  private static let root = {
+  static let root = {
     var root = URL.applicationSupportDirectory.appending(path: "Models")
     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     var values = URLResourceValues()
@@ -35,7 +35,8 @@ enum SharedSummaryModels {
     root.appending(path: SummaryModelOption.option(for: model.id).name)
   }
 
-  private nonisolated static func freeSpace() -> Int64? {
+  /// How much room there is on the phone, if that is known.
+  nonisolated static func freeSpace() -> Int64? {
     try? URL.applicationSupportDirectory
       .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
       .volumeAvailableCapacityForImportantUsage

@@ -1,7 +1,8 @@
 import SwiftUI
 import TamlilCore
 
-/// Let the person choose which model writes Summaries, and delete the one that is not in use.
+/// Let the person choose which model transcribes and which writes Summaries, and delete those
+/// that are not in use.
 struct SettingsScreen: View {
   @Environment(SummaryModels.self) private var models
 
@@ -13,12 +14,14 @@ struct SettingsScreen: View {
 
   var body: some View {
     Form {
+      SpeechModelSections()
       ForEach(models.downloads, id: \.model.id) { download in
         let isFirst = download === models.downloads.first
         Section {
           ModelRow(
-            option: option(of: download), download: download,
-            isChosen: download === models.chosen
+            name: name(of: download),
+            detail: "\(option(of: download).strength), \(sizeText(Int(download.model.size)))",
+            state: download.state, isChosen: download === models.chosen
           ) {
             models.choose(download)
           }
@@ -95,9 +98,15 @@ struct SettingsScreen: View {
 }
 
 /// Show one model to choose, and whether it is the chosen one.
-private struct ModelRow: View {
-  let option: SummaryModelOption
-  let download: ModelDownload
+struct ModelRow: View {
+  let name: String
+
+  /// How it compares to the others, and how large it is.
+  let detail: String
+
+  /// Where its download stands, or `nil` for one that needs none.
+  let state: ModelDownloadState?
+
   let isChosen: Bool
   let choose: () -> Void
 
@@ -106,16 +115,18 @@ private struct ModelRow: View {
       VStack(alignment: .leading, spacing: Theme.Distance.close) {
         HStack(spacing: Theme.Distance.besideText) {
           VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
-            Text(option.name)
+            Text(name)
               .font(Theme.Style.body)
               .foregroundStyle(Theme.ink)
-            Text("\(option.strength), \(sizeText(Int(download.model.size)))")
+            Text(detail)
               .font(Theme.Style.small)
               .foregroundStyle(Theme.ink2)
-            Label(download.state.label, systemImage: download.state.symbol)
-              .labelStyle(CloseLabelStyle())
-              .font(Theme.Style.small)
-              .foregroundStyle(download.state.isFailure ? Theme.warning : Theme.ink2)
+            if let state {
+              Label(state.label, systemImage: state.symbol)
+                .labelStyle(CloseLabelStyle())
+                .font(Theme.Style.small)
+                .foregroundStyle(state.isFailure ? Theme.warning : Theme.ink2)
+            }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           Image(systemName: "checkmark")
@@ -124,10 +135,10 @@ private struct ModelRow: View {
             .opacity(isChosen ? 1 : 0)
             .accessibilityHidden(true)
         }
-        if case .downloading(let fraction) = download.state {
+        if case .downloading(let fraction) = state {
           ProgressBar(fraction: fraction)
         }
-        if case .failed(let failure) = download.state {
+        if case .failed(let failure) = state {
           Text(failure.message)
             .font(Theme.Style.small)
             .foregroundStyle(Theme.ink2)

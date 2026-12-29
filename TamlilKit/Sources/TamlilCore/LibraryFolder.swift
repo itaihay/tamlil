@@ -45,6 +45,8 @@ struct EntryDetails: RecordingDetails {
   /// `nil` if that is not known or there is no Transcript.
   var openingLine: String?
 
+  var shownModel: ModelID?
+
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {
     get { TranscriptionOptions(includesTimestamps: includesTimestamps ?? true) }

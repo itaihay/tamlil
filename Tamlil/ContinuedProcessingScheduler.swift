@@ -17,6 +17,12 @@ final class ContinuedProcessingScheduler: BackgroundTaskScheduler {
   static let download = ContinuedProcessingScheduler(
     "download", title: "Downloading the summary model", subtitle: "Tamlil uses Wi-Fi only.")
 
+  /// For the download of the larger speech model. It is apart from the other, since both may
+  /// be on their way at once.
+  static let speechDownload = ContinuedProcessingScheduler(
+    "speech-download", title: "Downloading the speech model",
+    subtitle: "Tamlil uses Wi-Fi only.")
+
   /// The identifier, which `Info.plist` has to permit. The system requires it to
   /// start with the bundle's own.
   let identifier: String

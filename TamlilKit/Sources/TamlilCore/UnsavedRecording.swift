@@ -19,6 +19,8 @@ public struct UnsavedRecording: KeptRecording, Equatable {
   public let options: TranscriptionOptions
   public let hasSummary: Bool
   public let summaryStage: SummaryStage
+  public let shownModel: ModelID?
+  public let anotherTranscription: AnotherTranscription
 
   /// Whether its file is not audio that Tamlil can read, which leaves nothing to do with it
   /// but to dismiss it.
@@ -148,6 +150,7 @@ struct UnsavedDetails: RecordingDetails {
   var includesTimestamps: Bool
   var length: TimeInterval?
   var openingLine: String?
+  var shownModel: ModelID?
 
   /// Whether the file could not be opened as audio when it was looked at.
   var isUnreadable: Bool

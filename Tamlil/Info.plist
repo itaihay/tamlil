@@ -2,12 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- The background tasks that keep Transcriptions and the download of the
-	     summary model going once the app is left. See ContinuedProcessingScheduler. -->
+	<!-- The background tasks that keep Transcriptions and the downloads of
+	     models going once the app is left. See ContinuedProcessingScheduler. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).transcription</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).download</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).speech-download</string>
 	</array>
 	<!-- The face of the Transcript, from Tamlil/Fonts. Its files lie flat in the
 	     bundle. See Theme.Style. -->

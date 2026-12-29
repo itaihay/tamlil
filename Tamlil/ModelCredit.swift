@@ -21,4 +21,15 @@ struct ModelCredit {
     name: "ivrit-ai zipformer2-66m-streaming-he", licence: "CC-BY-4.0",
     page: URL(string: "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he")!
   )
+
+  /// The credit for the larger speech model, which is downloaded in another format than the
+  /// one on this page.
+  static let largerSpeechModel = ModelCredit(
+    name: "ivrit-ai whisper-large-v3-turbo", licence: "Apache 2.0",
+    page: URL(string: "https://huggingface.co/ivrit-ai/whisper-large-v3-turbo")!)
+
+  /// The credit for the model that tells the larger speech model where somebody speaks.
+  static let voiceModel = ModelCredit(
+    name: "Silero VAD", licence: "MIT, Silero Team",
+    page: URL(string: "https://huggingface.co/ggml-org/whisper-vad")!)
 }

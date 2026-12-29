@@ -13,6 +13,13 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
   /// The speech model could not be loaded, so nothing can be transcribed.
   case modelUnavailable
 
+  /// The larger speech model could not be loaded, or stopped working, as when there is too
+  /// little memory for it.
+  case modelFailed
+
+  /// Another Transcript of a Recording that has one could not be written to disk.
+  case notSaved
+
   /// The sentence shown to the person for this failure.
   public var message: String {
     switch self {
@@ -21,6 +28,9 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
     // The one condition the app's screen already has words for, borrowed so
     // that a model that will not load reads the same wherever it is met.
     case .modelUnavailable: ModelStatus.failed.message
+    case .notSaved: "The transcript couldn't be saved. Check that there is enough free space."
+    case .modelFailed:
+      "The speech model stopped working. Try again, or choose the other model in Settings."
     }
   }
 }

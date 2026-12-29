@@ -150,6 +150,12 @@ private final class FakeSource: ModelSource, Sendable {
         "https://huggingface.co/owner/model/resolve/abc/folder/weights.gguf",
         "https://huggingface.co/owner/model/resolve/abc/folder/words.txt",
       ])
+    let elsewhere = PinnedModel.File(
+      path: "voices.bin", size: 1, sha256: "",
+      from: ModelID(repository: "other/model", commit: "def", variant: ""))
+    #expect(
+      model.address(of: elsewhere).absoluteString
+        == "https://huggingface.co/other/model/resolve/def/voices.bin")
   }
 
   /// Guard the first open: the person is asked, and nothing is fetched before they answer,

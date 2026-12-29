@@ -43,15 +43,17 @@ extension Library {
   ) -> Library<FakeRecognizer> {
     let recognizer = recognizer ?? FakeRecognizer(or: speech)
     return Library(
-      directory: root.appending(path: "Library"), model: modelID(commit),
-      line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }, player: player)
+      directory: root.appending(path: "Library"),
+      line: Line(scheduler: scheduler, model: modelID(commit)) {
+        Transcriber(recognizer: recognizer)
+      }, player: player)
   }
 
   /// Open the Library with a speech model that cannot be loaded, which leaves
   /// every Entry that is added waiting.
   func openLibraryWithoutAModel() -> Library<FakeRecognizer> {
     Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) { throw TranscriptionFailure.modelUnavailable })
   }
 
@@ -1164,7 +1166,7 @@ extension Library {
     let recognizer = FakeRecognizer()
     var loads = 0
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) {
         loads += 1
         if loads == 1 { throw TranscriptionFailure.modelUnavailable }
