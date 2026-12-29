@@ -35,6 +35,9 @@ final class FakeAudio: AudioOutput {
   /// Where in the open file the sound is, in seconds.
   private(set) var time: TimeInterval = 0
 
+  /// Where the open file is to stop, if that is before its end.
+  private var end: TimeInterval?
+
   /// How long the open file is, once it was found to be playable.
   private var length: TimeInterval = 0
 
@@ -42,10 +45,12 @@ final class FakeAudio: AudioOutput {
   var heard: URL? { speed == nil ? nil : file }
 
   func open(
-    _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void
+    _ file: URL, at time: TimeInterval, until end: TimeInterval?,
+    report: @escaping @MainActor (AudioReport) -> Void
   ) {
     self.file = file
     self.time = time
+    self.end = end
     speed = nil
     openings.append(Opening(file: file, report: report))
     guard let length = lengths[file] ?? usualLength else { return }
@@ -74,9 +79,10 @@ final class FakeAudio: AudioOutput {
   /// Recording in them by its speed.
   func pass(_ seconds: TimeInterval) {
     guard let speed, let latest = openings.last else { return }
-    time = min(time + seconds * speed, length)
+    let end = min(end ?? length, length)
+    time = min(time + seconds * speed, end)
     latest.report(.time(time))
-    guard time == length else { return }
+    guard time == end else { return }
     self.speed = nil
     latest.report(.ended)
   }

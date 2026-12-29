@@ -64,12 +64,14 @@ public enum AudioReport: Equatable, Sendable {
 @MainActor
 public protocol AudioOutput: AnyObject {
   /// Open `file` at `time`, silent until it is told to play, in place of any
-  /// that is open.
+  /// that is open. If there is an `end` it stops there, as it otherwise does at
+  /// the end of the file.
   ///
   /// It returns at once, and `report` is called with what there is to tell for
   /// as long as this file is the one that is open.
   func open(
-    _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void)
+    _ file: URL, at time: TimeInterval, until end: TimeInterval?,
+    report: @escaping @MainActor (AudioReport) -> Void)
 
   /// Play the open file at this many times its normal speed, or change the speed
   /// if it is playing. The system's audio has been granted by then.
@@ -96,6 +98,9 @@ public protocol AudioOutput: AnyObject {
 /// it is paused, from which place and how fast. A screen shows what this says of
 /// its own Recording, which need not be the one that is heard.
 ///
+/// It also plays Voice Samples, one at a time and in place of a Recording, which is
+/// paused and stays so. What a screen shows of a Recording does not change by it.
+///
 /// The places are kept until the app is closed. The speed is a setting, and stays.
 ///
 /// Playing never begins without the person asking for it: whatever paused a
@@ -111,7 +116,12 @@ public final class Player {
   /// person asks for it, though the sound waits until the system grants the audio.
   public private(set) var isPlaying = false
 
-  /// How fast every Recording is played, from the moment this is set.
+  /// The Voice Sample that is playing, and the Recording it is of. It is none of what
+  /// is said of `current`, and is over once it was heard to its end.
+  private var voiceSample: (sample: VoiceSample, recording: PlayableRecording)?
+
+  /// How fast every Recording is played, from the moment this is set. Voice Samples
+  /// are always played at normal speed.
   public var speed: PlaybackSpeed {
     didSet {
       settings.set(speed.rawValue, forKey: Self.speedKey)
@@ -130,6 +140,10 @@ public final class Player {
 
   /// Where the audio of `current` is.
   @ObservationIgnored private var file: URL?
+
+  /// The Recording whose file is open for a Voice Sample, also once that is over, or
+  /// `nil` if the open file is that of `current`.
+  @ObservationIgnored private var sampled: PlayableRecording?
 
   /// Which opening of a file the audio reports about, or `nil` while none is
   /// open. What it still has to say of an earlier one is not listened to.
@@ -161,6 +175,11 @@ public final class Player {
     isPlaying && current == recording
   }
 
+  /// Whether this `sample` of `recording` is playing.
+  public func isPlaying(_ sample: VoiceSample, of recording: PlayableRecording) -> Bool {
+    voiceSample.map { $0.sample == sample && $0.recording == recording } ?? false
+  }
+
   /// Return where in `recording` playing goes on, in seconds from its start.
   public func place(in recording: PlayableRecording) -> TimeInterval { places[recording] ?? 0 }
 
@@ -188,9 +207,10 @@ public final class Player {
   // MARK: - What the person asks for
 
   /// Play `recording`, whose audio is in `file`, from its place, or from the
-  /// beginning if that is its end. Any other that is playing keeps its place.
+  /// beginning if that is its end. Any other that is playing keeps its place, and a
+  /// Voice Sample stops.
   public func play(_ recording: PlayableRecording, in file: URL) {
-    if recording != current {
+    if recording != current || sampled != nil {
       closeFile()
       current = recording
     }
@@ -215,10 +235,35 @@ public final class Player {
     play(current, in: file)
   }
 
-  /// Pause what is playing, for the person or because they leave the app.
-  public func pause() {
-    guard isPlaying else { return }
+  /// Play `sample` of `recording`, whose audio is in `file`, from its beginning. A
+  /// Recording that is playing is paused, and keeps its place.
+  public func play(_ sample: VoiceSample, of recording: PlayableRecording, in file: URL) {
     isPlaying = false
+    access.rest()
+    failures.remove(recording)
+    sampled = recording
+    // First, because the audio may fail while it is being started.
+    voiceSample = (sample, recording)
+    // In place of the file that is open, which may be the same one, and then is not
+    // read again.
+    open(file, at: sample.start, until: sample.end)
+    if voiceSample != nil { access.request() }
+  }
+
+  /// Stop the Voice Sample that is playing, if any, because the person asked for it or
+  /// left where it is shown. A Recording that it paused stays paused.
+  public func stopVoiceSample() {
+    guard sampled != nil else { return }
+    // A paused Recording keeps the system's audio, as it does without this.
+    if current == nil { closeAudio() } else { closeFile() }
+  }
+
+  /// Pause what is playing, for the person or because they leave the app. A Voice
+  /// Sample is stopped.
+  public func pause() {
+    guard isPlaying || voiceSample != nil else { return }
+    isPlaying = false
+    voiceSample = nil
     access.rest()
     audio.pause()
   }
@@ -237,7 +282,7 @@ public final class Player {
   public func move(to time: TimeInterval, in recording: PlayableRecording) {
     let place = clamped(time, in: recording)
     places[recording] = place
-    guard recording == current, opening != nil else { return }
+    guard recording == current, opening != nil, sampled == nil else { return }
     audio.move(to: place)
     if isAtEnd(recording) { pause() }
   }
@@ -252,12 +297,13 @@ public final class Player {
   /// Let go of the file of `recording`, which is about to be deleted. If it is
   /// playing it is paused, and can be played again if it is still there.
   func letGo(of recording: PlayableRecording) {
-    if recording == current { closeAudio() }
+    if recording == current || recording == sampled { closeAudio() }
   }
 
   /// Stop `recording` if it is playing or paused, and forget all about it, since
   /// it is gone.
   func forget(_ recording: PlayableRecording) {
+    if recording == sampled { stopVoiceSample() }
     if recording == current { stop() }
     places[recording] = nil
     lengths[recording] = nil
@@ -281,11 +327,11 @@ public final class Player {
 
   // MARK: - The audio
 
-  private func open(_ file: URL, at place: TimeInterval) {
+  private func open(_ file: URL, at place: TimeInterval, until end: TimeInterval? = nil) {
     openings += 1
     let opening = openings
     self.opening = opening
-    audio.open(file, at: place) { [weak self] report in
+    audio.open(file, at: place, until: end) { [weak self] report in
       guard let self, self.opening == opening else { return }
       take(report)
     }
@@ -302,6 +348,8 @@ public final class Player {
   /// system's audio is kept for what is played next.
   private func closeFile() {
     isPlaying = false
+    voiceSample = nil
+    sampled = nil
     access.rest()
     guard opening != nil else { return }
     opening = nil
@@ -311,20 +359,21 @@ public final class Player {
   /// Follow what becomes of the system's audio.
   private func take(_ news: AudioAccess.News) {
     switch news {
-    case .granted: audio.play(at: speed.rawValue)
+    case .granted: audio.play(at: (voiceSample == nil ? speed : .normal).rawValue)
     case .refused: fail()
     case .lost: pause()
     }
   }
 
-  /// Show that what is current cannot be played, and let go of it.
+  /// Show that the Recording whose file is open cannot be played, and let go of it.
   private func fail() {
-    if let current { failures.insert(current) }
+    if let recording = sampled ?? current { failures.insert(recording) }
     closeAudio()
   }
 
   /// Follow what the audio tells of the file that is open.
   private func take(_ report: AudioReport) {
+    if let sampled { return take(report, ofSampleIn: sampled) }
     guard let current else { return }
     switch report {
     case .length(let length):
@@ -344,6 +393,17 @@ public final class Player {
       pause()
     case .failed:
       fail()
+    }
+  }
+
+  /// Follow what the audio tells while the file of `recording` is open for a Voice
+  /// Sample, which changes nothing about where the Recording is.
+  private func take(_ report: AudioReport, ofSampleIn recording: PlayableRecording) {
+    switch report {
+    case .length(let length): note(length, asLengthOf: recording)
+    case .time: break
+    case .ended, .interrupted: pause()
+    case .failed: fail()
     }
   }
 

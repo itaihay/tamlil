@@ -247,6 +247,8 @@ private struct SavedTranscript: View {
             if let labelling {
               SpeakersSheet(
                 labelling: labelling, speakers: speakers, detected: detectedSpeakers,
+                voiceSamples: VoiceSamplePlayer(
+                  player: player, recording: open.playable, file: audio),
                 failure: speakerFailure, changes: speakerChanges
               ) {
                 isShowingSpeakers = false
@@ -341,10 +343,10 @@ private struct SavedTranscript: View {
   /// Work out the lines, without their Speakers if those are hidden, and who the Speakers are.
   private func writeLines() {
     let labelled = labelling.flatMap { transcript?.lines(labelledBy: $0) }
-    speakers = labelled?.speakers ?? []
+    speakers = labelling.flatMap { transcript?.speakers(labelledBy: $0) } ?? []
     detectedSpeakers = speakers
     if let labelling, !labelling.merges.isEmpty {
-      detectedSpeakers = transcript?.lines(labelledBy: labelling.separated).speakers ?? []
+      detectedSpeakers = transcript?.speakers(labelledBy: labelling.separated) ?? []
     }
     let shown = open.recording.options.includesSpeakers ? labelled : nil
     lines = shown ?? transcript?.lines() ?? []

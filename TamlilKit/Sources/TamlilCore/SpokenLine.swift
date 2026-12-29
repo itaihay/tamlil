@@ -49,6 +49,32 @@ extension Transcript {
     guard let labelling else {
       return segments.map { SpokenLine(start: $0.start, text: $0.text) }
     }
+    return spokenParts(labelledBy: labelling).map(\.line)
+  }
+
+  /// Everybody who has a line with this `labelling`, by their numbers, each with their Voice
+  /// Samples.
+  public func speakers(labelledBy labelling: Labelling) -> [ListedSpeaker] {
+    let parts = spokenParts(labelledBy: labelling)
+    var turns: [Int: [SpeakerTurn]] = [:]
+    for turn in labelling.turns { turns[turn.voice, default: []].append(turn) }
+    let choice = VoiceSampleChoice(parts.map(\.part))
+    return parts.map(\.line).speakers.map { listed in
+      let voices = labelling.voices(of: listed.id)
+      let samples = choice.samples(
+        of: listed.id, turns: voices.flatMap { turns[$0] ?? [] },
+        others: turns.filter { !voices.contains($0.key) }.flatMap(\.value))
+      return ListedSpeaker(
+        speaker: listed.speaker, sample: samples.first?.text ?? listed.sample,
+        voiceSamples: samples)
+    }
+  }
+
+  /// Return its lines as `lines(labelledBy:)` does, each with the words it is made of. The voice
+  /// of a part is that of the Speaker of its line, also if they are merged.
+  private func spokenParts(
+    labelledBy labelling: Labelling
+  ) -> [(line: SpokenLine, part: Conversation.Part)] {
     var parts = segments.flatMap(Conversation(labelling.turns).parts)
     var numbers: [Int: Int] = [:]
     func number(of voice: Int) -> Int {
@@ -74,9 +100,10 @@ extension Transcript {
       let speaker = part.voice.map { voice in
         Speaker(voice: voice, number: number(of: voice), name: labelling.name(of: voice))
       }
-      return SpokenLine(
+      let line = SpokenLine(
         start: part.start, speaker: speaker,
         text: part.text.trimmingCharacters(in: Word.spaces))
+      return (line, part)
     }
   }
 }
@@ -85,8 +112,13 @@ extension Transcript {
 public struct ListedSpeaker: Identifiable, Equatable, Sendable {
   public let speaker: Speaker
 
-  /// The longest line they have, by which the person can tell who they are.
+  /// Something they said, by which the person can tell who they are: the longest line they have
+  /// or, once there are Voice Samples, the text of the first.
   public let sample: String
+
+  /// What can be played for the person to hear them, the clearest first: up to three, and at least
+  /// one if they were worked out, which `Transcript.speakers(labelledBy:)` does.
+  public internal(set) var voiceSamples: [VoiceSample] = []
 
   /// The voice of the Speaker, which stays the same whatever they are called. When two are merged
   /// it is that of the one with the lower number.

@@ -288,7 +288,7 @@ private struct PlayPauseButton: View {
 }
 
 /// Show a button as its symbol alone, with room around it for a finger.
-private struct PlayerButton: View {
+struct PlayerButton: View {
   let title: String
   let systemImage: String
 
@@ -320,7 +320,7 @@ private struct PlayerButton: View {
 
 /// Say that a Recording can't be played, with the symbol of a warning, and aloud too with
 /// VoiceOver, since it takes the place of a sound the person is waiting for.
-private struct PlaybackFailureText: View {
+struct PlaybackFailureText: View {
   private let message = "This recording can't be played."
 
   var body: some View {

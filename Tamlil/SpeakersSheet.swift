@@ -42,8 +42,29 @@ struct SpeakerChanges {
   let separate: (Int, Labelling) -> Labelling?
 }
 
-/// List the Speakers of a Transcript, each with something they said, and let the person open one
-/// to give them a name, or to say that another is the same person.
+/// Play the Voice Samples of one Recording.
+struct VoiceSamplePlayer {
+  let player: Player
+  let recording: PlayableRecording
+
+  /// Where the audio of the Recording is.
+  let file: URL
+
+  /// Whether the Recording could not be played when the person last tried.
+  @MainActor var hasFailed: Bool { player.hasFailed(recording) }
+
+  @MainActor func isPlaying(_ sample: VoiceSample) -> Bool {
+    player.isPlaying(sample, of: recording)
+  }
+
+  @MainActor func play(_ sample: VoiceSample) { player.play(sample, of: recording, in: file) }
+
+  /// Stop the one that is playing, if any.
+  @MainActor func stop() { player.stopVoiceSample() }
+}
+
+/// List the Speakers of a Transcript, each with something they said, which can be played, and let
+/// the person open one to give them a name, or to say that another is the same person.
 struct SpeakersSheet: View {
   /// What was heard, with the names and the Merges made so far.
   let labelling: Labelling
@@ -53,6 +74,8 @@ struct SpeakersSheet: View {
 
   /// The same as they were detected, before any Merge.
   let detected: [ListedSpeaker]
+
+  let voiceSamples: VoiceSamplePlayer
 
   /// What could not be saved the last time, if anything.
   let failure: SpeakerFailure?
@@ -77,7 +100,7 @@ struct SpeakersSheet: View {
         .navigationDestination(for: Int.self) { voice in
           SpeakerScreen(
             voice: voice, labelling: labelling, speakers: speakers, detected: detected,
-            failure: failure, changes: changes, close: close)
+            voiceSamples: voiceSamples, failure: failure, changes: changes, close: close)
         }
     }
     .presentationDetents(
@@ -88,8 +111,11 @@ struct SpeakersSheet: View {
         detent = $0
       })
     .onChange(of: labelling) { old, new in
+      let isSame = new.isSameDetection(as: old)
       // The same voice may be somebody else by now.
-      if !new.isSameDetection(as: old) { path = [] }
+      if !isSame { path = [] }
+      // What is playing may not be shown any more, with the button that stops it.
+      if !isSame || new.merges != old.merges { voiceSamples.stop() }
     }
     .onChange(of: path) { old, new in
       // Half a screen has no room for all that there is to do with a Speaker.
@@ -99,20 +125,30 @@ struct SpeakersSheet: View {
       } else if new.isEmpty {
         detent = listDetent
       }
+      // Going back leaves behind what the screen of a Speaker plays.
+      if new.count < old.count { voiceSamples.stop() }
     }
+    .onDisappear { voiceSamples.stop() }
   }
 
   private var list: some View {
     List {
       Section {
         ForEach(speakers) { listed in
-          NavigationLink(value: listed.id) { SpeakerRow(listed: listed) }
+          HStack(spacing: Theme.Distance.close) {
+            // Beside the link and not in it, for each to be tapped and read out on its own.
+            FirstVoiceSampleButton(listed: listed, voiceSamples: voiceSamples)
+            NavigationLink(value: listed.id) { SpeakerRow(listed: listed) }
+          }
         }
       } header: {
         // Above the list and not below, where a long one would hide it.
         if let failure {
           Text(failure.text)
             .foregroundStyle(Theme.warning)
+            .textCase(nil)
+        } else if voiceSamples.hasFailed {
+          PlaybackFailureText()
             .textCase(nil)
         } else {
           Text("Tap a speaker to name or merge them.")
@@ -168,8 +204,8 @@ private struct SpeakerRow: View {
   }
 }
 
-/// Show one Speaker, with the field for their name on top, and below it who is merged with them and
-/// who else may be the same person.
+/// Show one Speaker, with the field for their name on top, and below it their Voice Samples, who is
+/// merged with them and who else may be the same person.
 ///
 /// The name is saved when the person is done typing or leaves the screen, whichever way. After a
 /// Merge the screen stays, for the next one, and is that of the merged Speaker.
@@ -179,6 +215,7 @@ private struct SpeakerScreen: View {
 
   let speakers: [ListedSpeaker]
   let detected: [ListedSpeaker]
+  let voiceSamples: VoiceSamplePlayer
   let failure: SpeakerFailure?
   let changes: SpeakerChanges
   let close: () -> Void
@@ -199,11 +236,13 @@ private struct SpeakerScreen: View {
 
   init(
     voice: Int, labelling: Labelling, speakers: [ListedSpeaker], detected: [ListedSpeaker],
-    failure: SpeakerFailure?, changes: SpeakerChanges, close: @escaping () -> Void
+    voiceSamples: VoiceSamplePlayer, failure: SpeakerFailure?, changes: SpeakerChanges,
+    close: @escaping () -> Void
   ) {
     self.labelling = labelling
     self.speakers = speakers
     self.detected = detected
+    self.voiceSamples = voiceSamples
     self.failure = failure
     self.changes = changes
     self.close = close
@@ -252,17 +291,31 @@ private struct SpeakerScreen: View {
       }
       .sheetCells()
       Section {
-        SpokenSample(text: listed.sample)
+        ForEach(Array(listed.voiceSamples.enumerated()), id: \.element) { index, sample in
+          HStack(spacing: Theme.Distance.close) {
+            VoiceSampleButton(
+              title: "Play Voice Sample \(index + 1)", sample: sample, voiceSamples: voiceSamples)
+            SpokenSample(text: sample.text)
+          }
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
       } header: {
-        Text("What they said")
-          .foregroundStyle(Theme.ink2)
-          .textCase(nil)
+        if voiceSamples.hasFailed {
+          PlaybackFailureText()
+            .textCase(nil)
+        } else {
+          Text("Voice samples")
+            .foregroundStyle(Theme.ink2)
+            .textCase(nil)
+        }
       }
       .sheetCells()
       if !merged.isEmpty { mergedSection(of: speaker, with: merged) }
       if !others.isEmpty { othersSection(for: speaker, offering: others) }
     }
     .contentMargins(.top, Theme.Distance.close, for: .scrollContent)
+    // Scrolling to a Voice Sample is no reason to stop typing.
+    .scrollDismissesKeyboard(.interactively)
     .sheetBackground()
     .noticesAtTop(isOnRaised: true)
     .navigationTitle(speaker.label)
@@ -287,7 +340,10 @@ private struct SpeakerScreen: View {
       ForEach(merged) { part in
         let layout = typeSize.sideBySide(spacing: Theme.Distance.close)
         layout {
-          SpeakerRow(listed: part)
+          HStack(spacing: Theme.Distance.close) {
+            FirstVoiceSampleButton(listed: part, voiceSamples: voiceSamples)
+            SpeakerRow(listed: part)
+          }
           Button("Separate") { separate(part.speaker) }
             .buttonStyle(.borderless)
             .fixedSize()
@@ -309,14 +365,17 @@ private struct SpeakerScreen: View {
       // It stays open after a Merge, since one person is often heard as several.
       DisclosureGroup(isExpanded: $isChoosing) {
         ForEach(others) { other in
-          Button {
-            merge(speaker, with: other.speaker)
-          } label: {
-            SpeakerRow(listed: other)
-              .contentShape(.rect)
+          HStack(spacing: Theme.Distance.close) {
+            FirstVoiceSampleButton(listed: other, voiceSamples: voiceSamples)
+            Button {
+              merge(speaker, with: other.speaker)
+            } label: {
+              SpeakerRow(listed: other)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Merges the two speakers.")
           }
-          .buttonStyle(.plain)
-          .accessibilityHint("Merges the two speakers.")
         }
       } label: {
         Text("Same person as…")
@@ -366,6 +425,46 @@ private struct SpeakerScreen: View {
     else { return }
     typed = separated.name(of: voice) ?? ""
     AccessibilityNotification.Announcement("Speaker separated").post()
+  }
+}
+
+/// Play the first Voice Sample of a Speaker, whose text their row shows.
+private struct FirstVoiceSampleButton: View {
+  let listed: ListedSpeaker
+  let voiceSamples: VoiceSamplePlayer
+
+  var body: some View {
+    if let sample = listed.voiceSamples.first {
+      VoiceSampleButton(
+        title: "Play \(isolated(listed.speaker.label))", sample: sample,
+        voiceSamples: voiceSamples)
+    }
+  }
+}
+
+/// Offer to play one Voice Sample or, while it is playing, to stop it.
+private struct VoiceSampleButton: View {
+  /// What playing it is called, for VoiceOver.
+  let title: String
+
+  let sample: VoiceSample
+  let voiceSamples: VoiceSamplePlayer
+
+  var body: some View {
+    let isPlaying = voiceSamples.isPlaying(sample)
+    ZStack {
+      // As wide as the wider of the two, or in large text what is beside it would move.
+      ForEach(["play.fill", "stop.fill"], id: \.self) { Image(systemName: $0) }
+        .font(Theme.Style.playerSymbol)
+        .hidden()
+      PlayerButton(
+        title: isPlaying ? "Stop" : title, systemImage: isPlaying ? "stop.fill" : "play.fill"
+      ) {
+        if isPlaying { voiceSamples.stop() } else { voiceSamples.play(sample) }
+      }
+      // Keeps VoiceOver from talking over the beginning.
+      .accessibilityAddTraits(isPlaying ? [] : .startsMediaSession)
+    }
   }
 }
 
