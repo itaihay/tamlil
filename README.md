@@ -20,8 +20,9 @@ cloning:
 ./scripts/fetch-model.sh
 ```
 
-This downloads seven files from pinned Hugging Face commits into
-`Tamlil/Model` and checks each against its SHA-256. A file that does not match
+This downloads eight files from pinned Hugging Face commits into
+`Tamlil/Model`, one of which it rewrites as text for the speech engine, and checks each
+against its SHA-256. A file that does not match
 is discarded and the script exits with an error. Running it again skips the
 files that are already in place.
 
@@ -77,7 +78,8 @@ how many Recordings are ahead of it, if any are, and the options for its Transcr
 - **Detect Speakers** labels each line with [who says it](#speakers). It is off the first
   time, and makes a Transcription take several times as long.
 
-They start out as you chose them last. **Transcribe** saves the
+They start out as you chose them last. **Tags** puts [Tags](#tags) on the Recording, and starts out
+empty each time. **Transcribe** saves the
 Recording and starts. **Cancel**, or swiping the sheet down, saves nothing. Tamlil keeps
 its own copy, so the original can be moved or deleted.
 
@@ -88,7 +90,8 @@ Folder it is in and shows where it is. One that cannot be read as audio is refus
 
 A file whose audio was [shared to Tamlil](#sharing-a-recording-to-tamlil) and is not saved
 yet shows the options as usual, and adding it saves that Recording: it moves from **Not
-Saved** to the Folder, with the options you chose and the name of the file you picked. If it
+Saved** to the Folder, with the options you chose, the Tags of both and the name of the file you
+picked. If it
 has its Transcript the button says **Save**, and nothing is transcribed again. One that is
 waiting or running keeps its place and its progress, and one that failed, was cancelled or
 was interrupted is transcribed again after everything that is waiting.
@@ -272,6 +275,11 @@ that to end.
 
 ### Transcribing again
 
+Choose **Transcribe Again** in the menu at the top of a finished Recording to have it transcribed
+once more by the same model, next in turn, with the
+[words](#words-that-help-transcribe) that its Tags have now. The new Transcript takes the place of
+the old one once it is there. If no speech is found this time, the old one stays.
+
 Once the [larger speech model](#settings) is on the phone, a line under the player of a
 finished Transcript names the model that made it and how long that took. Tap it and choose
 **Transcribe with** the other model to have a second Transcript made, next in turn. You can go
@@ -280,8 +288,8 @@ it.
 
 The new Transcript is shown once it is there, and the first is kept: tap the same line to
 switch between them. A search, **Copy**, **Share** and a new Summary use the one that is shown.
-[Speakers](#speakers) that were detected are shown in both, without detecting them again, and so
-are their names and merges. While they are still being detected, no other Transcript can be
+[Speakers](#speakers) that were detected are shown in every new Transcript, without detecting them
+again, and so are their names and merges. While they are still being detected, no other Transcript can be
 asked for.
 
 If it fails, the page says why and the Transcript stays as it was. If Tamlil is closed
@@ -380,11 +388,12 @@ A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and transcribes
 it with the options you chose last for a file. That starts at once or, if anything else
 is waiting or running, in its turn. The app opens the page of the Recording, which is
-that of an Entry, called **Unsaved Recording**, with the same progress,
+that of an Entry, called **Unsaved**, with the same progress,
 **Cancel Transcription** and **Try Again**. Below its name
 are when it arrived, its length and, in violet, **Not saved**. If you were
 choosing the options for a file, naming, moving or deleting an Entry or a Folder,
-or renaming or removing a Tag, that is closed and nothing changes. The list of Tags
+or renaming or removing a Tag, that is closed and nothing changes. Only words of a Tag
+that you have typed stay open until you save or cancel them. The list of Tags
 is closed too, and what you had already tapped there stays. The page of another Recording
 that is not saved makes way for the new one.
 
@@ -405,7 +414,8 @@ dismiss it. You can leave its page at any time, and nothing is lost: it is on th
 under **Not Saved**, below your Tags and above your Folders, newest first, and its row shows
 what that of an Entry does. Tap it to open the page again. The section is not there while you
 search or have a Tag picked, and a search does not look through it. Such a Recording has no
-Folder and no Tags, and cannot be renamed. **Select** and **Select All** leave it out.
+Folder and cannot be renamed, but it can have [Tags](#tags): tap **Add Tags** on its page, or
+touch and hold its row. It keeps them when you save it. **Select** and **Select All** leave it out.
 
 - To save it, tap **Save to Library** on its page, the blue button at the bottom. It becomes
   an Entry on the main page, dated now, with its audio, its Transcript with its
@@ -621,32 +631,65 @@ cannot be made or changed while it is there. [ADR
 ### Tags
 
 A Recording is in one Folder at most, but can have any number of Tags. To put
-some on, touch and hold its Entry in the list and choose **Tags**, or tap **Add
-Tags** at the top of its own screen. Type a name to make a Tag, or tap one you
+some on, touch and hold it in the list and choose **Tags**, or tap **Add
+Tags** at the top of its own screen. For a file you are adding, tap **Tags** below the
+options. Type a name to make a Tag, or tap one you
 already use to put it on or take it off. Each tap takes effect at once and does not
 disturb a Transcription. To tag several Entries, tap **Select** first: a check mark
 means that all of them have the Tag, and a dash that only some do. Folders cannot
 be tagged.
 
-A Tag comes into being when you first put it on an Entry, and is gone when no Entry
-has it. Upper and lower case make no difference to which Tag a name means. A new
-Recording starts without Tags.
+A Tag stays until you remove it, even when nothing has it. Upper and lower case make no
+difference to which Tag a name means. A new Recording starts without Tags.
 
 Tap a Tag in the row on the main page to list the Entries that have it, from every
 Folder, newest first, each with the name of its Folder. The row then offers only the
 Tags that some of these have as well, and picking another leaves the Entries that
-have both. Tap a picked Tag to drop it. Adding a file, or **Jump to Entry**, drops
+have both. Tap a picked Tag to drop it. Adding a file without them, or **Jump to Entry**, drops
 all of them, and so does closing the app.
 
-To change a Tag on every Entry that has it, touch and hold it in the row, or pick it and
-open the menu at the top:
+To change a Tag on every Recording that has it, saved or not, touch and hold it in the row,
+or pick it and open the menu at the top:
 
 - **Rename** gives it another name. If you already have a Tag of that name, you are
-  asked whether the two should become one, which cannot be undone.
-- **Remove** takes it off every Entry, and deletes none of them.
+  asked whether the two should become one, with the words of both, which cannot be undone.
+- **Edit Words** changes [the words that help transcribe](#words-that-help-transcribe).
+- **Remove** takes it off every Recording, and deletes none of them. Its words are deleted
+  with it.
 
-If the phone runs out of space partway, some Entries are changed and others are not,
+If the phone runs out of space partway, some Recordings are changed and others are not,
 and you are told. Doing the same again finishes it.
+
+If the list of Tags is ever lost, the Tags that Recordings have are still there, without their
+words. A damaged list, or one from a later version of Tamlil, is left as it is, and words cannot
+be changed while it is there. [ADR
+0009](docs/adr/0009-help-a-transcription-with-the-words-of-its-tags.md) describes how Tags are
+stored.
+
+#### Words that help transcribe
+
+Names and terms that are seldom said often come out as common words that sound alike. A Tag can
+hold such words, and Tamlil listens for them when it transcribes a Recording that has the Tag.
+If a Recording has several Tags, the words of all of them help.
+
+To make a Tag with words, type its name and tap **Advanced** beside **Create**. For a Tag you
+have, choose **Edit Words** in its menu. Write one word or phrase on each line, in Hebrew
+letters:
+
+```
+ביהולדר
+אינישיאטיב
+אלדריץ' בלאסט
+```
+
+You need not add forms such as הביהולדר or לביהולדר. Empty lines and repeated ones are left out.
+**Import from Text File** reads a `.txt` file with one word on each line, and asks whether to add
+to the words there are or replace them. You see the words before you save them.
+
+The words count from when a Transcription starts, so a Recording that is still waiting is helped by
+Tags that you put on it meanwhile. One that is running goes on undisturbed, and Transcripts you have
+stay as they are. To use new words for one of those, [transcribe it again](#transcribing-again).
+Transcribing with words takes longer than without.
 
 ## Use from Shortcuts
 
@@ -668,13 +711,16 @@ the piece in hand is done, ahead of every Recording that is waiting in the app.
 ### Transcribe Recording
 
 A shortcut hands it a Recording and receives the Transcript as text, in lines like those the
-app copies and shares. It has two switches, which do not follow the options chosen in the app:
+app copies and shares. It has two switches, which do not follow the options chosen in the app,
+and can be given Tags:
 
 - **Include Timestamps**, on by default, begins each line with its time.
 - **Detect Speakers**, off by default, labels each line with [who says it](#speakers), and begins
   a new one where the Speaker changes: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without
   timestamps. Speakers go by their numbers, and the shortcut takes several times as long. If
   only the Speakers can't be detected, it receives the text without them, and no error.
+- **Tags**, empty by default, picks Tags whose [words](#words-that-help-transcribe) help. A shortcut
+  finds a Tag again after you rename it. If you remove it, its words help no more.
 
 Stopping the shortcut stops the Transcription, and the Speaker Detection with it: no text is
 returned, also when only the Speakers were missing. A Recording with no speech

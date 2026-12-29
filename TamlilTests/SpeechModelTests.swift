@@ -20,7 +20,10 @@ import TamlilEngine
   @Test func refusesModelFilesThatAreCorrupt() throws {
     let directory = try makeTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
-    for name in ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"] {
+    let names = [
+      "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab",
+    ]
+    for name in names {
       try Data("not a model".utf8).write(to: directory.appendingPathComponent(name))
     }
 

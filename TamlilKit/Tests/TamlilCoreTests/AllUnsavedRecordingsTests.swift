@@ -251,7 +251,7 @@ extension LibraryTests {
   // MARK: Selecting
 
   /// Guard Select All, which goes by what the Library lists: no Unsaved Recording is in that, and
-  /// what is done with a selection leaves them as they are.
+  /// deleting a selection leaves them as they are.
   @Test func leavesThemOutOfWhatIsSelected() async throws {
     defer { removeRoot() }
     let library = openLibrary()
@@ -262,7 +262,6 @@ extension LibraryTests {
     let all: Set = [entry.id, shared.id]
     #expect(library.deletion(entries: all, folders: []).entryCount == 1)
 
-    try library.putTag(named: "Work", on: all)
     try library.delete(entries: all, folders: [], keepingContents: false)
 
     #expect(library.entries.isEmpty)

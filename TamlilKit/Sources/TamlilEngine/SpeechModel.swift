@@ -34,9 +34,10 @@ public struct SpeechModel: Recognizer, Sendable {
     recognizer = try WhisperModel(weights: weights, voices: voices, mayUseGPU: mayUseGPU)
   }
 
-  /// Start recognizing one Recording with this model.
-  public func makeStream() throws -> SpeechStream {
-    SpeechStream(stream: try recognizer.makeStream())
+  /// Start recognizing one Recording with this model, helped to hear `words`, which is no help to
+  /// the Whisper model.
+  public func makeStream(helpedBy words: [String]) throws -> SpeechStream {
+    SpeechStream(stream: try recognizer.makeStream(helpedBy: words))
   }
 }
 

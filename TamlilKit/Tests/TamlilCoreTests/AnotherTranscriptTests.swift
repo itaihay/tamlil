@@ -3,7 +3,7 @@ import Testing
 
 @testable import TamlilCore
 
-/// Specify what comes of transcribing a Recording again with another speech model.
+/// Specify what comes of transcribing a Recording again, with another speech model or the same.
 ///
 /// They are part of `LibraryTests` for the reasons `LibraryFoldersTests.swift` gives.
 extension LibraryTests {
@@ -72,16 +72,61 @@ extension LibraryTests {
     }
   }
 
-  /// Guard asking for what is there already, or for a model that made nothing.
-  @Test func makesNoSecondTranscriptByTheSameModel() async throws {
+  /// Guard asking for the Transcript of a model that made none.
+  @Test func showsNoTranscriptThatIsNotThere() async throws {
     defer { removeRoot() }
     let library = openLibraryWithTwoModels()
     let id = try await addFinished(to: library)
 
-    library.transcribe(id, with: modelID("1"))
-    #expect(try entry(id, in: library).anotherTranscription == .none)
     library.show(modelID("2"), in: id)
     #expect(try entry(id, in: library).shownModel == modelID("1"))
+  }
+
+  /// Open the Library with one model, which hears what `speech` says at that moment.
+  private func openLibrary(hearing speech: Speech) -> Library<FakeRecognizer> {
+    openLibrary(hearing: FakeRecognizer(or: speech))
+  }
+
+  /// Guard Transcribe Again: what the same model hears now takes the place of what it heard
+  /// before, which can be read until then, and the page is told.
+  @Test func replacesTheTranscriptOfTheSameModel() async throws {
+    defer { removeRoot() }
+    let speech = Speech()
+    speech.say([Segment(start: 0.1, end: 0.2, text: "לפני")], at: 0.5)
+    let library = openLibrary(hearing: speech)
+    let id = try await addFinished(to: library)
+    let model = try #require(entry(id, in: library).shownModel)
+    speech.say([Segment(start: 0.1, end: 0.2, text: "אחרי")], at: 0.5)
+
+    library.transcribe(id, with: model)
+    #expect(try entry(id, in: library).anotherTranscription == .waiting)
+    #expect(try entry(id, in: library).anotherTranscriptCount == 0)
+    #expect(text(of: id, in: library) == "לפני")
+    try await waitForAnother(of: id, in: library)
+
+    #expect(try entry(id, in: library).anotherTranscriptCount == 1)
+    #expect(try entry(id, in: library).openingLine == "אחרי")
+    for library in [library, openLibraryWithoutAModel()] {
+      #expect(text(of: id, in: library) == "אחרי")
+      #expect(library.versions(of: id).map(\.model) == [model])
+    }
+  }
+
+  /// Guard a Transcript with words in it against one without any.
+  @Test func keepsTheTranscriptWhenNothingIsHeardTheNextTime() async throws {
+    defer { removeRoot() }
+    let speech = Speech()
+    speech.say([Segment(start: 0.1, end: 0.2, text: "לפני")], at: 0.5)
+    let library = openLibrary(hearing: speech)
+    let id = try await addFinished(to: library)
+    speech.say([], at: 0.5)
+
+    library.transcribe(id, with: try #require(entry(id, in: library).shownModel))
+    try await waitForAnother(of: id, in: library)
+
+    #expect(try entry(id, in: library).anotherTranscription == .failed(.nothingHeard))
+    #expect(try entry(id, in: library).anotherTranscriptCount == 0)
+    #expect(text(of: id, in: library) == "לפני")
   }
 
   /// Guard the Transcript that is there against another that fails, which says why.

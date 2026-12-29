@@ -61,10 +61,11 @@ struct LibraryScreen: View {
     let other: Tag
   }
 
-  /// The Entries the person is putting Tags on or taking them off.
+  /// The Entries, or the one Unsaved Recording, that the person is putting Tags on or taking them
+  /// off.
   private struct Tagging: Identifiable {
     let id = UUID()
-    let entries: Set<Entry.ID>
+    let recordings: Set<UUID>
   }
 
   /// What the person is choosing a new place for.
@@ -170,6 +171,13 @@ struct LibraryScreen: View {
 
   @State private var tagging: Tagging?
 
+  /// Whether one of the sheets has words of a Tag that are not saved. A long list may have been
+  /// typed there, so nothing but the person closes it then.
+  @State private var hasTypedWords = false
+
+  /// The Tag whose words the person is changing.
+  @State private var tagWithWords: Tag?
+
   @State private var isConfirmingJoining = false
 
   /// What the person was last asked about joining, which outlasts the question as
@@ -193,7 +201,7 @@ struct LibraryScreen: View {
   /// It is no longer once that begins to close.
   private var isPresenting: Bool {
     isChoosing || isNaming || isNamingAgain || isConfirmingDeletion || isConfirmingJoining
-      || moving != nil || tagging != nil
+      || moving != nil || tagging != nil || tagWithWords != nil
   }
 
   /// Whether the sheet of a picked file lies above the list, where a dialog about what is in it
@@ -270,20 +278,26 @@ struct LibraryScreen: View {
     } message: { joining in
       Text(
         "There is already a tag \(quoted(joining.other.name)). \(quoted(joining.tag.name)) will "
-          + "become one with it. This can't be undone.")
+          + "become one with it\(joinedWords(of: joining)). This can't be undone.")
     }
     // Selecting ends with it, since what is selected may have left the list with
     // the Tags it had.
     .sheet(item: $tagging, onDismiss: { withSystemAnimation { isSelecting = false } }) { tagging in
-      TagsSheet(library: library, entries: tagging.entries) { self.tagging = nil }
+      TagsSheet(library: library, recordings: tagging.recordings) { self.tagging = nil }
+        .environment(\.hasTypedWords, $hasTypedWords)
+    }
+    .sheet(item: $tagWithWords) { tag in
+      TagWordsSheet(library: library, tag: tag) { tagWithWords = nil }
+        .environment(\.hasTypedWords, $hasTypedWords)
     }
     .sheet(item: $offered) { offer in
       NewRecordingSheet(
         library: library, picked: offer.picked, file: offer.file,
-        start: { start(offer, options: $0) },
+        start: { start(offer, options: $0, tags: $1) },
         jump: { jump(to: $0, from: offer) },
         cancel: { offered = nil }
       )
+      .environment(\.hasTypedWords, $hasTypedWords)
     }
     .sheet(item: $moving) { moving in
       MoveScreen(
@@ -301,8 +315,9 @@ struct LibraryScreen: View {
       picked.formIntersection(remaining)
     }
     .onChange(of: library.entries.map(\.id)) { former, remaining in
-      // A new Entry has no Tags, and would be missing from the list.
-      if !picked.isEmpty, !Set(remaining).isSubset(of: former) {
+      // A new Entry without the picked Tags would be missing from the list.
+      let listed = library.entries(with: picked).map(\.id)
+      if !picked.isEmpty, !Set(remaining).subtracting(former).isSubset(of: listed) {
         picked = []
         // What is selected may be in Folders, out of sight from then on.
         isSelecting = false
@@ -468,17 +483,20 @@ struct LibraryScreen: View {
 
   /// Close every sheet and dialog, the files picker included, and drop a file that is being
   /// looked at. Nothing changes that the person had not settled yet. A file still on its way
-  /// into the Library goes on.
+  /// into the Library goes on. Only a sheet with words of a Tag that are not saved stays open above
+  /// whatever comes.
   private func closeWhatIsPresented() {
     isChoosing = false
     checking = nil
-    offered = nil
     isNaming = false
     isNamingAgain = false
     isConfirmingDeletion = false
     isConfirmingJoining = false
     moving = nil
+    guard !hasTypedWords else { return }
+    offered = nil
     tagging = nil
+    tagWithWords = nil
   }
 
   private func putKeyboardAway() {
@@ -592,6 +610,7 @@ struct LibraryScreen: View {
       if name(of: content) != nil { confirmDeletion(of: [content]) }
     case .move(let content): startMoving([content], from: place)
     case .tag(let id): startTagging([id])
+    case .editWords(let tag): if !isListHidden { tagWithWords = tag }
     case .dismiss(let id): startDismissing(id)
     case .saveAll: saveAll()
     case .dismissAll:
@@ -612,10 +631,10 @@ struct LibraryScreen: View {
     isChoosing = true
   }
 
-  /// Let the person put Tags on `entries` or take them off.
-  private func startTagging(_ entries: Set<Entry.ID>) {
+  /// Let the person put Tags on `recordings` or take them off.
+  private func startTagging(_ recordings: Set<UUID>) {
     guard !isListHidden else { return }
-    tagging = Tagging(entries: entries)
+    tagging = Tagging(recordings: recordings)
   }
 
   /// Give `tag` the name `name` everywhere, or ask first if there is a Tag of that
@@ -633,11 +652,19 @@ struct LibraryScreen: View {
       case .notWritten: notices.append(Notice(name: tag.name, reason: .tagNotRenamed))
       // The dialog does not let a blank name through.
       case .blankName: break
+      // The names can be changed all the same.
+      case .unreadableTags: break
       }
     }
   }
 
-  /// Take `tag` off every Entry, and say so if it could not be done.
+  /// Say that the words of both Tags are kept when they are joined, if there are any.
+  private func joinedWords(of joining: Joining) -> String {
+    let words = library.words(of: joining.tag.id) + library.words(of: joining.other.id)
+    return words.isEmpty ? "" : ", with the words of both"
+  }
+
+  /// Take `tag` off every Recording, and say so if it could not be done.
   private func remove(_ tag: Tag) {
     notices.removeAll { $0.reason.isAboutTags }
     do {
@@ -653,8 +680,7 @@ struct LibraryScreen: View {
     case .contents(_, let deletion, _):
       deletion.explanation
     case .tag(let tag):
-      "It will be taken off \(recordingCountText(library.entries(with: [tag.id]).count)). No "
-        + "recording is deleted."
+      library.removalText(of: tag.id)
     case .unsaved(let dismissal): dismissal.explanation
     }
   }
@@ -844,12 +870,12 @@ struct LibraryScreen: View {
 
   /// Add the file of `offer` with the `options` the person settled on, which the next
   /// Recording starts out from.
-  private func start(_ offer: Offer, options: TranscriptionOptions) {
+  private func start(_ offer: Offer, options: TranscriptionOptions, tags: Set<Tag.ID>) {
     // The button can be tapped while the sheet closes, once more or for the first time.
     guard offered?.id == offer.id else { return }
     TranscriptionOptions.lastChosen = options
     offered = nil
-    Task { await add(offer.picked, options: options) }
+    Task { await add(offer.picked, options: options, tags: tags) }
   }
 
   /// Close the sheet of `offer` and show the Entry `existing` in the list.
@@ -860,14 +886,16 @@ struct LibraryScreen: View {
   }
 
   /// Add `picked` to the Library, and say so if nothing new was saved.
-  private func add(_ picked: PickedRecording, options: TranscriptionOptions) async {
+  private func add(
+    _ picked: PickedRecording, options: TranscriptionOptions, tags: Set<Tag.ID>
+  ) async {
     // The file can be read only while `picked` exists, and the addition may
     // have to wait for another before it reads it.
     defer { withExtendedLifetime(picked) {} }
     additionsUnderway += 1
     defer { additionsUnderway -= 1 }
 
-    switch await library.add(picked.file, to: picked.place, options: options) {
+    switch await library.add(picked.file, to: picked.place, options: options, tags: tags) {
     case .added:
       break
     case .alreadySaved(let entry):

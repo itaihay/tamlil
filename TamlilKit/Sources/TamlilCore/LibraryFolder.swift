@@ -86,8 +86,16 @@ private struct SavedFolders: Codable {
   let folders: [FolderTree.Node]
 }
 
-/// Say where the Library's files are, laid out as ADR 0004 and ADR 0006 describe, and read
-/// and write the list of its Folders.
+/// Hold what is written to disk of the Tags, all in one file.
+private struct SavedTags: Codable {
+  static let currentFormat = 1
+
+  let formatVersion: Int
+  let tags: [TagList.Item]
+}
+
+/// Say where the Library's files are, laid out as ADR 0004, ADR 0006 and ADR 0009 describe,
+/// and read and write the lists of its Folders and its Tags.
 ///
 /// Its name means the directory they are in, not one of the person's Folders.
 struct LibraryFolder: Sendable {
@@ -103,21 +111,21 @@ struct LibraryFolder: Sendable {
   /// The list of Folders, which is missing until the first is made.
   private let foldersFile: URL
 
+  /// The list of Tags, which is missing until the first is made, and in a Library from before
+  /// there was one.
+  private let tagsFile: URL
+
   init(directory: URL) {
     entries = RecordingFiles(in: "Entries", of: directory)
     foldersFile = directory.appending(path: "Folders.json")
+    tagsFile = directory.appending(path: "Tags.json")
   }
 
   /// Read the Folders, of which there are none before the first is made.
   ///
   /// - Throws: When there is a list of them that cannot be understood.
   func readFolders() throws -> FolderTree {
-    let data: Data
-    do {
-      data = try Data(contentsOf: foldersFile)
-    } catch CocoaError.fileReadNoSuchFile {
-      return FolderTree()
-    }
+    guard let data = try contents(of: foldersFile) else { return FolderTree() }
     let saved = try JSONDecoder().decode(SavedFolders.self, from: data)
     guard saved.formatVersion <= SavedFolders.currentFormat else { throw UnknownFormat() }
     guard let folders = FolderTree(nodes: saved.folders) else { throw ImpossibleFolders() }
@@ -126,9 +134,38 @@ struct LibraryFolder: Sendable {
 
   /// Replace the list of Folders.
   func write(_ folders: FolderTree) throws {
-    let saved = SavedFolders(formatVersion: SavedFolders.currentFormat, folders: folders.nodes)
+    try write(
+      SavedFolders(formatVersion: SavedFolders.currentFormat, folders: folders.nodes),
+      to: foldersFile)
+  }
+
+  /// Read the Tags, or return an empty list if there is none on disk.
+  ///
+  /// - Throws: When there is one that cannot be understood.
+  func readTags() throws -> TagList {
+    guard let data = try contents(of: tagsFile) else { return TagList() }
+    let saved = try JSONDecoder().decode(SavedTags.self, from: data)
+    guard saved.formatVersion <= SavedTags.currentFormat else { throw UnknownFormat() }
+    return TagList(items: saved.tags)
+  }
+
+  /// Replace the list of Tags.
+  func write(_ tags: TagList) throws {
+    try write(SavedTags(formatVersion: SavedTags.currentFormat, tags: tags.items), to: tagsFile)
+  }
+
+  /// Return what is in `file`, or `nil` if there is no such file.
+  private func contents(of file: URL) throws -> Data? {
+    do {
+      return try Data(contentsOf: file)
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
+    }
+  }
+
+  private func write(_ saved: some Encodable, to file: URL) throws {
     try FileManager.default.createDirectory(
-      at: foldersFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try JSONEncoder().encode(saved).write(to: foldersFile, options: .atomic)
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONEncoder().encode(saved).write(to: file, options: .atomic)
   }
 }

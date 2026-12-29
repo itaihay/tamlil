@@ -152,7 +152,7 @@ private struct LateRecognizer: Recognizer, Sendable {
     }
   }
 
-  func makeStream() -> Stream { Stream() }
+  func makeStream(helpedBy words: [String]) -> Stream { Stream() }
 }
 
 /// Specify the progress with a recognizer that hears long stretches at once.

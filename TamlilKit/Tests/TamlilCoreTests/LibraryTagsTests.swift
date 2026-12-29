@@ -39,9 +39,9 @@ extension LibraryTests {
 
   // MARK: Putting on and taking off
 
-  /// Guard a Tag's whole life: it comes with the first Entry that has it, goes
-  /// with the last, and holds after a restart.
-  @Test func keepsATagWhileAnEntryHasIt() async throws {
+  /// Guard a Tag's whole life: it comes with the first Entry that has it, stays
+  /// when none does any more, and holds after a restart.
+  @Test func keepsATagOnceAnEntryHadIt() async throws {
     defer { removeRoot() }
     let library = openLibraryWithoutAModel()
     let added = try await addEntries("one", "two", to: library)
@@ -61,14 +61,14 @@ extension LibraryTests {
     try library.takeTag(id(of: "Client A", in: library), off: [added[0].id])
 
     for library in [library, openLibraryWithoutAModel()] {
-      #expect(library.tags.map(\.name) == ["Client A"])
+      #expect(library.tags.map(\.name) == ["Budget", "Client A"])
       #expect(tags(of: added[0], in: library) == [])
       #expect(tags(of: added[1], in: library) == ["Client A"])
     }
   }
 
-  /// Guard the last way for a Tag to go: with the only Entry that has it.
-  @Test func dropsATagWithTheLastEntryThatIsDeleted() async throws {
+  /// Guard the Tags against going with the only Entry that has them.
+  @Test func keepsATagWhoseLastEntryIsDeleted() async throws {
     defer { removeRoot() }
     let library = openLibraryWithoutAModel()
     let added = try await addEntries("one", "two", to: library)
@@ -77,8 +77,8 @@ extension LibraryTests {
 
     try library.delete(added[0].id)
 
-    #expect(library.tags.map(\.name) == ["Shared"])
-    #expect(openLibraryWithoutAModel().tags.map(\.name) == ["Shared"])
+    #expect(library.tags.map(\.name) == ["Alone", "Shared"])
+    #expect(openLibraryWithoutAModel().tags.map(\.name) == ["Alone", "Shared"])
   }
 
   /// Guard what a tap will do to several Entries: it depends on whether all of

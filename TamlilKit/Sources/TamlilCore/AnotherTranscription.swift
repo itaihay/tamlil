@@ -1,7 +1,7 @@
 import Foundation
 
 /// Say what is being done about another Transcript of a Recording that has one already, made
-/// with another speech model.
+/// with another speech model or with the same one.
 ///
 /// None of it outlasts the app, and none of it touches the Transcript that is there.
 public enum AnotherTranscription: Equatable, Sendable {

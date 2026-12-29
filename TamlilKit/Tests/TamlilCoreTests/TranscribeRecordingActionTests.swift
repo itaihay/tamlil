@@ -50,6 +50,21 @@ import TamlilCore
     #expect(text == "בוקר טוב\nמה שלומך?")
   }
 
+  /// Guard the words of the Tags that a shortcut chose, and that there are none otherwise.
+  @Test func helpsTheTranscriptionWithWordsOnlyWhenThereAreSome() async throws {
+    let recording = try writeRecording(
+      channels: [tone(frequency: 440, seconds: 1, sampleRate: 16_000)], sampleRate: 16_000)
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let recognizer = FakeRecognizer()
+    let action = await action(hearing: recognizer)
+
+    _ = try await action.text(of: recording, includingTimestamps: true)
+    _ = try await action.text(
+      of: recording, includingTimestamps: true, helpedBy: ["ביהולדר", "אלדריץ' בלאסט"])
+
+    #expect(recognizer.wordsOfStreams == [[], ["ביהולדר", "אלדריץ' בלאסט"]])
+  }
+
   /// Guard what ADR 0001 rests on: the Action reports how far it has got
   /// throughout, not once at the end, so the system does not withdraw a
   /// long-running intent that has gone quiet.

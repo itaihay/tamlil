@@ -47,12 +47,18 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   @Parameter(title: "Detect Speakers", default: false)
   var detectSpeakers: Bool
 
+  /// The Tags whose words help, of which a shortcut that was made before they existed has none.
+  @Parameter(
+    title: "Tags", description: "The words of these tags help to get names and terms right.")
+  var tags: [TagEntity]?
+
   /// Read the Action as a sentence about its Recording, keeping the switches
   /// below it rather than in the sentence, where they would not read.
   static var parameterSummary: some ParameterSummary {
     Summary("Transcribe \(\.$recording)") {
       \.$includeTimestamps
       \.$detectSpeakers
+      \.$tags
     }
   }
 
@@ -70,6 +76,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     let file = recording
     let includingTimestamps = includeTimestamps
     let detectingSpeakers = detectSpeakers
+    let tags = tags?.map(\.id) ?? []
 
     // Why the run ended, which only the system knows. It says so through the
     // handler below and not through the error the work throws.
@@ -82,6 +89,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
         // with nothing of its own to report. It belongs inside the long-running task rather
         // than in the few seconds allowed before one starts.
         let action = await TranscribeRecordingAction(line: SharedLine.line)
+        let words = await Self.words(of: tags)
         return try await file.withFile(contentType: .audio, allowOpenInPlace: true) {
           url, openedInPlace in
           // A Recording opened where it lies belongs to the shortcut and not
@@ -92,7 +100,7 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
           }
           return try await action.text(
             of: url, includingTimestamps: includingTimestamps,
-            detectingSpeakers: detectingSpeakers
+            detectingSpeakers: detectingSpeakers, helpedBy: words
           ) {
             reporter.record($0)
           }
@@ -104,6 +112,15 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     } catch {
       throw Self.failure(for: error, endedBy: cancellation.withLock { $0 })
     }
+  }
+
+  /// Return the words of the Tags that a shortcut chose, as they are now. The Library is left alone
+  /// if it chose none, as it may never have been opened in this process.
+  @MainActor
+  private static func words(of tags: [UUID]) -> [String] {
+    guard !tags.isEmpty else { return [] }
+    let library = SharedLibrary.library
+    return tags.compactMap { library.tag(withLastingID: $0) }.flatMap { library.words(of: $0.id) }
   }
 
   /// Say how the Action ends, given the `error` its work threw and the

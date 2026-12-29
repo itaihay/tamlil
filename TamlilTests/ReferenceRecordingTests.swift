@@ -91,6 +91,33 @@ import TamlilEngine
     }
   }
 
+  /// Guard words with the real engine: those that are said come out as they are written, and those
+  /// that are not, in whatever letters, leave what is said nearly as it was. Without words, the
+  /// Transcript is the same before and after.
+  @Test func isHelpedByWordsWithoutHearingThemEverywhere() async throws {
+    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+    let expected = try String(
+      contentsOf: #require(fixtures.url(forResource: "reference", withExtension: "txt")),
+      encoding: .utf8)
+    let transcriber = try Transcriber(recognizer: SpeechModel.bundled())
+    let unhelped = try await transcriber.transcribe(recording)
+
+    let helped = try await transcriber.transcribe(
+      recording,
+      helpedBy: [
+        "ביהולדר", "אלדריץ' בלאסט", "אינישיאטיב", "שָׁלוֹם", "Eldritch/Blast: #3 @", "魔法 🐉",
+      ])
+
+    let text = helped.text(includingTimestamps: false)
+    #expect(helped.hasWordTimes)
+    #expect(wordErrorRate(of: text, against: expected) <= Self.tolerance, "Transcribed: \(text)")
+    #expect(
+      wordErrorRate(of: text, against: unhelped.text(includingTimestamps: false)) <= 0.05,
+      "Transcribed: \(text)")
+    #expect(!text.contains("ביהולדר"))
+    #expect(try await transcriber.transcribe(recording) == unhelped)
+  }
+
   /// Guard the larger model, which is not part of the app: it makes fewer mistakes than the
   /// tolerance of the other, every word has its time, nothing is made up in the silence that
   /// follows, and nothing is heard where nobody speaks.

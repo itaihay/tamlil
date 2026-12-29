@@ -5,8 +5,8 @@ import TamlilCore
 /// person switch to that of another model or have one made. While another is being made, say how
 /// far it is.
 ///
-/// It shows nothing as long as there is nothing to choose, as for everybody who never
-/// downloaded the larger model.
+/// It says nothing of models as long as there is nothing to choose, as for everybody who never
+/// downloaded the larger one.
 struct TranscriptVersions: View {
   let recording: any KeptRecording
   let keeper: any RecordingKeeper
@@ -24,6 +24,9 @@ struct TranscriptVersions: View {
       .onAppear { versions = keeper.versions(of: recording.id) }
       .onChange(of: recording.anotherTranscription.isUnderway) {
         versions = keeper.versions(of: recording.id)
+        if case .failed(let failure) = recording.anotherTranscription {
+          AccessibilityNotification.Announcement(failure.message).post()
+        }
       }
   }
 
@@ -41,9 +44,9 @@ struct TranscriptVersions: View {
         .frame(minHeight: Theme.Distance.touchTarget)
         .accessibilityLabel("Cancel transcribing again")
       }
-    } else if versions.count > 1 || !versions.isEmpty && !others.isEmpty {
+    } else {
       VStack(alignment: .leading, spacing: Theme.Distance.close) {
-        menu(others: others)
+        if versions.count > 1 || !versions.isEmpty && !others.isEmpty { menu(others: others) }
         if case .failed(let failure) = another {
           Label(failure.message, systemImage: "exclamationmark.triangle")
             .labelStyle(CloseLabelStyle())

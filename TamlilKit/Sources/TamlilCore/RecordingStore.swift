@@ -39,6 +39,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     var hasSummary = false
     var summaryStage = SummaryStage.idle
     var anotherTranscription = AnotherTranscription.none
+    var anotherTranscriptCount = 0
+
+    var tags: [Tag] { details.tags ?? [] }
 
     /// Its opening line, unless there was no speech.
     var openingLine: String? { details.openingLine.flatMap { $0.isEmpty ? nil : $0 } }
@@ -72,6 +75,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Return what the player knows a Recording by.
   private let playable: (UUID) -> PlayableRecording
 
+  /// Return the words that help the Transcription of a Recording that begins now.
+  @ObservationIgnored var words: @MainActor (UUID) -> [String] = { _ in [] }
+
   /// Called when a Transcript or a Summary was saved, or another Transcript is shown, which
   /// changes what is to be found.
   @ObservationIgnored var onNewText: (() -> Void)?
@@ -79,8 +85,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// What the Line was asked to do for each Recording, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: UnderwayTranscription] = [:]
 
-  /// The Transcription of each Recording that has one in the Line for another Transcript than
-  /// the one it has, until it ends.
+  /// The Transcription of each Recording that has one in the Line for another Transcript beside
+  /// the one it has, or in place of it, until it ends.
   @ObservationIgnored private var otherTranscriptions: [UUID: Transcription] = [:]
 
   /// The Summary of each Recording that has one in the Line, with what it was asked for
@@ -165,6 +171,28 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Change the details of the Recording `id` in memory alone.
   func changeInMemory(_ id: UUID, _ change: (inout Details) -> Void) {
     update(id) { change(&$0.details) }
+  }
+
+  /// Make a `change` to the Tags of every Recording that is `concerned`, going by its id and its
+  /// Tags, on disk and then in memory, one after another until one cannot be written.
+  func changeTags(
+    where concerned: (UUID, [Tag]) -> Bool, _ change: (inout [Tag]) -> Void
+  ) throws {
+    for record in records where concerned(record.id, record.tags) {
+      var tags = record.tags
+      change(&tags)
+      try self.change(record.id) { $0.tags = tags.sorted() }
+    }
+  }
+
+  /// Show the Tags of every Recording in order and as they are spelled in `list`, which has them
+  /// all. What is on disk stays.
+  func spellTags(asIn list: TagList) {
+    for record in records {
+      guard let tags = record.details.tags else { continue }
+      let spelled = tags.compactMap { list[$0.id]?.tag }.sorted()
+      if spelled != tags { changeInMemory(record.id) { $0.tags = spelled } }
+    }
   }
 
   /// Show the Transcript of the Recording `id` with or without timestamps from now on.
@@ -322,7 +350,8 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       Record(
         id: id, details: details, progress: former.progress, liveText: former.liveText,
         hasSummary: former.hasSummary, summaryStage: former.summaryStage,
-        anotherTranscription: former.anotherTranscription))
+        anotherTranscription: former.anotherTranscription,
+        anotherTranscriptCount: former.anotherTranscriptCount))
     let transcription = other.transcriptions[id]
     // Another one is made only of what has a Transcript with nothing going on about its Speakers,
     // so there are never both.
@@ -420,7 +449,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     if known?.transcript.hasWordTimes == false { known = nil }
     let work = line.transcribe(
       audio, position, for: .screen, with: known?.model, speakers: speakers,
-      knowing: known?.transcript)
+      knowing: known?.transcript, helpedBy: { self.words(id) })
     follow(
       UnderwayTranscription(work: work, speakers: speakers, savesTranscript: known == nil), of: id)
   }
@@ -589,20 +618,22 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
 
   // MARK: - Another Transcript
 
-  /// Transcribe the Recording `id`, which has a Transcript, with `model` as well, next in turn.
+  /// Transcribe the Recording `id`, which has a Transcript, again with `model`, next in turn. What
+  /// comes of it takes the place of the Transcript by that model, if there is one.
   ///
-  /// Nothing happens if there is a Transcript by that model, if another is on its way, or while
-  /// its Speakers are being detected or are to be. What is on disk changes only once the new one is there.
+  /// Nothing happens if another is on its way, or while its Speakers are being detected or are to
+  /// be. What is on disk changes only once the new one is there.
   func transcribe(_ id: UUID, with model: ModelID) {
     guard let record = record(id), record.hasTranscript, !record.isUnderway,
-      otherTranscriptions[id] == nil,
-      !files.versions(of: id).contains(where: { $0.model == model }), let audio = audio(of: id)
+      otherTranscriptions[id] == nil, let audio = audio(of: id)
     else { return }
     update(id) { $0.anotherTranscription = .waiting }
-    followOther(line.transcribe(audio, .next, for: .screen, with: model), of: id)
+    let work = line.transcribe(
+      audio, .next, for: .screen, with: model, helpedBy: { self.words(id) })
+    followOther(work, of: id)
   }
 
-  /// Stop transcribing the Recording `id` with another model, or skip its turn.
+  /// Stop transcribing the Recording `id` again, or skip its turn.
   func cancelAnotherTranscription(of id: UUID) { otherTranscriptions[id]?.cancel() }
 
   /// Keep the Recording `id` up to date with its `transcription` for another Transcript, as
@@ -634,10 +665,17 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     case .failed(let failure): return .failed(failure)
     case .finished(let transcribed):
       guard record(id) != nil else { return .none }
+      let former = files.savedTranscript(of: id, preferring: transcription.model)
+      if transcribed.transcript.segments.isEmpty, let former, former.model == transcription.model,
+        !former.transcript.segments.isEmpty
+      {
+        return .failed(.nothingHeard)
+      }
       do {
         carryLabelling(of: id, to: transcription.model)
         try keep(transcribed.transcript, of: transcription, in: id)
         changeForNow(id) { _ in }
+        update(id) { $0.anotherTranscriptCount += 1 }
         return .none
       } catch {
         return .failed(.notSaved)
