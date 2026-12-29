@@ -163,11 +163,11 @@ kept with the Transcript, which itself never changes ([ADR
 #### Naming the Speakers
 
 **Speakers**, below the player on the page of a labelled Transcript, opens a list of everyone who
-has a line in it, by their numbers, each with the longest line they have. From further down the
-text, **Name Speakers…** in **Text Options** opens the same list. Tap one and type a name, and it
-takes the place of the number on all of their lines at once: `[0:03] דנה: שלום`. **Copy** and
-**Share** give it too. It is saved when you tap **Done** or go back. Clear the name, and the number
-is there again.
+has a line in it, by their numbers, each with something they said and a button to [hear
+it](#hearing-the-speakers). From further down the text, **Name Speakers…** in **Text Options**
+opens the same list. Tap one and type a name, and it takes the place of the number on all of their
+lines at once: `[0:03] דנה: שלום`. **Copy** and **Share** give it too. It is saved when you tap
+**Done** or go back. Clear the name, and the number is there again.
 
 Two Speakers can have the same name and stay two. The list shows the number beside a name, to tell
 them apart. Names are kept with the Transcript they were given in, also while the labels are
@@ -175,6 +175,22 @@ hidden, and mean nothing in any other. A Recording that was [shared](#sharing-a-
 has the same list, and its names are saved with it, or gone once it is dismissed. A name is not
 found by a search, since nobody said it, and is not used in a Summary. If a name can't be saved,
 for want of space, Tamlil says so and everyone is called what they were.
+
+#### Hearing the Speakers
+
+To hear who somebody is, tap the play button beside them in the list of
+[**Speakers**](#naming-the-speakers). It plays a Voice Sample: a few seconds of the Recording in
+which they talk, whose text is what the row shows. Tap a Speaker, and below the field for the name
+are up to three of them, from different parts of the Recording, which you can play while you type.
+Those who are [offered as the same person](#merging-two-speakers) have a play button too.
+
+A Voice Sample is 3 to 10 seconds of one of the Speaker's longest lines, where nobody else talks if
+there is such a place. A longer line is cut in a pause. Whoever says only a word or two has that as
+their Voice Sample, and a merged Speaker has those of all their lines.
+
+Voice Samples play at normal speed, one at a time. A Recording that is playing is paused, and goes
+on from the same place once you press play there. Tap the button again to stop, or go back, close
+the list or leave Tamlil. Nothing is saved for them.
 
 #### Merging two Speakers
 

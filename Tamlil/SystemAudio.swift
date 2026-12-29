@@ -13,10 +13,11 @@ final class SystemAudio: AudioOutput {
   private var asset: AVURLAsset?
 
   func open(
-    _ file: URL, at time: TimeInterval, report: @escaping @MainActor (AudioReport) -> Void
+    _ file: URL, at time: TimeInterval, until end: TimeInterval?,
+    report: @escaping @MainActor (AudioReport) -> Void
   ) {
     opened?.close()
-    opened = OpenedFile(asset(of: file), at: time, report: report)
+    opened = OpenedFile(asset(of: file), at: time, until: end, report: report)
   }
 
   func play(at speed: Double) { opened?.play(at: Float(speed)) }
@@ -78,7 +79,7 @@ private final class OpenedFile {
   private var notifications: [any NSObjectProtocol] = []
 
   init(
-    _ asset: AVURLAsset, at start: TimeInterval,
+    _ asset: AVURLAsset, at start: TimeInterval, until end: TimeInterval?,
     report: @escaping @MainActor (AudioReport) -> Void
   ) {
     self.start = start
@@ -86,6 +87,10 @@ private final class OpenedFile {
     item = AVPlayerItem(asset: asset)
     // Made for speech. The usual one is made for music.
     item.audioTimePitchAlgorithm = .timeDomain
+    if let end {
+      // Reaching it is told as the end of the file is.
+      item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 44_100)
+    }
     player = AVPlayer(playerItem: item)
     observe()
   }
