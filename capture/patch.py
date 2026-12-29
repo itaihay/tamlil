@@ -70,9 +70,14 @@ change("Tamlil/LibraryScreen.swift", ("    isChoosing = true\n", '''    let wait
 
 change("TamlilKit/Sources/TamlilCore/SpeakerDetection.swift",
   ("    guard let engine else { throw NoEngine() }\n", '''    var held = 0.43
+    var ticks = 0
     while FileManager.default.fileExists(atPath: "/tmp/shots/hold-speakers.txt") {
-      report(held)
-      held = min(held + 0.0002, 0.6)
+      // Seldom, since a test waits for the app to be still.
+      if ticks % 25 == 0 {
+        report(held)
+        held = min(held + 0.001, 0.6)
+      }
+      ticks += 1
       try await Task.sleep(for: .milliseconds(400))
     }
     guard let engine else { throw NoEngine() }

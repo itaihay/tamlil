@@ -407,10 +407,13 @@ class Walk: Base {
     // Clear of the button at the bottom, which lies over the rows.
     if isLargest { scroll() }
     turnOn(toggle)
-    if isLargest { scroll(); shoot("new-recording-more") } else { shoot("new-recording") }
+    if isLargest { shoot("new-recording-more"); scroll(); shoot("new-recording-more2") } else { shoot("new-recording") }
     tapBar("Cancel")
   }
   func turnOn(_ toggle: XCUIElement) {
+    // In the largest text the element is the whole row, and only the switch in it can be tapped.
+    let inner = toggle.switches.firstMatch
+    if isLargest, inner.exists, toggle.value as? String != "1" { inner.tap(); sleep(1) }
     for x in isLargest ? [0.5, 0.93] : [0.93, 0.5] where toggle.exists && toggle.value as? String != "1" {
       toggle.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap(); sleep(1)
     }
@@ -447,7 +450,7 @@ class Walk: Base {
     guard open(plain) else { return }
     check(!app.buttons["Detect Speakers"].exists, "the page itself does not offer it where it was never asked for")
     tapBar("More")
-    check(offer("Detect Speakers") != nil, "More offers Detect Speakers")
+    check(app.buttons["Detect Speakers"].firstMatch.waitForExistence(timeout: 5), "More offers Detect Speakers")
     shoot("more-menu")
     closeMenu()
   }
