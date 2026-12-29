@@ -57,7 +57,7 @@ A named place in the **Library** that holds **Entries** and other Folders. An En
 _Avoid_: Directory, group, category, album
 
 **Tag**:
-A short name a person puts on an **Entry** to find it, whatever its **Folder**, together with others that share it. An Entry can have any number of Tags, and a Tag exists only while some Entry has it.
+A short name a person puts on an **Entry** to find it, whatever its **Folder**, together with others that share it. An Entry can have any number of Tags, and a Tag stays until the person removes it, even when no Entry has it.
 _Avoid_: Label, category, keyword
 
 **Speaker**:
