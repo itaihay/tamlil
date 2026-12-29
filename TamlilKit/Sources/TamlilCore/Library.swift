@@ -245,7 +245,21 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   public func nameSpeaker(
     _ voice: Int, as name: String, in labelling: Labelling, of id: Entry.ID
   ) throws -> Labelling? {
-    try store.nameSpeaker(voice, as: name, in: labelling, of: id)
+    try store.change(labelling, of: id) { $0.name(voice, name) }
+  }
+
+  @discardableResult
+  public func mergeSpeakers(
+    _ one: Speaker, _ other: Speaker, in labelling: Labelling, of id: Entry.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.merge(one, with: other) }
+  }
+
+  @discardableResult
+  public func separateSpeaker(
+    _ voice: Int, in labelling: Labelling, of id: Entry.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.separate(voice) }
   }
 
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that

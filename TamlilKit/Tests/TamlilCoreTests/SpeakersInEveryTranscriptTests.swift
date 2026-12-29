@@ -169,4 +169,28 @@ extension LibraryTests {
     library.show(modelID("2"), in: id)
     #expect(text(of: id, in: library) == "דובר 1: ערב טוב\nיואב: מה נשמע?")
   }
+
+  /// Guard a Merge as the names are, and taking it back while the other Transcript is shown.
+  @Test func mergesSpeakersInEveryTranscript() async throws {
+    defer { removeRoot() }
+    let library = openLibraryWithTwoModels(speakers: FakeSpeakers(hearing: turns))
+    let id = try await addDetecting(to: library)
+    try await wait { !library.isUnderway }
+    library.transcribe(id, with: modelID("2"))
+    try await waitForAnother(of: id, in: library)
+
+    let labelling = try #require(library.labelling(of: id))
+    let speakers = try #require(library.transcript(of: id)).lines(labelledBy: labelling).speakers
+      .map(\.speaker)
+    #expect(
+      try library.mergeSpeakers(speakers[0], speakers[1], in: labelling, of: id) != nil)
+    for model in ["1", "2"] {
+      library.show(modelID(model), in: id)
+      #expect(library.labelling(of: id)?.merges.count == 1)
+    }
+    library.show(modelID("1"), in: id)
+    #expect(try library.separateSpeaker(0, in: labelling, of: id) != nil)
+    library.show(modelID("2"), in: id)
+    #expect(text(of: id, in: library) == "דובר 1: ערב טוב\nדובר 2: מה נשמע?")
+  }
 }

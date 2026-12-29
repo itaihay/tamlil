@@ -1,23 +1,63 @@
 import SwiftUI
 import TamlilCore
 
-/// List the Speakers of a Transcript, each with something they said, and let the person open one
-/// to give them a name.
-struct SpeakersSheet: View {
-  static let failureText = "The name wasn't saved. Check that there is enough free space."
+/// What the person changed about a Speaker, and could not be saved.
+enum SpeakerFailure {
+  case name
+  case merge
+  case separation
 
-  /// What was heard, with the names given so far.
+  /// What the person is told.
+  var text: String {
+    let change =
+      switch self {
+      case .name: "The name wasn't saved."
+      case .merge: "The speakers weren't merged."
+      case .separation: "The speaker wasn't separated."
+      }
+    return "\(change) Check that there is enough free space."
+  }
+
+  /// The same as the title of an alert.
+  var title: String {
+    switch self {
+    case .name: "Name Not Saved"
+    case .merge: "Speakers Not Merged"
+    case .separation: "Speaker Not Separated"
+    }
+  }
+}
+
+/// What the person can say of a Speaker. Each is told the Labelling that the Speaker is of, and
+/// returns the one that is shown then, or `nil` if the change could not be saved. That is another
+/// one, with nothing changed, if Speakers were detected again meanwhile.
+struct SpeakerChanges {
+  /// Give the Speaker who is this voice the name that was typed.
+  let name: (Int, String, Labelling) -> Labelling?
+
+  /// Take the two for the same person.
+  let merge: (Speaker, Speaker, Labelling) -> Labelling?
+
+  /// Take this voice out of its Merge.
+  let separate: (Int, Labelling) -> Labelling?
+}
+
+/// List the Speakers of a Transcript, each with something they said, and let the person open one
+/// to give them a name, or to say that another is the same person.
+struct SpeakersSheet: View {
+  /// What was heard, with the names and the Merges made so far.
   let labelling: Labelling
 
   /// Those of them who have a line, by their numbers.
   let speakers: [ListedSpeaker]
 
-  /// Whether the last name could not be saved.
-  let hasFailed: Bool
+  /// The same as they were detected, before any Merge.
+  let detected: [ListedSpeaker]
 
-  /// Called with the voice of a Speaker, what was typed for them, and the Labelling that the voice
-  /// is of. It returns false if the name could not be saved.
-  let name: (Int, String, Labelling) -> Bool
+  /// What could not be saved the last time, if anything.
+  let failure: SpeakerFailure?
+
+  let changes: SpeakerChanges
 
   /// Called when the person is done.
   let close: () -> Void
@@ -25,22 +65,40 @@ struct SpeakersSheet: View {
   /// The voice of the Speaker whose screen is open, if any.
   @State private var path: [Int] = []
 
+  /// How high the sheet is, and how high it was before the screen of a Speaker was opened.
+  @State private var detent = PresentationDetent.medium
+  @State private var listDetent = PresentationDetent.medium
+
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     NavigationStack(path: $path) {
       list
         .navigationDestination(for: Int.self) { voice in
-          if let listed = speakers.first(where: { $0.id == voice }) {
-            SpeakerScreen(
-              listed: listed, labelling: labelling, hasFailed: hasFailed, name: name, close: close)
-          }
+          SpeakerScreen(
+            voice: voice, labelling: labelling, speakers: speakers, detected: detected,
+            failure: failure, changes: changes, close: close)
         }
     }
-    .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+    .presentationDetents(
+      typeSize.isAccessibilitySize ? [.large] : [.medium, .large],
+      selection: Binding {
+        typeSize.isAccessibilitySize ? .large : detent
+      } set: {
+        detent = $0
+      })
     .onChange(of: labelling) { old, new in
       // The same voice may be somebody else by now.
       if !new.isSameDetection(as: old) { path = [] }
+    }
+    .onChange(of: path) { old, new in
+      // Half a screen has no room for all that there is to do with a Speaker.
+      if old.isEmpty, !new.isEmpty {
+        listDetent = detent
+        detent = .large
+      } else if new.isEmpty {
+        detent = listDetent
+      }
     }
   }
 
@@ -52,12 +110,12 @@ struct SpeakersSheet: View {
         }
       } header: {
         // Above the list and not below, where a long one would hide it.
-        if hasFailed {
-          Text(Self.failureText)
+        if let failure {
+          Text(failure.text)
             .foregroundStyle(Theme.warning)
             .textCase(nil)
         } else {
-          Text("Tap a speaker to give them a name.")
+          Text("Tap a speaker to name or merge them.")
             .font(Theme.Style.small)
             .foregroundStyle(Theme.ink2)
             .textCase(nil)
@@ -110,36 +168,69 @@ private struct SpeakerRow: View {
   }
 }
 
-/// Show one Speaker, with the field for their name on top.
+/// Show one Speaker, with the field for their name on top, and below it who is merged with them and
+/// who else may be the same person.
 ///
-/// The name is saved when the person is done typing or leaves the screen, whichever way.
+/// The name is saved when the person is done typing or leaves the screen, whichever way. After a
+/// Merge the screen stays, for the next one, and is that of the merged Speaker.
 private struct SpeakerScreen: View {
-  let listed: ListedSpeaker
-  let hasFailed: Bool
-  let name: (Int, String, Labelling) -> Bool
+  /// What was heard, as it is now.
+  let labelling: Labelling
+
+  let speakers: [ListedSpeaker]
+  let detected: [ListedSpeaker]
+  let failure: SpeakerFailure?
+  let changes: SpeakerChanges
   let close: () -> Void
+
+  /// The Speaker whose screen it is, who may be another one after a Merge.
+  @State private var voice: Int
 
   @State private var typed: String
 
-  /// What was heard when the screen was opened. What is typed is for the Speaker of that, also if
-  /// Speakers are detected again meanwhile.
-  @State private var labelling: Labelling
+  /// What was heard when the screen was opened. What is said here is of the Speakers of that, also
+  /// if Speakers are detected again meanwhile.
+  @State private var openedLabelling: Labelling
+
+  /// Whether the others are shown, to choose who is the same person.
+  @State private var isChoosing = false
+
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   init(
-    listed: ListedSpeaker, labelling: Labelling, hasFailed: Bool,
-    name: @escaping (Int, String, Labelling) -> Bool, close: @escaping () -> Void
+    voice: Int, labelling: Labelling, speakers: [ListedSpeaker], detected: [ListedSpeaker],
+    failure: SpeakerFailure?, changes: SpeakerChanges, close: @escaping () -> Void
   ) {
-    self.listed = listed
-    self.hasFailed = hasFailed
-    self.name = name
+    self.labelling = labelling
+    self.speakers = speakers
+    self.detected = detected
+    self.failure = failure
+    self.changes = changes
     self.close = close
-    _typed = State(initialValue: listed.speaker.name ?? "")
-    _labelling = State(initialValue: labelling)
+    _voice = State(initialValue: voice)
+    _typed = State(initialValue: labelling.name(of: voice) ?? "")
+    _openedLabelling = State(initialValue: labelling)
   }
 
   var body: some View {
+    let voices = labelling.voices(of: voice)
+    // One whose every word is cross talk since a Merge of others has no line for now.
+    if let listed = speakers.first(where: { voices.contains($0.id) })
+      ?? detected.first(where: { $0.id == voice })
+    {
+      page(
+        of: listed,
+        merged: detected.filter { voices.contains($0.id) && $0.id != listed.id },
+        others: speakers.filter { !voices.contains($0.id) })
+    }
+  }
+
+  /// Show the Speaker `listed` with those who are `merged` with them, and the `others`.
+  private func page(
+    of listed: ListedSpeaker, merged: [ListedSpeaker], others: [ListedSpeaker]
+  ) -> some View {
     let speaker = listed.speaker
-    List {
+    return List {
       Section {
         TextField("Name", text: $typed, prompt: Text("Name").foregroundStyle(Theme.ink2))
           .foregroundStyle(Theme.ink)
@@ -148,8 +239,8 @@ private struct SpeakerScreen: View {
           .submitLabel(.done)
           .onSubmit { _ = save() }
       } footer: {
-        if hasFailed {
-          Text(SpeakersSheet.failureText)
+        if let failure, failure == .name {
+          Text(failure.text)
             .foregroundStyle(Theme.warning)
         } else {
           Text(
@@ -168,6 +259,8 @@ private struct SpeakerScreen: View {
           .textCase(nil)
       }
       .sheetCells()
+      if !merged.isEmpty { mergedSection(of: speaker, with: merged) }
+      if !others.isEmpty { othersSection(for: speaker, offering: others) }
     }
     .contentMargins(.top, Theme.Distance.close, for: .scrollContent)
     .sheetBackground()
@@ -188,8 +281,92 @@ private struct SpeakerScreen: View {
     .onDisappear { _ = save() }
   }
 
+  /// List those who are `merged` with `speaker`, each with a button that takes them out.
+  private func mergedSection(of speaker: Speaker, with merged: [ListedSpeaker]) -> some View {
+    Section {
+      ForEach(merged) { part in
+        let layout = typeSize.sideBySide(spacing: Theme.Distance.close)
+        layout {
+          SpeakerRow(listed: part)
+          Button("Separate") { separate(part.speaker) }
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .frame(minHeight: Theme.Distance.touchTarget)
+            .accessibilityLabel("Separate \(isolated(part.speaker.label))")
+        }
+      }
+    } header: {
+      sectionHeader("Also detected as", failing: .separation)
+    }
+    .sheetCells()
+  }
+
+  /// Offer the `others`, one of whom may be the same person as `speaker`.
+  private func othersSection(
+    for speaker: Speaker, offering others: [ListedSpeaker]
+  ) -> some View {
+    Section {
+      // It stays open after a Merge, since one person is often heard as several.
+      DisclosureGroup(isExpanded: $isChoosing) {
+        ForEach(others) { other in
+          Button {
+            merge(speaker, with: other.speaker)
+          } label: {
+            SpeakerRow(listed: other)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityHint("Merges the two speakers.")
+        }
+      } label: {
+        Text("Same person as…")
+          .foregroundStyle(Theme.ink)
+      }
+    } header: {
+      if failure == .merge { sectionHeader("", failing: .merge) }
+    }
+    .sheetCells()
+  }
+
+  /// Head a section with `title`, or with what could not be saved if that is `failing`.
+  @ViewBuilder private func sectionHeader(
+    _ title: String, failing: SpeakerFailure
+  ) -> some View {
+    if failure == failing {
+      Text(failing.text)
+        .foregroundStyle(Theme.warning)
+        .textCase(nil)
+    } else {
+      Text(title)
+        .foregroundStyle(Theme.ink2)
+        .textCase(nil)
+    }
+  }
+
   /// Save the name as it is typed, and return false if that could not be done.
-  private func save() -> Bool { name(listed.id, typed, labelling) }
+  private func save() -> Bool { changes.name(voice, typed, openedLabelling) != nil }
+
+  /// Take `speaker`, whose screen this is, and `other` for the same person, and go on as the
+  /// screen of the two.
+  private func merge(_ speaker: Speaker, with other: Speaker) {
+    // What is typed is the name of the one it was typed for, whoever keeps theirs.
+    guard save(), let merged = changes.merge(speaker, other, openedLabelling),
+      merged.isSameDetection(as: openedLabelling)
+    else { return }
+    voice = speaker.number < other.number ? speaker.voice : other.voice
+    // Or the name of before would be given to both on leaving.
+    typed = merged.name(of: voice) ?? ""
+    AccessibilityNotification.Announcement("Speakers merged").post()
+  }
+
+  /// Take `part` out of the Merge, and stay with the others.
+  private func separate(_ part: Speaker) {
+    guard save(), let separated = changes.separate(part.voice, openedLabelling),
+      separated.isSameDetection(as: openedLabelling)
+    else { return }
+    typed = separated.name(of: voice) ?? ""
+    AccessibilityNotification.Announcement("Speaker separated").post()
+  }
 }
 
 /// Set something a Speaker said, as it is in the Transcript.
