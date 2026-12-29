@@ -37,8 +37,9 @@ public struct SpeakerTurn: Equatable, Sendable {
 
 /// Hold what was heard in one Stretch.
 public struct StretchVoices: Equatable, Sendable {
-  /// Who talks when, in seconds from the start of the Stretch, in the order they start. The
-  /// voice of each is its place among the `embeddings`.
+  /// Who talks when, in the order they start. An engine gives it in seconds from the start of the
+  /// Stretch, and a Labelling holds it in seconds from the start of the Recording. The voice of
+  /// each is its place among the `embeddings`.
   public let turns: [SpeakerTurn]
 
   /// What each voice sounds like, as a vector of length 1. The closer two of them point, the

@@ -262,6 +262,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     try store.change(labelling, of: id) { $0.separate(voice) }
   }
 
+  @discardableResult
+  public func limitSpeakers(
+    to limit: Int?, in labelling: Labelling, of id: Entry.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.limitSpeakers(to: limit) }
+  }
+
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? { store.transcript(of: id) }

@@ -150,11 +150,13 @@ again by itself, but you can [ask for it](#detecting-speakers-later) once it is 
 A Recording can be of any length. A long one is searched a few minutes at a time, and somebody
 who speaks at the start and again at the end has one number. The bar can stand still for some
 seconds as each of those parts begins. **Cancel Speaker Detection** counts at once, though the
-next Recording starts only when the part in hand is done. At most 10 Speakers are told apart.
+next Recording starts only when the part in hand is done. At most 10 Speakers are told apart, or
+as many as [you say there are](#choosing-the-number-of-speakers).
 With more, voices that sound alike on the whole are joined first, and then those who say the least
 are taken for the one they sound most like. When Tamlil is not sure that two voices are one person
 it gives them two numbers, so somebody can have a second number for a part of what they say. You
-can then [merge the two](#merging-two-speakers).
+can then [say how many people there are](#choosing-the-number-of-speakers), or [merge the
+two](#merging-two-speakers).
 
 **Speakers**, in **Text Options**, hides the labels and shows them again. Hiding them brings the
 original lines back too, one per Segment. The page stays at about the same words, and so does a
@@ -178,6 +180,28 @@ has the same list, and its names are saved with it, or gone once it is dismissed
 found by a search, since nobody said it. A new [Summary](#summaries) uses it while the labels are
 shown. If a name can't be saved, for want of space, Tamlil says so and everyone is called what they
 were.
+
+#### Choosing the number of Speakers
+
+If you know how many people talk, choose it in **Number of Speakers**, at the top of the list of
+[**Speakers**](#naming-the-speakers): **Automatic**, which is what you get at first, or 2 to 10. The
+voices are put together anew and all lines change at once, without searching the audio again, so you
+can try one number after another. It holds for every Transcript of the Recording, and is kept with
+them.
+
+The number is a maximum. If fewer people were heard, nobody is divided to make it up, and the list
+says "Only 3 speakers were heard." With a low number even two voices that sound different are put
+together, and those can be two people.
+
+A name goes to whoever says most of what that Speaker said. If two named Speakers become one, the
+name of the one who talks more stays. [Merges](#merging-two-speakers) are undone. **Automatic**
+brings back the first Speakers with their names and Merges, and a name you gave meanwhile goes to a
+Speaker who has none there. If the number can't be saved, Tamlil says so and nothing changes.
+
+For this Tamlil keeps what each voice sounds like, as numbers, beside the audio of the Recording and
+in the phone's backup. They are never in what you copy, share or export, nor in a
+[Summary](#summaries). A Recording whose Speakers were detected by an earlier version of Tamlil has
+none, and its list doesn't offer the number.
 
 #### Hearing the Speakers
 
@@ -213,7 +237,9 @@ merged Speaker, or clear, is that of the Merge: once the last is separated, each
 were before it.
 
 Merges are kept as names are: with the Transcript, apart from what was detected, and with a shared
-Recording too. If one can't be saved, Tamlil says so and nobody is merged.
+Recording too. They last until you choose another [number of
+Speakers](#choosing-the-number-of-speakers), and those made on **Automatic** come back with it. If
+one can't be saved, Tamlil says so and nobody is merged.
 
 #### Detecting Speakers later
 

@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 import os
 
 import TamlilCore
@@ -89,4 +90,19 @@ final class FakeSpeakers: SpeakerEngine, Sendable {
 
   /// Stall the calling thread, as the engine does while it works.
   private func hold() { gate.wait() }
+}
+
+extension LibraryTests {
+  /// Write the Labelling in `file` as an earlier version did, whose format had none of these
+  /// `parts`.
+  func rewriteLabelling(in file: URL, asFormat format: Int, without parts: [String]) throws {
+    var saved = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    for part in parts {
+      let removed = saved.removeValue(forKey: part)
+      #expect(removed != nil)
+    }
+    saved["formatVersion"] = format
+    try JSONSerialization.data(withJSONObject: saved).write(to: file)
+  }
 }
