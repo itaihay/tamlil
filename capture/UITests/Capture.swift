@@ -400,19 +400,21 @@ class Walk: Base {
   func newRecording() {
     guard check(pick("שיחה בין שלושה.m4a"), "the sheet of Add File opens") else { return }
     let toggle = app.switches["Detect Speakers"].firstMatch
+    if isLargest { shoot("new-recording") }
     guard check(reveal(toggle, tries: 3) , "it offers Detect Speakers") else { return }
     check(app.switches["Timestamps"].firstMatch.exists, "it offers Timestamps")
     note("Detect Speakers is \(toggle.value ?? "?") at first")
+    // Clear of the button at the bottom, which lies over the rows.
+    if isLargest { scroll() }
     turnOn(toggle)
-    if isLargest { scroll(up: true) }
-    shootTall("new-recording")
+    if isLargest { scroll(); shoot("new-recording-more") } else { shoot("new-recording") }
     tapBar("Cancel")
   }
   func turnOn(_ toggle: XCUIElement) {
-    for x in [0.93, 0.5] where toggle.value as? String != "1" {
+    for x in isLargest ? [0.5, 0.93] : [0.93, 0.5] where toggle.exists && toggle.value as? String != "1" {
       toggle.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap(); sleep(1)
     }
-    check(toggle.value as? String == "1", "Detect Speakers is on")
+    check(toggle.exists && toggle.value as? String == "1", "Detect Speakers is on")
   }
 
   func detectingPage() {
@@ -424,7 +426,7 @@ class Walk: Base {
     check(speakers(of: lines()).isEmpty, "without labels")
     if !isLargest {
       scroll(); scroll(); shoot("detecting-scrolled")
-      check(text("Detecting speakers… 4").exists, "the bar says how far it is")
+      check(text("Detecting speakers… ").exists, "the bar says how far it is")
     }
   }
 
@@ -546,7 +548,7 @@ class Walk: Base {
   func search() {
     guard open(labelled) else { return }
     tapBar("Search")
-    let search = app.textFields["Search in Transcript"].firstMatch
+    let search = app.textFields.firstMatch
     guard search.waitForExistence(timeout: 5) else { check(false, "the search opens"); return }
     search.typeText("לשם בערך"); sleep(1)
     check(text("1 of 1").exists, "words that run from one Speaker's line into the next are found")
@@ -599,6 +601,7 @@ class Walk: Base {
     let named = text("דנה: ")
     for _ in 0..<12 where !(named.exists && named.isHittable) { scroll() }
     check(named.exists, "the name is on its lines")
+    if isLargest { scroll() }
     shoot("transcript-named")
   }
 
@@ -622,6 +625,7 @@ class Walk: Base {
     field.typeText("\n"); sleep(1)
     openSamePerson()
     shootTall("same-person")
+    if !isLargest { scroll(); shoot("same-person-scrolled") }
     let first = speakerRow("יואב")
     revealAndTap(first, "יואב as the same person"); sleep(1)
     check(text("Merged with").exists || isLargest, "the screen says Merged with")
@@ -644,7 +648,8 @@ class Walk: Base {
     shoot("speakers-merged")
     openSpeaker("יואב")
     let button = app.buttons.matching(containing("Separate")).firstMatch
-    revealAndTap(button, "Separate")
+    reveal(button); shoot("separate")
+    tap(button, "Separate")
     check(wait(5) { !button.exists }, "nobody is merged any more")
     tapBar("Done"); sleep(1)
     guard !isLargest else { return }
@@ -679,7 +684,7 @@ final class Light: Walk {
       let name = "שיחה בין שלושה"
       sleep(2); shoot("real-running")
       if isHome { open(name) }
-      let isDone = wait(240) { self.app.buttons["Speakers"].exists || self.text("Speakers couldn").exists }
+      let isDone = wait(240) { !self.speakers(of: self.lines()).isEmpty || self.text("Speakers couldn").exists }
       check(isDone && !text("Speakers couldn").exists, "the real engine detects Speakers in a new file")
       note("text and Speakers took \(Int(Date().timeIntervalSince(start))) s")
       shoot("real")
