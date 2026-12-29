@@ -10,6 +10,7 @@ struct AboutScreen: View {
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(SummaryModels.self) private var summaryModels
+  @Environment(SpeechModels.self) private var speechModels
 
   /// Where the face of the Transcripts comes from, with its authors and its licence. The
   /// licence is also in the bundle, beside the face, as it asks to be.
@@ -69,6 +70,12 @@ struct AboutScreen: View {
       model(
         "Speech model", credit: .speechModel, status: loader.status.label,
         symbol: loader.status.symbol, isFailure: loader.status == .failed)
+      if speechModels.isLargerChosen || speechModels.download.downloaded != nil {
+        let state = speechModels.download.state
+        model(
+          "Larger speech model", credit: .largerSpeechModel, and: .voiceModel,
+          status: state.label, symbol: state.symbol, isFailure: state.isFailure)
+      }
       model(
         "Summary model", credit: SummaryModelOption.option(for: summaryModel.model.id).credit,
         status: summaryModel.state.label, symbol: summaryModel.state.symbol,
@@ -98,25 +105,32 @@ struct AboutScreen: View {
     .navigationBarTitleDisplayMode(.inline)
   }
 
-  /// Credit one of the models, and say how it stands.
+  /// Credit one of the models, with the `other` it works with if there is one, and say how it
+  /// stands.
   private func model(
-    _ title: String, credit: ModelCredit, status: String, symbol: String, isFailure: Bool
+    _ title: String, credit: ModelCredit, and other: ModelCredit? = nil, status: String,
+    symbol: String, isFailure: Bool
   ) -> some View {
     Section {
-      Link(destination: credit.page) {
-        HStack(spacing: Theme.Distance.besideText) {
-          lines(credit.name, detail: credit.licence)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          leavesTheApp
-        }
-      }
-      .accessibilityHint("Opens the model's page")
+      link(to: credit)
+      if let other { link(to: other) }
       row(status: status, symbol: symbol, isFailure: isFailure)
     } header: {
       Text(title)
         .foregroundStyle(Theme.ink2)
     }
     .sheetCells()
+  }
+
+  private func link(to credit: ModelCredit) -> some View {
+    Link(destination: credit.page) {
+      HStack(spacing: Theme.Distance.besideText) {
+        lines(credit.name, detail: credit.licence)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        leavesTheApp
+      }
+    }
+    .accessibilityHint("Opens the model's page")
   }
 
   /// Say how a model stands.

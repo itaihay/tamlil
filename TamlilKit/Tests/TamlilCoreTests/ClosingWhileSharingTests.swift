@@ -35,7 +35,7 @@ extension LibraryTests {
       try FileManager.default.copyItem(at: kept, to: copy.appending(path: name))
     }
     let library = Library(
-      directory: copy.appending(path: "Library"), model: modelID("1"),
+      directory: copy.appending(path: "Library"),
       line: Line(scheduler: FakeScheduler()) { Transcriber(recognizer: recognizer) })
     return Reopened(
       directory: copy, library: library,

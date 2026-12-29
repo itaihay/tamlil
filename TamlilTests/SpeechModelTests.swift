@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+import TamlilCore
 import TamlilEngine
 
 /// Specify that unusable model files are refused and never crash the app.
@@ -25,6 +26,22 @@ import TamlilEngine
 
     #expect(throws: SpeechModel.LoadError.rejected) {
       try SpeechModel(directory: directory)
+    }
+  }
+
+  /// Guard the same of the larger model, which another engine runs.
+  @Test func refusesALargerModelThatIsMissingOrCorrupt() throws {
+    let directory = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let weights = directory.appending(path: "weights.bin")
+    let voices = directory.appending(path: "voices.bin")
+
+    #expect(throws: TranscriptionFailure.modelFailed) {
+      try SpeechModel(weights: weights, voices: voices, mayUseGPU: { false })
+    }
+    for file in [weights, voices] { try Data("not a model".utf8).write(to: file) }
+    #expect(throws: TranscriptionFailure.modelFailed) {
+      try SpeechModel(weights: weights, voices: voices, mayUseGPU: { false })
     }
   }
 }

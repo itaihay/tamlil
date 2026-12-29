@@ -33,6 +33,13 @@ public protocol KeptRecording: Identifiable, Sendable where ID == UUID {
   /// What is being done about its Summary, apart from where its Transcription stands.
   var summaryStage: SummaryStage { get }
 
+  /// The speech model whose Transcript is shown, or `nil` if that was not kept, as in one from
+  /// before there were several.
+  var shownModel: ModelID? { get }
+
+  /// What is being done about another Transcript of it, once it has one.
+  var anotherTranscription: AnotherTranscription { get }
+
   /// What its page says in place of a Transcript, or `nil` once there is one.
   var standing: Standing? { get }
 
@@ -69,6 +76,18 @@ extension KeptRecording {
     }
   }
 
+  /// The words for what is being done about another Transcript of it or why that did not come
+  /// about, or `nil` when there is nothing to say.
+  public var anotherTranscriptionText: String? {
+    switch anotherTranscription {
+    case .none: nil
+    case .waiting: "Waiting to be transcribed again"
+    case .running(let fraction): "Transcribing again \(percentageText(fraction))"
+    case .failed(.interrupted): "Transcribing again was interrupted"
+    case .failed: "Transcribing again failed"
+    }
+  }
+
   /// When it was added and, if that is known, how long it is, with `folderName` if that is to
   /// be said too. `now` decides what today is.
   public func addedText(in folderName: String? = nil, now: Date) -> String {
@@ -96,6 +115,20 @@ public protocol RecordingKeeper: AnyObject {
   /// Read the Transcript of the Recording `id`, or return `nil` if it has none that
   /// can be read.
   func transcript(of id: UUID) -> Transcript?
+
+  /// Return the Transcripts there are of the Recording `id`, one for each speech model that
+  /// it was transcribed with.
+  func versions(of id: UUID) -> [TranscriptVersion]
+
+  /// Show the Transcript that `model` made of the Recording `id` from now on, if there is one.
+  func show(_ model: ModelID, in id: UUID)
+
+  /// Transcribe the Recording `id`, which has a Transcript, with `model` as well, next in
+  /// turn. The new Transcript is shown once it is there, and until then nothing changes.
+  func transcribe(_ id: UUID, with model: ModelID)
+
+  /// Stop transcribing the Recording `id` with another model, or skip its turn.
+  func cancelAnotherTranscription(of id: UUID)
 
   /// Show the Transcript of the Recording `id` with or without timestamps from now on.
   func includeTimestamps(_ included: Bool, in id: UUID)

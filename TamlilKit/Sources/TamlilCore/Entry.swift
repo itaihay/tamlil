@@ -72,6 +72,9 @@ public struct Entry: KeptRecording, Equatable {
   /// What is being done about its Summary, apart from where its Transcription stands.
   public let summaryStage: SummaryStage
 
+  public let shownModel: ModelID?
+  public let anotherTranscription: AnotherTranscription
+
   public var standing: Standing? { state.standing }
 
   public var canBeTriedAgain: Bool { state.canBeTriedAgain }

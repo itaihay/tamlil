@@ -97,7 +97,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let line = Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"), line: line)
+      directory: root.appending(path: "Library"), line: line)
     let unsaved = openUnsaved(beside: library)
     _ = try await share(recording("running", level: 0.1), to: unsaved)
     for await _ in recognizer.firstBlockHeld { break }
@@ -234,7 +234,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer()
     var isThere = false
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) {
         guard isThere else { throw TranscriptionFailure.modelUnavailable }
         return Transcriber(recognizer: recognizer)

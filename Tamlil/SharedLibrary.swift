@@ -12,7 +12,7 @@ enum SharedLibrary {
   /// The Library in Application Support, which the phone's backup includes, playing
   /// through the player every screen shows.
   static let library = Library(
-    directory: URL.applicationSupportDirectory.appending(path: "Library"), model: .bundled,
+    directory: URL.applicationSupportDirectory.appending(path: "Library"),
     line: SharedLine.line, player: SharedPlayer.player,
     writer: { SharedSummaryModels.models.writer })
 

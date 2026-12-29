@@ -160,7 +160,8 @@ struct SaveButton: View {
   }
 }
 
-/// Show the page of a finished Recording: its Transcript, which is read from disk once, below
+/// Show the page of a finished Recording: its Transcript, which is read from disk once and
+/// again when that of another speech model is to be shown, below
 /// what is known of the Recording, with its Summary a tap away, and a button that saves it if
 /// it is not saved.
 private struct SavedTranscript: View {
@@ -187,6 +188,11 @@ private struct SavedTranscript: View {
 
   @State private var transcript: Transcript?
   @State private var isUnreadable = false
+
+  /// Whether the Transcript of another speech model has taken the place of the one that was
+  /// opened, whose words and place mean nothing in it.
+  @State private var hasSwitched = false
+
   @State private var isShowingSummary = false
 
   /// Whether the Summary was shown for the words that a search found in it.
@@ -243,9 +249,18 @@ private struct SavedTranscript: View {
     .onChange(of: arrivalCount) { isShowingSummary = false }
     .onAppear {
       guard transcript == nil else { return }
-      transcript = open.keeper.transcript(of: open.id)
-      isUnreadable = transcript == nil
+      read()
     }
+    .onChange(of: open.recording.shownModel) {
+      hasSwitched = true
+      read()
+    }
+  }
+
+  /// Read the Transcript that is to be shown.
+  private func read() {
+    transcript = open.keeper.transcript(of: open.id)
+    isUnreadable = transcript == nil
   }
 
   /// The words to search the Transcript for from the start, if any.
@@ -267,12 +282,14 @@ private struct SavedTranscript: View {
     return TranscriptView(
       name: open.recording.name, pageTitle: open.pageTitle, subtitle: open.warning ?? "",
       transcript: transcript, player: player, recording: open.playable, file: audio,
-      includesTimestamps: open.recording.options.includesTimestamps, openingWords: spokenWords,
-      opensAtTop: opensAtTop,
+      includesTimestamps: open.recording.options.includesTimestamps,
+      openingWords: hasSwitched ? nil : spokenWords, opensAtTop: opensAtTop && !hasSwitched,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
       hasActions: offersSummary || open.canBeSaved
     ) {
       heading
+    } underHeading: {
+      TranscriptVersions(recording: open.recording, keeper: open.keeper)
     } actions: {
       if open.canBeSaved {
         // Beside the button for the Summary, all of it would push Share out of the bar.
@@ -293,6 +310,8 @@ private struct SavedTranscript: View {
         .disabled(!open.recording.canBeSummarized)
       }
     }
+    // Its lines, a search and what was heard are of the text it was opened with.
+    .id(open.recording.shownModel)
   }
 
   private var heading: some View {

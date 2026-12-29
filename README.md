@@ -115,6 +115,19 @@ A bar at the bottom of a Transcript has what can be done with it:
 - **Text Options** (the letters) shows or hides the timestamps, for this Entry alone,
   and sets the **Text Size** of every Transcript, on top of the phone's own.
 
+### Transcribing again
+
+Once the [larger speech model](#settings) is on the phone, a line under the player of a
+finished Transcript names the model that made it and how long that took. Tap it and choose
+**Transcribe with** the other model to have a second Transcript made, next in turn. You can go
+on reading meanwhile. The page and the row in the list say how far it is, and **Cancel** stops
+it.
+
+The new Transcript is shown once it is there, and the first is kept: tap the same line to
+switch between them. A search, **Copy**, **Share** and a new Summary use the one that is shown.
+If it fails, the page says why and the Transcript stays as it was. If Tamlil is closed
+meanwhile, it is not taken up again.
+
 ### Sharing a Transcript
 
 **Share** opens a menu, for a Recording that is saved and for one that is not. All it offers
@@ -268,7 +281,8 @@ it and nothing is listed: free some space, and share it again.
 **About**, in the menu at the top of the Library and of every Folder, credits the speech
 model and links to its page, as the model's CC-BY-4.0 licence requires, and says whether it
 is loaded. It does the same for the [summary model](#summaries) that is in use, and says
-whether that is downloaded. It says that Tamlil sends nothing to a server, and leads to
+whether that is downloaded, and for the [larger speech model](#settings) once you choose it.
+It says that Tamlil sends nothing to a server, and leads to
 [Shortcuts](#use-from-shortcuts). It also credits Frank Ruhl Libre, the typeface of the
 Transcripts, which the app carries under the SIL Open Font License.
 
@@ -316,7 +330,22 @@ A shortcut can have any text summarized, with [Summarize Text](#summarize-text).
 ### Settings
 
 **Settings**, in the menu at the top of the Library and of every Folder, is where you choose
-the model that writes Summaries:
+the model that transcribes and the one that writes Summaries. Recordings are transcribed with
+one of these:
+
+- **Zipformer** is fast and part of Tamlil, and is used unless you choose the other.
+- **Whisper large-v3 turbo** makes fewer mistakes but is slower. It is 1.6 GB, and is
+  downloaded when you choose it, by the same rules as the model for [Summaries](#summaries)
+  ([ADR 0008](docs/adr/0008-offer-a-larger-speech-model.md)). Until it is there, Recordings
+  are transcribed with Zipformer. It hears up to half a minute at a time, and its times of words
+  are estimates.
+
+The choice is for every Transcription asked for from then on, also by a shortcut, and one that
+is waiting or running keeps the model it was asked for with. While Tamlil is in the
+background, iOS does not let it use the graphics processor, so the larger model is slower
+still there. To compare the two, [transcribe a Recording again](#transcribing-again).
+
+Summaries are written with one of these:
 
 - **Gemma 4 E4B** writes better Summaries. It is 4.2 GB, and is used unless you choose the
   other.
@@ -328,7 +357,7 @@ first. Until it is there, Summaries are written with the one you had. The choice
 Summary asked for from then on, also by a shortcut. One that is waiting or being made keeps
 the model it was asked for with, and those you have stay as they are.
 
-Both models can stay on the phone. **Delete from This iPhone** removes the one that is not in
+All models can stay on the phone. **Delete from This iPhone** removes one that is not in
 use, after a question that says how much space it frees. If you go back to the first model
 before the other has arrived, what has arrived of that is deleted.
 
@@ -499,23 +528,24 @@ xcodebuild build -project Tamlil.xcodeproj -scheme Tamlil \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-The first build downloads the sherpa-onnx 2.0.4, onnxruntime 1.28.2 and
-llama.cpp b10456 frameworks. `TamlilKit/Package.swift` takes the first two as
+The first build downloads the sherpa-onnx 2.0.4, onnxruntime 1.28.2,
+llama.cpp b10456 and whisper.cpp 1.9.2 frameworks. `TamlilKit/Package.swift` takes the first two as
 the iOS release archives directly, not through the sherpa-onnx Swift package,
 whose macOS archives SwiftPM refuses to extract.
 
 The app is signed with the Increased Memory Limit entitlement, because a
-summary model takes more memory than iOS lets an app use without it.
+summary model, or the larger speech model, takes more memory than iOS lets an app use without it.
 
 ## Test
 
-The code lives in the local Swift package `TamlilKit`, in two targets, with a
+The code lives in the local Swift package `TamlilKit`, in three targets, with a
 thin app on top:
 
 | Target | Holds | Tested with |
 | --- | --- | --- |
 | `TamlilCore` | Everything that needs no speech engine | `swift test` on the Mac |
 | `TamlilEngine` | The only code that imports sherpa-onnx and llama.cpp (iOS only) | The simulator |
+| `WhisperBridge` | The little of whisper.cpp that `TamlilEngine` uses, in C | The simulator |
 | `Tamlil` (app) | The screens, and the bundled model | The simulator |
 
 ```sh
@@ -535,6 +565,11 @@ The summary models are too large to fetch for every run, so the test that writes
 with each is skipped unless `TEST_RUNNER_SUMMARY_MODELS` is set, before the second command, to
 a folder that holds their files. `scripts/compare-summaries.py` leaves them in
 `~/Library/Caches/tamlil-summary-models`.
+
+The test of the larger speech model is skipped in the same way unless
+`TEST_RUNNER_LARGER_SPEECH_MODEL` is set to a folder that holds its two files, which
+`Tamlil/SpeechModelOption.swift` names. It takes a few minutes, because the simulator has no
+GPU for it.
 
 ## Compare summary models
 

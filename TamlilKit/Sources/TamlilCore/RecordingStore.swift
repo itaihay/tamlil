@@ -17,6 +17,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     var liveText = LiveText()
     var hasSummary = false
     var summaryStage = SummaryStage.idle
+    var anotherTranscription = AnotherTranscription.none
 
     /// Its opening line, unless there was no speech.
     var openingLine: String? { details.openingLine.flatMap { $0.isEmpty ? nil : $0 } }
@@ -29,7 +30,6 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   private(set) var records: [Record]
 
   let files: RecordingFiles<Details>
-  let model: ModelID
   let line: Line<R>
   let player: Player?
 
@@ -42,11 +42,16 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Return what the player knows a Recording by.
   private let playable: (UUID) -> PlayableRecording
 
-  /// Called when a Transcript or a Summary was saved, which is more to be found.
+  /// Called when a Transcript or a Summary was saved, or another Transcript is shown, which
+  /// changes what is to be found.
   @ObservationIgnored var onNewText: (() -> Void)?
 
   /// The Transcription of each Recording that has one in the Line, until it ends.
   @ObservationIgnored private var transcriptions: [UUID: Transcription] = [:]
+
+  /// The Transcription of each Recording that has one in the Line for another Transcript than
+  /// the one it has, until it ends.
+  @ObservationIgnored private var otherTranscriptions: [UUID: Transcription] = [:]
 
   /// The Summary of each Recording that has one in the Line, with what it was asked for
   /// and the model that writes it, until it ends.
@@ -58,15 +63,13 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
 
   /// Open what is kept in `files`. Nothing is put in the Line before `order.joinLine()`.
   ///
-  /// `model` identifies the speech model behind the `line`, for the Transcripts it makes.
   /// `order` is shared by every store whose Recordings wait in the same Line.
   init(
-    files: RecordingFiles<Details>, model: ModelID, line: Line<R>, player: Player?,
+    files: RecordingFiles<Details>, line: Line<R>, player: Player?,
     writer: @escaping @MainActor () -> (any SummaryWriter)?, order: Turns,
     playable: @escaping (UUID) -> PlayableRecording
   ) {
     self.files = files
-    self.model = model
     self.line = line
     self.player = player
     self.writer = writer
@@ -137,7 +140,20 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Read the Transcript of the Recording `id`, or return `nil` if it has none that
   /// can be read.
   func transcript(of id: UUID) -> Transcript? {
-    files.transcript(of: id, preferring: model)
+    files.transcript(of: id, preferring: record(id)?.details.shownModel ?? line.model)
+  }
+
+  /// Show the Transcript that `model` made of the Recording `id` from now on, if there is one.
+  func show(_ model: ModelID, in id: UUID) {
+    guard record(id)?.details.state == .finished,
+      files.versions(of: id).contains(where: { $0.model == model }),
+      let transcript = files.transcript(of: id, preferring: model)
+    else { return }
+    changeForNow(id) {
+      $0.shownModel = model
+      $0.openingLine = transcript.openingLine
+    }
+    onNewText?()
   }
 
   /// Return where the audio of the Recording `id` is, or `nil` if it is not here.
@@ -160,6 +176,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     player?.forget(playable(id))
     records.removeAll { $0.id == id }
     transcriptions[id]?.cancel()
+    otherTranscriptions[id]?.cancel()
     summaries[id]?.work.cancel()
   }
 
@@ -171,6 +188,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   func letGo(of id: UUID, keepingAudio: Bool = false) {
     records.removeAll { $0.id == id }
     transcriptions[id] = nil
+    otherTranscriptions[id] = nil
     summaries[id] = nil
     if keepingAudio {
       try? files.disown(id)
@@ -194,20 +212,26 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     insert(
       Record(
         id: id, details: details, progress: former.progress, liveText: former.liveText,
-        hasSummary: former.hasSummary, summaryStage: former.summaryStage))
+        hasSummary: former.hasSummary, summaryStage: former.summaryStage,
+        anotherTranscription: former.anotherTranscription))
     let transcription = other.transcriptions[id]
+    // Only what has a Transcript has another one made, so there are never both.
+    let otherTranscription = other.otherTranscriptions[id]
+    // The Line was given the audio where it was, and opens it when its turn comes. Every
+    // later try is given the one that is here.
+    let otherFiles = other.files
     if let transcription {
-      // The Line was given the audio where it was, and opens it when its turn comes. Every
-      // later try is given the one that is here.
-      let files = other.files
-      follow(transcription, of: id) { try? files.remove(id) }
+      follow(transcription, of: id) { try? otherFiles.remove(id) }
+    }
+    if let otherTranscription {
+      followOther(otherTranscription, of: id) { try? otherFiles.remove(id) }
     }
     if let (work, request, model) = other.summaries[id] {
       follow(work, for: request, by: model, of: id)
     }
     player?.handOver(
       other.playable(id), to: playable(id), in: files.audio(of: id, details: details))
-    other.letGo(of: id, keepingAudio: transcription != nil)
+    other.letGo(of: id, keepingAudio: transcription != nil || otherTranscription != nil)
   }
 
   private func update(_ id: UUID, _ change: (inout Record) -> Void) {
@@ -279,7 +303,7 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       }
     }
     transcription.onEnd = { ending in
-      self.ended(id, as: ending)
+      self.ended(id, as: ending, transcription)
       cleanUp()
     }
   }
@@ -295,13 +319,14 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
 
   /// Record how the Transcription of the Recording `id` ended, which changes nothing if
   /// that is because it was removed.
-  private func ended(_ id: UUID, as ending: TranscriptionEnding) {
+  private func ended(
+    _ id: UUID, as ending: TranscriptionEnding, _ transcription: Transcription
+  ) {
     transcriptions[id] = nil
     switch ending {
     case .finished(let transcript):
       do {
-        try files.write(transcript, by: model, of: id)
-        changeInMemory(id) { $0.openingLine = transcript.openingLine }
+        try keep(transcript, of: transcription, in: id)
         move(id, to: .finished)
         onNewText?()
       } catch {
@@ -312,6 +337,76 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     // It stays waiting, and keeps its turn.
     case .failed(.modelUnavailable): break
     case .failed: move(id, to: .failed)
+    }
+  }
+
+  /// Save `transcript`, which came of `transcription`, as one of the Recording `id`. It is
+  /// shown from now on, once the details are written.
+  private func keep(
+    _ transcript: Transcript, of transcription: Transcription, in id: UUID
+  ) throws {
+    try files.write(
+      transcript, by: transcription.model,
+      in: transcription.timeTaken.map { $0 / .seconds(1) }, of: id)
+    changeInMemory(id) {
+      $0.openingLine = transcript.openingLine
+      $0.shownModel = transcription.model
+    }
+  }
+
+  // MARK: - Another Transcript
+
+  /// Transcribe the Recording `id`, which has a Transcript, with `model` as well, next in turn.
+  ///
+  /// Nothing happens if there is a Transcript by that model, or if another is on its way. What
+  /// is on disk changes only once the new one is there.
+  func transcribe(_ id: UUID, with model: ModelID) {
+    guard record(id)?.details.state == .finished, otherTranscriptions[id] == nil,
+      !files.versions(of: id).contains(where: { $0.model == model }), let audio = audio(of: id)
+    else { return }
+    update(id) { $0.anotherTranscription = .waiting }
+    followOther(line.transcribe(audio, .next, for: .screen, with: model), of: id)
+  }
+
+  /// Stop transcribing the Recording `id` with another model, or skip its turn.
+  func cancelAnotherTranscription(of id: UUID) { otherTranscriptions[id]?.cancel() }
+
+  /// Keep the Recording `id` up to date with its `transcription` for another Transcript, as
+  /// `follow(_:of:cleanUp:)` does with the first.
+  private func followOther(
+    _ transcription: Transcription, of id: UUID, cleanUp: @escaping () -> Void = {}
+  ) {
+    otherTranscriptions[id] = transcription
+    transcription.onStart = { self.update(id) { $0.anotherTranscription = .running(0) } }
+    transcription.onUpdate = { latest in
+      self.update(id) { $0.anotherTranscription = .running(latest.fraction) }
+    }
+    transcription.onEnd = { ending in
+      self.otherTranscriptions[id] = nil
+      let outcome = self.outcome(of: ending, transcription, in: id)
+      self.update(id) { $0.anotherTranscription = outcome }
+      if case .finished = ending { self.onNewText?() }
+      cleanUp()
+    }
+  }
+
+  /// Save what came of the `transcription` for another Transcript of the Recording `id`, and
+  /// return what there is to say of it from now on.
+  private func outcome(
+    of ending: TranscriptionEnding, _ transcription: Transcription, in id: UUID
+  ) -> AnotherTranscription {
+    switch ending {
+    case .cancelled: return .none
+    case .failed(let failure): return .failed(failure)
+    case .finished(let transcript):
+      guard record(id) != nil else { return .none }
+      do {
+        try keep(transcript, of: transcription, in: id)
+        changeForNow(id) { _ in }
+        return .none
+      } catch {
+        return .failed(.notSaved)
+      }
     }
   }
 

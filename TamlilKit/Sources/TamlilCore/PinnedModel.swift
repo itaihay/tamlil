@@ -13,7 +13,12 @@ public struct PinnedModel: Codable, Equatable, Sendable {
     /// The SHA-256 of what it holds, in lowercase hexadecimal.
     public let sha256: String
 
-    public init(path: String, size: Int64, sha256: String) {
+    /// The version of another repository that it comes from, or `nil` if it is in that of the
+    /// model.
+    public let origin: ModelID?
+
+    public init(path: String, size: Int64, sha256: String, from origin: ModelID? = nil) {
+      self.origin = origin
       self.path = path
       self.size = size
       self.sha256 = sha256
@@ -38,8 +43,9 @@ public struct PinnedModel: Codable, Equatable, Sendable {
 
   /// Return where `file` is downloaded from.
   func address(of file: File) -> URL {
-    URL(string: "https://huggingface.co")!
-      .appending(path: "\(id.repository)/resolve/\(id.commit)/\(file.path)")
+    let origin = file.origin ?? id
+    return URL(string: "https://huggingface.co")!
+      .appending(path: "\(origin.repository)/resolve/\(origin.commit)/\(file.path)")
   }
 
   /// The name of the folder that holds its files, unlike that of any other model.

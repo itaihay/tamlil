@@ -11,6 +11,11 @@ struct TamlilApp: App {
 
   init() { Theme.inkBarTitles() }
 
+  /// Whether any model is on its way.
+  private var isDownloading: Bool {
+    SharedSummaryModels.models.isDownloading || SharedSpeechModels.models.isDownloading
+  }
+
   var body: some Scene {
     WindowGroup {
       MainScreen(
@@ -20,9 +25,13 @@ struct TamlilApp: App {
       .tint(Theme.blue)
       .environment(textSize)
       .environment(SharedSummaryModels.models)
+      .environment(SharedSpeechModels.models)
       .task { await SharedLine.loader.load() }
-      .task { SharedSummaryModels.models.start() }
-      .onChange(of: SharedSummaryModels.models.isDownloading) { _, isDownloading in
+      .task {
+        SharedSummaryModels.models.start()
+        SharedSpeechModels.models.start()
+      }
+      .onChange(of: isDownloading) { _, isDownloading in
         // The system may end it early once the phone locks, so the phone does not do that by
         // itself while Tamlil is open.
         UIApplication.shared.isIdleTimerDisabled = isDownloading
@@ -33,6 +42,7 @@ struct TamlilApp: App {
         case .active:
           SharedLine.line.returnedToForeground()
           SharedSummaryModels.models.returnedToForeground()
+          SharedSpeechModels.models.returnedToForeground()
         // Not when it is only inactive, as it is while Control Center is open or
         // a notification is pulled down.
         case .background: SharedPlayer.player.pause()

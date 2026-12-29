@@ -354,7 +354,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer(hearing: segments)
     var isThere = false
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) {
         guard isThere else { throw TranscriptionFailure.modelUnavailable }
         return Transcriber(recognizer: recognizer)

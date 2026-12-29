@@ -143,9 +143,12 @@ final class FakeRecognizer: Recognizer, Sendable {
 struct FakeStream: RecognizerStream {
   let recognizer: FakeRecognizer
 
+  /// It hears each Block at once.
+  var unheard: Int { 0 }
+
   /// Note the Block, as the engine would decode it, and cancel the
   /// Transcription if this is the scripted moment.
-  func accept(_ block: Block) {
+  func accept(_ block: Block, advance: (Int) -> Void) {
     recognizer.note(.accept(block))
     recognizer.holdIfFirstBlock()
     recognizer.holdIfSecondBlock()
@@ -163,10 +166,21 @@ struct FakeStream: RecognizerStream {
   }
 
   /// Note the end of the audio and report the scripted Segments.
-  func finish() -> [Segment] {
+  func finish(advance: (Int) -> Void) -> [Segment] {
     // After the Recording comes silence.
     let level = recognizer.acceptedBlocks.compactMap(\.samples.first).last { $0 != 0 }
     recognizer.note(.finish)
     return level.flatMap { recognizer.speech?.segments(at: $0) } ?? recognizer.script
+  }
+}
+
+extension Line {
+  /// Create a Line that has one speech model, `model`, for the tests that need no other.
+  convenience init(
+    scheduler: (any BackgroundTaskScheduler)? = nil,
+    model: ModelID = ModelID(repository: "owner/model", commit: "1", variant: "int8"),
+    transcriber: @escaping @MainActor () async throws -> Transcriber<R>
+  ) {
+    self.init(scheduler: scheduler, model: { model }, transcriber: { _ in try await transcriber() })
   }
 }

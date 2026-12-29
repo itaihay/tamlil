@@ -23,6 +23,7 @@ let package = Package(
       name: "TamlilEngine",
       dependencies: [
         "TamlilCore",
+        "WhisperBridge",
         .target(name: "SherpaOnnxIOS", condition: .when(platforms: [.iOS])),
         .target(name: "OnnxRuntimeIOS", condition: .when(platforms: [.iOS])),
         .target(name: "LlamaIOS", condition: .when(platforms: [.iOS])),
@@ -31,6 +32,13 @@ let package = Package(
         .linkedLibrary("c++", .when(platforms: [.iOS])),
         .linkedFramework("CoreML", .when(platforms: [.iOS])),
       ]
+    ),
+
+    // The only code that includes the headers of whisper.cpp, for the reason that its own
+    // header gives.
+    .target(
+      name: "WhisperBridge",
+      dependencies: [.target(name: "WhisperIOS", condition: .when(platforms: [.iOS]))]
     ),
 
     // sherpa-onnx 2.0.4 and the onnxruntime 1.28.2 it is built against, taken
@@ -59,6 +67,14 @@ let package = Package(
       url:
         "https://github.com/ggml-org/llama.cpp/releases/download/b10456/llama-b10456-xcframework.zip",
       checksum: "0223bedd0a01232399d943dcb72bc227882bc90df98e29d7a92343531a88cc02"
+    ),
+
+    // whisper.cpp 1.9.2, which runs the larger speech model.
+    .binaryTarget(
+      name: "WhisperIOS",
+      url:
+        "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-v1.9.2-xcframework.zip",
+      checksum: "af74fed13ea7f2d5ca2a39d9f58ec177713fafd7cab63aef4e27b79f3ceca80b"
     ),
   ]
 )

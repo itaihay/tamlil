@@ -11,7 +11,7 @@ extension LibraryTests {
   /// write its Summaries.
   func openLibrary(writingWith writer: FakeWriter) -> Library<FakeRecognizer> {
     Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) { [segments] in
         Transcriber(recognizer: FakeRecognizer(hearing: segments))
       }, writer: { writer })
@@ -116,7 +116,7 @@ extension LibraryTests {
     let second = FakeWriter(writing: "שני", model: "2", by: .short)
     var writer = first
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) },
       writer: { writer })
     let ids = [
@@ -170,7 +170,7 @@ extension LibraryTests {
   @Test func makesNoSummaryWhileThereIsNothingToWriteWith() async throws {
     defer { removeRoot() }
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) })
     let id = try await addFinished(to: library).id
 
@@ -204,7 +204,7 @@ extension LibraryTests {
     defer { removeRoot() }
     let writer = FakeWriter(writing: "סיכום")
     let library = Library<FakeRecognizer>(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line { Transcriber(recognizer: FakeRecognizer()) }, writer: { writer })
     let id = try await addFinished(to: library).id
 
@@ -330,7 +330,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
     let writer = FakeWriter(writing: "סיכום", holding: true)
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) },
       writer: { writer })
     let second = try await add(recording("second", level: 0.2), to: library)
@@ -384,7 +384,7 @@ extension LibraryTests {
     defer { removeRoot() }
     let id = try await addFinished(to: openLibrary(writingWith: FakeWriter(writing: ""))).id
     let library = Library<FakeRecognizer>(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line { throw TranscriptionFailure.modelUnavailable },
       writer: { FakeWriter(writing: "סיכום") })
     _ = try await add(recording("waiting", level: 0.1), to: library)

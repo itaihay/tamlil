@@ -133,11 +133,13 @@ actor EntrySearcher {
   }
 
   private let files: RecordingFiles<EntryDetails>
+
+  /// The model whose Transcript is searched in an Entry that does not say which it shows.
   private let model: ModelID
 
-  /// What came of reading each Transcript so far, where `nil` stands for one
-  /// that cannot be read.
-  private var prepared: [Entry.ID: Prepared?] = [:]
+  /// What came of reading each Transcript so far, with the model it was read for, where `nil`
+  /// stands for one that cannot be read.
+  private var prepared: [Entry.ID: (model: ModelID, text: Prepared?)] = [:]
 
   /// The lines of each Summary read so far, with the revision they were read for.
   private var summaries: [Entry.ID: (revision: Int, lines: [String])] = [:]
@@ -159,7 +161,7 @@ actor EntrySearcher {
     var findings: [Entry.ID: Finding] = [:]
     for entry in entries {
       if Task.isCancelled { return nil }
-      let spoken = entry.state == .finished ? spokenMatches(of: words, in: entry.id) : nil
+      let spoken = entry.state == .finished ? spokenMatches(of: words, in: entry) : nil
       let written =
         spoken == nil && entry.hasSummary
         ? writtenMatches(of: words, in: entry.id, revision: revisions[entry.id] ?? 0) : nil
@@ -170,8 +172,8 @@ actor EntrySearcher {
     return findings
   }
 
-  private func spokenMatches(of words: SearchWords, in id: Entry.ID) -> SpokenMatches? {
-    guard let prepared = prepare(id) else { return nil }
+  private func spokenMatches(of words: SearchWords, in entry: Entry) -> SpokenMatches? {
+    guard let prepared = prepare(entry) else { return nil }
     let matches = prepared.searchable.matches(of: words)
     guard let first = matches.first?.parts.first else { return nil }
     return SpokenMatches(
@@ -199,13 +201,14 @@ actor EntrySearcher {
     return lines
   }
 
-  /// Return the Transcript that the Entry `id` shows, reading it only once.
-  private func prepare(_ id: Entry.ID) -> Prepared? {
-    if let known = prepared[id] { return known }
-    let result = files.transcript(of: id, preferring: model).map {
+  /// Return the Transcript that `entry` shows, reading it only once.
+  private func prepare(_ entry: Entry) -> Prepared? {
+    let model = entry.shownModel ?? model
+    if let known = prepared[entry.id], known.model == model { return known.text }
+    let result = files.transcript(of: entry.id, preferring: model).map {
       Prepared(transcript: $0, searchable: SearchableTranscript($0))
     }
-    prepared[id] = .some(result)
+    prepared[entry.id] = (model, result)
     return result
   }
 }
