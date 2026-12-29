@@ -175,6 +175,18 @@ public protocol RecordingKeeper: AnyObject {
   @discardableResult
   func separateSpeaker(_ voice: Int, in labelling: Labelling, of id: UUID) throws -> Labelling?
 
+  /// Take the voices of `labelling` for `limit` Speakers at most, or for as many as Automatic
+  /// found if it is `nil`, on every line of the Recording `id`. Return its Labelling as it is now,
+  /// or `nil` as `nameSpeaker` does.
+  ///
+  /// Nothing is detected again. Nothing changes where `Labelling.canLimitSpeakers` is false.
+  ///
+  /// - Throws: When it could not be saved. Nothing has changed then.
+  @discardableResult
+  func limitSpeakers(
+    to limit: Int?, in labelling: Labelling, of id: UUID
+  ) throws -> Labelling?
+
   /// Show the Transcript of the Recording `id` with or without timestamps from now on.
   func includeTimestamps(_ included: Bool, in id: UUID)
 

@@ -143,60 +143,18 @@ struct SpeakerDetector {
   ) async throws -> Labelling {
     guard let engine else { throw NoEngine() }
     var reader = try StretchReader(recording: recording, length: stretchLength)
-    var voices: [HeardVoice] = []
-    // The turns of each Stretch, whose voices are places among all the `voices`.
-    var turns: [[SpeakerTurn]] = []
+    var stretches: [StretchVoices] = []
     while let stretch = try reader.nextStretch() {
-      if !turns.isEmpty { report(stretch.progress(0)) }
+      if !stretches.isEmpty { report(stretch.progress(0)) }
       let heard = try await engine.voices(in: stretch.samples) { report(stretch.progress($0)) }
       try Task.checkCancellation()
-
-      let first = voices.count
-      voices += heard.embeddings.enumerated().map { voice, embedding in
-        HeardVoice(
-          stretch: turns.count, embedding: embedding,
-          speech: heard.turns.reduce(0) { $0 + ($1.voice == voice ? $1.end - $1.start : 0) })
+      let turns = heard.turns.map {
+        SpeakerTurn(start: stretch.start + $0.start, end: stretch.start + $0.end, voice: $0.voice)
       }
-      turns.append(
-        heard.turns.map {
-          SpeakerTurn(
-            start: stretch.start + $0.start, end: stretch.start + $0.end, voice: first + $0.voice)
-        })
+      stretches.append(StretchVoices(turns: turns, embeddings: heard.embeddings))
     }
-    guard turns.contains(where: { !$0.isEmpty }) else { throw NobodyHeard() }
-
-    let speakers = VoiceMatching.speakers(of: voices)
+    guard stretches.contains(where: { !$0.turns.isEmpty }) else { throw NobodyHeard() }
     return Labelling(
-      models: engine.models,
-      turns: Self.joined(
-        turns.map { turns in
-          turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: speakers[$0.voice]) }
-        }))
-  }
-
-  /// Return the turns of all the `stretches`, in which one that a Stretch ended in the middle of is
-  /// whole again.
-  ///
-  /// The engine does not end a turn at a short pause, and neither does this.
-  private static func joined(_ stretches: [[SpeakerTurn]]) -> [SpeakerTurn] {
-    var joined: [SpeakerTurn] = []
-    // The latest turn of each voice, by its place in those, and the Stretch it ends in.
-    var latest: [Int: (place: Int, stretch: Int)] = [:]
-    for (stretch, turns) in stretches.enumerated() {
-      for turn in turns {
-        if let last = latest[turn.voice], last.stretch == stretch - 1,
-          turn.start - joined[last.place].end < Conversation.shortestChange
-        {
-          let start = joined[last.place].start
-          joined[last.place] = SpeakerTurn(
-            start: start, end: max(joined[last.place].end, turn.end), voice: turn.voice)
-          latest[turn.voice] = (last.place, stretch)
-        } else {
-          latest[turn.voice] = (joined.count, stretch)
-          joined.append(turn)
-        }
-      }
-    }
-    return joined
+      models: engine.models, turns: VoiceMatching.turns(in: stretches), stretches: stretches)
   }
 }

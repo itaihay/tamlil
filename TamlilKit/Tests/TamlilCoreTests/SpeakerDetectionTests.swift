@@ -174,7 +174,7 @@ extension LibraryTests {
     #expect(updated.labelling(of: id)?.models == second.models)
     #expect(updated.labelling(of: id)?.turns.count == 1)
     let former = openLibrary(speakers: first).labelling(of: id)
-    #expect(former == Labelling(models: first.models, turns: turns))
+    #expect(former?.isSameDetection(as: Labelling(models: first.models, turns: turns)) == true)
   }
 
   /// Guard an Entry of the version before there were Speakers.

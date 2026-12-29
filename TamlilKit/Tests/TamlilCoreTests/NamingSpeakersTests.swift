@@ -244,13 +244,7 @@ extension LibraryTests {
     defer { removeRoot() }
     let (closed, id) = try await openLabelled()
     let file = try labellingFile(of: id)
-    let old = try String(contentsOf: file, encoding: .utf8)
-      .replacing(#""formatVersion":3"#, with: #""formatVersion":1"#)
-      .replacing(#/"(names|merges)":({}|\[\]),?/#, with: "")
-      .replacing(",}", with: "}")
-    #expect(!old.contains("names") && !old.contains("merges"))
-    #expect(old.contains(#""formatVersion":1"#))
-    try Data(old.utf8).write(to: file)
+    try rewriteLabelling(in: file, asFormat: 1, without: ["names", "merges", "stretches"])
     #expect(!closed.isUnderway)
 
     let library = openLibrary()

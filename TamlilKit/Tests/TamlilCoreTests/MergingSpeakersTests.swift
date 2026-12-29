@@ -195,12 +195,7 @@ extension LibraryTests {
     let (closed, id) = try await openLabelled()
     try name(0, "יואב", of: id, in: closed)
     let file = try labellingFile(of: id)
-    let old = try String(contentsOf: file, encoding: .utf8)
-      .replacing(#""formatVersion":3"#, with: #""formatVersion":2"#)
-      .replacing(#/"merges":\[\],?/#, with: "")
-      .replacing(",}", with: "}")
-    #expect(!old.contains("merges") && old.contains(#""formatVersion":2"#))
-    try Data(old.utf8).write(to: file)
+    try rewriteLabelling(in: file, asFormat: 2, without: ["merges", "stretches"])
 
     let library = openLibrary()
     #expect(library.labelling(of: id)?.names == [0: "יואב"])

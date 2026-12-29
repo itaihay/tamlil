@@ -143,4 +143,61 @@ import Testing
     #expect(Array(found.prefix(10)) == Array(0..<10))
     #expect(Set(found).count == 10)
   }
+
+  // MARK: Fewer, because the person says so
+
+  private func speakers(_ voices: [HeardVoice], atMost count: Int) -> [Int] {
+    VoiceMatching.speakers(of: voices, atMost: count)
+  }
+
+  /// Guard the people themselves: what is joined are the halves of one, and nobody else, although
+  /// Automatic is in doubt.
+  @Test func joinsTheHalvesOfOnePersonFirst() {
+    let voices = [
+      voice(0, in: 0), voice(1, in: 0), voice(2, in: 1), voice(0, in: 1, away: 0.5, toward: 10),
+      voice(1, in: 2, away: 0.55, toward: 11), voice(2, in: 2),
+    ]
+    #expect(speakers(voices) == [0, 1, 2, 3, 4, 2])
+    #expect(speakers(voices, atMost: 4) == [0, 1, 2, 0, 3, 2])
+    #expect(speakers(voices, atMost: 3) == [0, 1, 2, 0, 1, 2])
+  }
+
+  @Test(arguments: [3, 4, 10])
+  func splitsNobodyToMakeUpTheNumber(count: Int) {
+    let voices = [voice(0, in: 0), voice(1, in: 0), voice(2, in: 1), voice(0, in: 1, away: 0.2)]
+    #expect(speakers(voices, atMost: count) == [0, 1, 2, 0])
+  }
+
+  /// Guard two who were heard beside each other, who are two people as long as others are left to
+  /// join, however alike they sound.
+  @Test func joinsVoicesOfOneStretchOnlyWhenNothingElseIsLeft() {
+    let voices = [voice(0, in: 0), voice(0, in: 0, away: 0.1), voice(1, in: 1)]
+    #expect(speakers(voices, atMost: 2)[0] != speakers(voices, atMost: 2)[1])
+    let one = [voice(0, in: 0), voice(1, in: 0), voice(0, in: 0, away: 0.3)]
+    #expect(speakers(one) == [0, 1, 2])
+    #expect(speakers(one, atMost: 2) == [0, 1, 0])
+  }
+
+  /// Guard one who says little beside people who talk a lot: they stay who they are, and the two
+  /// halves of one of the others are joined.
+  @Test func keepsAQuietPersonAmongPeopleWhoTalkALot() {
+    let voices =
+      (0..<4).flatMap { [voice(0, in: $0, speech: 50), voice(1, in: $0, speech: 60)] }
+      + [voice(2, in: 3, speech: 6)]
+      + (4..<8).flatMap { [voice(0, in: $0, away: 0.5, speech: 50), voice(1, in: $0, speech: 60)] }
+    #expect(Set(speakers(voices)).count == 4)
+    let half = [0, 1, 0, 1, 0, 1, 0, 1]
+    #expect(speakers(voices, atMost: 3) == half + [2] + half)
+  }
+
+  /// Guard the places of people against what is no person: a moment of a voice that is like nobody.
+  @Test func givesNoPlaceToAScrapOfAVoice() {
+    let voices = [
+      voice(0, in: 0, speech: 60), voice(1, in: 0, speech: 50), voice(3, in: 1, speech: 0.6),
+      voice(0, in: 1, speech: 60), voice(2, in: 1, away: 0.1, toward: 1, speech: 50),
+    ]
+    let found = speakers(voices, atMost: 3)
+    #expect(Set([found[0], found[1], found[4]]).count == 3)
+    #expect(found[3] == found[0])
+  }
 }

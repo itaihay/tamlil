@@ -121,20 +121,77 @@ private struct SavedVersion: Decodable {
 
 /// Hold what is written to disk of one Labelling.
 private struct SavedLabelling: Codable {
-  /// 2 added `names`, and 3 `merges`.
-  static let currentFormat = 3
+  /// 2 added `names`, 3 `merges`, and 4 what was heard in each Stretch and the number of Speakers.
+  static let currentFormat = 4
 
   /// Say that one voice talks from `start` to `end`.
   struct SavedTurn: Codable {
     let start: TimeInterval
     let end: TimeInterval
     let voice: Int
+
+    init(_ turn: SpeakerTurn) {
+      start = turn.start
+      end = turn.end
+      voice = turn.voice
+    }
+
+    /// The turn in the form the rest of the app knows it.
+    var turn: SpeakerTurn { SpeakerTurn(start: start, end: end, voice: voice) }
   }
 
   /// Say that several voices are one Speaker, and what each is called while they are.
   struct SavedMerge: Codable {
     let voices: [Int]
     let names: [Int: String]
+
+    init(_ merge: Labelling.Merge) {
+      voices = merge.voices
+      names = merge.names
+    }
+
+    /// The Merge in the form the rest of the app knows it.
+    var merge: Labelling.Merge { Labelling.Merge(voices: voices, names: names) }
+  }
+
+  /// Say what was heard in one Stretch.
+  struct SavedStretch: Codable {
+    /// With times from the start of the Recording, and voices by their place in `embeddings`.
+    let turns: [SavedTurn]
+
+    /// What each voice sounds like: the numbers one after another, each in the 4 bytes of a Float,
+    /// the lowest first. As text they would take several times the room.
+    let embeddings: [Data]
+
+    init(_ heard: StretchVoices) {
+      turns = heard.turns.map(SavedTurn.init)
+      embeddings = heard.embeddings.map { embedding in
+        Data(
+          embedding.flatMap { value in
+            withUnsafeBytes(of: value.bitPattern.littleEndian) { Array($0) }
+          })
+      }
+    }
+
+    /// The same in the form the rest of the app knows it.
+    var heard: StretchVoices {
+      StretchVoices(
+        turns: turns.map(\.turn),
+        embeddings: embeddings.map { data in
+          let bytes = Array(data)
+          return stride(from: 0, to: bytes.count - 3, by: 4).map { place in
+            Float(
+              bitPattern: bytes[place..<place + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) })
+          }
+        })
+    }
+  }
+
+  /// Hold the Speakers of Automatic, while a number is chosen.
+  struct SavedAutomatic: Codable {
+    let turns: [SavedTurn]
+    let names: [Int: String]
+    let merges: [SavedMerge]
   }
 
   let formatVersion: Int
@@ -153,23 +210,49 @@ private struct SavedLabelling: Codable {
   /// Which voices the person merged, or `nil` in one from before that could be done.
   let merges: [SavedMerge]?
 
+  /// What was heard in each Stretch, or `nil` in one from before that was kept.
+  let stretches: [SavedStretch]?
+
+  /// How many Speakers the person says there are at most, or `nil` for Automatic.
+  let speakerLimit: Int?
+
+  /// What there is on Automatic, or `nil` while that is what is chosen.
+  let automatic: SavedAutomatic?
+
+  /// The voices that were given their name while a number was chosen, if any.
+  let namedSince: [Int]?
+
   init(_ labelling: Labelling, ofTranscriptBy model: ModelID) {
     formatVersion = Self.currentFormat
     transcriptModel = model
     segmentationModel = labelling.models.segmentation
     embeddingModel = labelling.models.embedding
-    turns = labelling.turns.map { SavedTurn(start: $0.start, end: $0.end, voice: $0.voice) }
+    turns = labelling.turns.map(SavedTurn.init)
     names = labelling.names
-    merges = labelling.merges.map { SavedMerge(voices: $0.voices, names: $0.names) }
+    merges = labelling.merges.map(SavedMerge.init)
+    stretches = labelling.stretches?.map(SavedStretch.init)
+    speakerLimit = labelling.speakerLimit
+    automatic = labelling.automatic.map {
+      SavedAutomatic(
+        turns: $0.turns.map(SavedTurn.init), names: $0.names,
+        merges: $0.merges.map(SavedMerge.init))
+    }
+    namedSince = labelling.namedSince.isEmpty ? nil : labelling.namedSince.sorted()
   }
 
   /// The Labelling in the form the rest of the app knows it.
   var labelling: Labelling {
-    Labelling(
+    var labelling = Labelling(
       models: SpeakerModels(segmentation: segmentationModel, embedding: embeddingModel),
-      turns: turns.map { SpeakerTurn(start: $0.start, end: $0.end, voice: $0.voice) },
-      names: names ?? [:],
-      merges: (merges ?? []).map { Labelling.Merge(voices: $0.voices, names: $0.names) })
+      turns: turns.map(\.turn), names: names ?? [:], merges: (merges ?? []).map(\.merge),
+      stretches: stretches?.map(\.heard))
+    labelling.speakerLimit = speakerLimit
+    labelling.automatic = automatic.map {
+      Labelling.AutomaticSpeakers(
+        turns: $0.turns.map(\.turn), names: $0.names, merges: $0.merges.map(\.merge))
+    }
+    labelling.namedSince = Set(namedSince ?? [])
+    return labelling
   }
 }
 

@@ -543,17 +543,22 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Save `labelling` for the Transcript that `transcriptModel` made of the Recording `id`, in
   /// place of what the same speaker models heard before.
   ///
-  /// The names given to that and its Merges stay if the same was heard, as when the app was closed
-  /// right after it was saved. Otherwise a voice may be somebody else now, and a wrong name or
-  /// Merge is worse than none.
+  /// The names given to that, its Merges and the number of Speakers stay if the same was heard, as
+  /// when the app was closed right after it was saved. Otherwise a voice may be somebody else now,
+  /// and a wrong name or Merge is worse than none.
   private func keep(
     _ labelling: Labelling, ofTranscriptBy transcriptModel: ModelID, of id: UUID
   ) throws {
+    var labelling = labelling
     if let former = files.labelling(
       by: labelling.models, ofTranscriptBy: transcriptModel, of: id),
-      former.isSameDetection(as: labelling)
+      former.heardTheSame(as: labelling)
     {
-      return
+      if former.canLimitSpeakers { return }
+      // It is from before it was kept what each voice sounds like, which is known now.
+      labelling = Labelling(
+        models: labelling.models, turns: labelling.turns, names: former.names,
+        merges: former.merges, stretches: labelling.stretches)
     }
     try files.write(labelling, ofTranscriptBy: transcriptModel, of: id)
   }

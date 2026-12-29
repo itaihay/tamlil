@@ -25,6 +25,18 @@ public func recordingCountText(_ count: Int) -> String {
   count == 1 ? "1 recording" : "\(count) recordings"
 }
 
+/// Write out how many Speakers there are.
+public func speakerCountText(_ count: Int) -> String {
+  count == 1 ? "1 speaker" : "\(count) speakers"
+}
+
+/// Say that only `count` Speakers were heard, or return `nil` if that is as many as the person
+/// said there are at most, or they left the number to Tamlil.
+public func fewerSpeakersText(_ count: Int, limit: Int?) -> String? {
+  guard let limit, count < limit else { return nil }
+  return "Only \(speakerCountText(count)) \(count == 1 ? "was" : "were") heard."
+}
+
 /// Write out how long a Recording is: "3 min", "42 min" or "1 hr 28 min", and "45 sec"
 /// for one shorter than a minute.
 ///

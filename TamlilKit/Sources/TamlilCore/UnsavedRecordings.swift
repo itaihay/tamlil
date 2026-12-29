@@ -335,6 +335,13 @@ extension UnsavedRecordings: RecordingKeeper {
     try store.change(labelling, of: id) { $0.separate(voice) }
   }
 
+  @discardableResult
+  public func limitSpeakers(
+    to limit: Int?, in labelling: Labelling, of id: UnsavedRecording.ID
+  ) throws -> Labelling? {
+    try store.change(labelling, of: id) { $0.limitSpeakers(to: limit) }
+  }
+
   /// Show the Transcript of the Unsaved Recording `id` with or without timestamps from now on,
   /// also in the Entry it may become.
   public func includeTimestamps(_ included: Bool, in id: UnsavedRecording.ID) {

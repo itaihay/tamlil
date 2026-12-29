@@ -29,13 +29,69 @@ enum VoiceMatching {
   /// The most Speakers that are reported. With more, voices are joined that otherwise stay apart.
   static let mostSpeakers = 10
 
-  /// Return which Speaker each of `voices` is, as a number from 0.
+  /// Return who talks when in the whole Recording, of which this was heard in each of `stretches`,
+  /// with times from its start. The voice of each turn is its Speaker, of whom there are at most
+  /// `count`.
+  static func turns(
+    in stretches: [StretchVoices], atMost count: Int = mostSpeakers
+  ) -> [SpeakerTurn] {
+    let voices = stretches.enumerated().flatMap { place, heard in
+      heard.embeddings.enumerated().map { voice, embedding in
+        HeardVoice(
+          stretch: place, embedding: embedding,
+          speech: heard.turns.reduce(0) { $0 + ($1.voice == voice ? $1.end - $1.start : 0) })
+      }
+    }
+    let speakers = speakers(of: voices, atMost: count)
+    var first = 0
+    return joined(
+      stretches.map { heard in
+        defer { first += heard.embeddings.count }
+        return heard.turns.map {
+          SpeakerTurn(start: $0.start, end: $0.end, voice: speakers[first + $0.voice])
+        }
+      })
+  }
+
+  /// Return the turns of all the `stretches`, in which one that a Stretch ended in the middle of is
+  /// whole again.
+  ///
+  /// The engine does not end a turn at a short pause, and neither does this.
+  private static func joined(_ stretches: [[SpeakerTurn]]) -> [SpeakerTurn] {
+    var joined: [SpeakerTurn] = []
+    // The latest turn of each voice, by its place in those, and the Stretch it ends in.
+    var latest: [Int: (place: Int, stretch: Int)] = [:]
+    for (stretch, turns) in stretches.enumerated() {
+      for turn in turns {
+        if let last = latest[turn.voice], last.stretch == stretch - 1,
+          turn.start - joined[last.place].end < Conversation.shortestChange
+        {
+          let start = joined[last.place].start
+          joined[last.place] = SpeakerTurn(
+            start: start, end: max(joined[last.place].end, turn.end), voice: turn.voice)
+          latest[turn.voice] = (last.place, stretch)
+        } else {
+          latest[turn.voice] = (joined.count, stretch)
+          joined.append(turn)
+        }
+      }
+    }
+    return joined
+  }
+
+  /// Return which Speaker each of `voices` is, as a number from 0, of whom there are at most
+  /// `count`.
   ///
   /// The closest are joined first, and two groups only if each voice of one is within the
   /// `threshold` of each of the other. So a voice between two people joins one of them and does
   /// not bring the two together. Two voices of one Stretch are never joined, since the engine heard
   /// them apart. Speakers are numbered in the order of their first voice.
-  static func speakers(of voices: [HeardVoice], threshold: Float = threshold) -> [Int] {
+  ///
+  /// With a `count` that is lower than the number of Speakers this finds, some of these are joined
+  /// in spite of all that, since the person knows better.
+  static func speakers(
+    of voices: [HeardVoice], threshold: Float = threshold, atMost count: Int = mostSpeakers
+  ) -> [Int] {
     var groups = voices.indices.map { [$0] }
     var distances = voices.map { voice in
       voices.map { other in
@@ -67,7 +123,9 @@ enum VoiceMatching {
     }
 
     groups = groups.filter { !$0.isEmpty }
-    if groups.count > mostSpeakers {
+    if count < mostSpeakers {
+      groups = joined(groups, downTo: count, in: voices)
+    } else if groups.count > mostSpeakers {
       groups = joinedByTheirSound(groups, in: voices, threshold: threshold)
       groups = atMost(mostSpeakers, of: groups, in: voices)
     }
@@ -154,6 +212,62 @@ enum VoiceMatching {
       }
     }
     return joined
+  }
+
+  /// How long somebody talks, in seconds, for it to be half certain that they are a person of their
+  /// own and not a scrap of a voice that the engine did not recognize.
+  ///
+  /// On real meetings and on ones made of public voices, 3 and 10 did about as well, and both
+  /// better than to go by the sound alone or to join whoever says the least.
+  private static let halfCertain: TimeInterval = 3
+
+  /// Return the `groups`, with the likeliest joined until there are `count`, because the person
+  /// says that there are no more people.
+  ///
+  /// Those that were never heard in one Stretch come first, as long as there are any. Of these it
+  /// is the two that sound most alike as a whole, but the less one of them says, the less has to
+  /// speak for it. Otherwise the scraps, which sound like nobody, would take the places of people.
+  /// Beyond some seconds it makes no difference how long somebody talks, so that one who is quiet
+  /// is not joined with another before the two halves of one who talks a lot are.
+  private static func joined(
+    _ groups: [[Int]], downTo count: Int, in voices: [HeardVoice]
+  ) -> [[Int]] {
+    guard groups.count > count else { return groups }
+    var groups = groups
+    var sounds = groups.map { sound(of: $0, in: voices) }
+    var stretches = groups.map { Set($0.map { voices[$0].stretch }) }
+    var speech = groups.map { $0.reduce(0) { $0 + voices[$1].speech } }
+    /// How much speaks against the two being one person. Two of one Stretch are beyond all others.
+    func doubt(_ one: Int, _ other: Int) -> Float {
+      let least = min(speech[one], speech[other])
+      let certainty = Float(least / (least + halfCertain))
+      let farthest: Float = 2
+      return distance(from: sounds[one], to: sounds[other]) * certainty
+        + (stretches[one].isDisjoint(with: stretches[other]) ? 0 : farthest)
+    }
+    var doubts = groups.indices.map { one in
+      groups.indices.map { one == $0 ? .infinity : doubt(one, $0) }
+    }
+
+    for _ in max(count, 1)..<groups.count {
+      let closest = doubts.map { place(ofLeastIn: $0) }
+      guard let one = groups.indices.min(by: { doubts[$0][closest[$0]] < doubts[$1][closest[$1]] })
+      else { break }
+      let other = closest[one]
+      groups[one] += groups[other]
+      groups[other] = []
+      stretches[one].formUnion(stretches[other])
+      speech[one] += speech[other]
+      sounds[one] = sound(of: groups[one], in: voices)
+      for index in groups.indices {
+        let doubt = index == one || groups[index].isEmpty ? .infinity : doubt(one, index)
+        doubts[one][index] = doubt
+        doubts[index][one] = doubt
+        doubts[other][index] = .infinity
+        doubts[index][other] = .infinity
+      }
+    }
+    return groups.filter { !$0.isEmpty }
   }
 
   /// Return what the voices of `group` sound like together, as a vector of length 1. The longer

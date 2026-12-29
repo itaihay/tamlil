@@ -1,11 +1,12 @@
 import SwiftUI
 import TamlilCore
 
-/// What the person changed about a Speaker, and could not be saved.
+/// What the person changed about the Speakers, and could not be saved.
 enum SpeakerFailure {
   case name
   case merge
   case separation
+  case limit
 
   /// What the person is told.
   var text: String {
@@ -14,6 +15,7 @@ enum SpeakerFailure {
       case .name: "The name wasn't saved."
       case .merge: "The speakers weren't merged."
       case .separation: "The speaker wasn't separated."
+      case .limit: "The number of speakers wasn't changed."
       }
     return "\(change) Check that there is enough free space."
   }
@@ -24,11 +26,12 @@ enum SpeakerFailure {
     case .name: "Name Not Saved"
     case .merge: "Speakers Not Merged"
     case .separation: "Speaker Not Separated"
+    case .limit: "Number of Speakers Not Changed"
     }
   }
 }
 
-/// What the person can say of a Speaker. Each is told the Labelling that the Speaker is of, and
+/// What the person can say of the Speakers. Each is told the Labelling that they are of, and
 /// returns the one that is shown then, or `nil` if the change could not be saved. That is another
 /// one, with nothing changed, if Speakers were detected again meanwhile.
 struct SpeakerChanges {
@@ -40,6 +43,9 @@ struct SpeakerChanges {
 
   /// Take this voice out of its Merge.
   let separate: (Int, Labelling) -> Labelling?
+
+  /// Have this many Speakers at most, or as many as Automatic found if it is `nil`.
+  let limit: (Int?, Labelling) -> Labelling?
 }
 
 /// Play the Voice Samples of one Recording.
@@ -64,7 +70,8 @@ struct VoiceSamplePlayer {
 }
 
 /// List the Speakers of a Transcript, each with something they said, which can be played, and let
-/// the person open one to give them a name, or to say that another is the same person.
+/// the person open one to give them a name, or to say that another is the same person. Above them
+/// is how many there are at most, where that can be chosen.
 struct SpeakersSheet: View {
   /// What was heard, with the names and the Merges made so far.
   let labelling: Labelling
@@ -116,6 +123,12 @@ struct SpeakersSheet: View {
       if !isSame { path = [] }
       // What is playing may not be shown any more, with the button that stops it.
       if !isSame || new.merges != old.merges { voiceSamples.stop() }
+      // The rows below change, which nothing else tells VoiceOver.
+      if new.speakerLimit != old.speakerLimit {
+        AccessibilityNotification.Announcement(
+          fewerText ?? speakerCountText(detected.count)
+        ).post()
+      }
     }
     .onChange(of: path) { old, new in
       // Half a screen has no room for all that there is to do with a Speaker.
@@ -131,8 +144,59 @@ struct SpeakersSheet: View {
     .onDisappear { voiceSamples.stop() }
   }
 
+  /// That fewer Speakers were heard than the person said there are, if so.
+  private var fewerText: String? {
+    fewerSpeakersText(detected.count, limit: labelling.speakerLimit)
+  }
+
+  /// Offer the number of Speakers, which applies at once.
+  private var limitSection: some View {
+    Section {
+      let title = "Number of Speakers"
+      let picker = Picker(
+        selection: Binding {
+          labelling.speakerLimit
+        } set: {
+          _ = changes.limit($0, labelling)
+        }
+      ) {
+        Text("Automatic").tag(Int?.none)
+        ForEach(Labelling.speakerLimits, id: \.self) { limit in
+          Text("\(limit)").tag(Int?.some(limit))
+        }
+      } label: {
+        Text(title)
+          .foregroundStyle(Theme.ink)
+      }
+      .pickerStyle(.menu)
+      .tint(Theme.blue)
+      if typeSize.isAccessibilitySize {
+        // The number goes below, since beside it the words would be broken in two.
+        VStack(alignment: .leading, spacing: Theme.Distance.close) {
+          Text(title)
+            .foregroundStyle(Theme.ink)
+            .accessibilityHidden(true)
+          picker
+            .labelsHidden()
+        }
+      } else {
+        picker
+      }
+    } footer: {
+      if failure == .limit {
+        Text(SpeakerFailure.limit.text)
+          .foregroundStyle(Theme.warning)
+      } else if let fewerText {
+        Text(fewerText)
+          .foregroundStyle(Theme.ink2)
+      }
+    }
+    .sheetCells()
+  }
+
   private var list: some View {
     List {
+      if labelling.canLimitSpeakers { limitSection }
       Section {
         ForEach(speakers) { listed in
           HStack(spacing: Theme.Distance.close) {
@@ -143,7 +207,7 @@ struct SpeakersSheet: View {
         }
       } header: {
         // Above the list and not below, where a long one would hide it.
-        if let failure {
+        if let failure, failure != .limit {
           Text(failure.text)
             .foregroundStyle(Theme.warning)
             .textCase(nil)

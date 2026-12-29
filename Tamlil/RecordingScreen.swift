@@ -233,7 +233,7 @@ private struct SavedTranscript: View {
   /// Whether the list of Speakers is out of the way, for the page to say something itself.
   @State private var isSpeakersSheetGone = true
 
-  /// What was changed about a Speaker the last time, if that could not be saved.
+  /// What was changed about the Speakers the last time, if that could not be saved.
   @State private var speakerFailure: SpeakerFailure?
 
   /// Whether the Summary was shown for the words that a search found in it.
@@ -413,6 +413,11 @@ private struct SavedTranscript: View {
       separate: { voice, labelling in
         change(orFail: .separation) {
           try open.keeper.separateSpeaker(voice, in: labelling, of: open.id)
+        }
+      },
+      limit: { limit, labelling in
+        change(orFail: .limit) {
+          try open.keeper.limitSpeakers(to: limit, in: labelling, of: open.id)
         }
       })
   }

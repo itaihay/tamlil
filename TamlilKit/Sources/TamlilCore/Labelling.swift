@@ -9,8 +9,37 @@ public struct Labelling: Equatable, Sendable {
   /// The models that heard it. A Transcript has at most one Labelling for each pair.
   public let models: SpeakerModels
 
+  /// What was heard in each Stretch, before the voices of all of them were grouped into Speakers.
+  /// Its times are from the start of the Recording. `nil` in one from before that was kept.
+  ///
+  /// It is kept for the Speakers to be worked out again with another number of them, and is never
+  /// a part of what is shared or exported.
+  let stretches: [StretchVoices]?
+
   /// Who talks when, in seconds from the start of the Recording, in the order they start.
   public let turns: [SpeakerTurn]
+
+  /// How many Speakers there are at most, because the person said so, or `nil` for Automatic.
+  public internal(set) var speakerLimit: Int?
+
+  /// What the person can choose for that.
+  public static let speakerLimits = 2...VoiceMatching.mostSpeakers
+
+  /// The Speakers that Automatic found, with what the person says of them.
+  struct AutomaticSpeakers: Equatable {
+    let turns: [SpeakerTurn]
+    let names: [Int: String]
+    let merges: [Merge]
+  }
+
+  /// Those Speakers while a number is chosen, for them to come back as they were. They are kept
+  /// and not worked out again, or a later version that groups the voices differently could give a
+  /// name to somebody else.
+  var automatic: AutomaticSpeakers?
+
+  /// The voices whose own name was given while a number was chosen. The other names were
+  /// given on Automatic, which has them still.
+  var namedSince: Set<Int> = []
 
   /// What the person calls the Speakers they gave a name to, by the voice of each. Two may have
   /// the same name, and are two all the same.
@@ -45,11 +74,13 @@ public struct Labelling: Equatable, Sendable {
   public private(set) var merges: [Merge]
 
   /// Hold the `turns` that `models` heard, in any order, and the `names` and `merges` that the
-  /// person made of them since.
+  /// person made of them since. They were worked out from the `stretches`, if those are known.
   public init(
-    models: SpeakerModels, turns: [SpeakerTurn], names: [Int: String] = [:], merges: [Merge] = []
+    models: SpeakerModels, turns: [SpeakerTurn], names: [Int: String] = [:], merges: [Merge] = [],
+    stretches: [StretchVoices]? = nil
   ) {
     self.models = models
+    self.stretches = stretches
     self.names = names
     self.merges = merges
     self.turns = turns.sorted { ($0.start, $0.end, $0.voice) < ($1.start, $1.end, $1.voice) }
@@ -71,6 +102,11 @@ public struct Labelling: Equatable, Sendable {
       for voice in merges[index].voices { merges[index].names[voice] = name }
     } else {
       names[voice] = name.isEmpty ? nil : name
+      if speakerLimit != nil, !name.isEmpty {
+        namedSince.insert(voice)
+      } else {
+        namedSince.remove(voice)
+      }
     }
   }
 
@@ -80,6 +116,15 @@ public struct Labelling: Equatable, Sendable {
     guard let index = mergeIndex(of: voice) else { return names[voice] }
     let merge = merges[index]
     return merge.voices.lazy.compactMap { merge.names[$0] ?? names[$0] }.first { !$0.isEmpty }
+  }
+
+  /// Whether the Speaker who is `voice` has a name that was given while a number was chosen.
+  private func isNamedSince(_ voice: Int) -> Bool {
+    guard let index = mergeIndex(of: voice) else { return namedSince.contains(voice) }
+    let merge = merges[index]
+    let named = merge.voices.first { !(merge.names[$0] ?? names[$0] ?? "").isEmpty }
+    // A Merge does not outlast the number it was made on, and neither does a name given to it.
+    return named.map { merge.names[$0] != nil || namedSince.contains($0) } ?? false
   }
 
   /// Take two Speakers of its lines for the same person, whichever of them is `one`.
@@ -124,15 +169,122 @@ public struct Labelling: Equatable, Sendable {
   }
 
   /// The same without its Merges: every Speaker as they were detected, with their own name.
-  public var separated: Labelling { Labelling(models: models, turns: turns, names: names) }
+  public var separated: Labelling {
+    var separated = self
+    separated.merges = []
+    return separated
+  }
 
   private func mergeIndex(of voice: Int) -> Int? {
     merges.firstIndex { $0.voices.contains(voice) }
   }
 
-  /// Whether the same was heard as in `other`, so that a voice is the same Speaker in both.
+  /// Whether the same Speakers were found as in `other`, so that a voice is the same one in both.
+  /// They are others once a number is chosen that changes who is who.
   public func isSameDetection(as other: Labelling) -> Bool {
     models == other.models && turns == other.turns
+  }
+
+  /// Whether the same was heard as in `other`, whatever number of Speakers is chosen in either.
+  func heardTheSame(as other: Labelling) -> Bool {
+    guard models == other.models else { return false }
+    if let stretches, stretches == other.stretches { return true }
+    return (automatic?.turns ?? turns) == (other.automatic?.turns ?? other.turns)
+  }
+
+  // MARK: - The number of Speakers
+
+  /// Whether the number of Speakers can be chosen, for which it has to be known what each voice
+  /// sounds like.
+  public var canLimitSpeakers: Bool { stretches != nil }
+
+  /// Take the voices for `limit` Speakers at most, one of `speakerLimits`, or for as many as
+  /// Automatic found if it is `nil`.
+  ///
+  /// The names follow the Speakers, and the Merges are gone. Automatic brings back its own Speakers
+  /// with their names and Merges, and a name that was given meanwhile goes to one who has none.
+  public mutating func limitSpeakers(to limit: Int?) {
+    guard let stretches, limit != speakerLimit else { return }
+    let automatic =
+      automatic ?? AutomaticSpeakers(turns: turns, names: names, merges: merges)
+    guard let limit else {
+      var changed = Labelling(
+        models: models, turns: automatic.turns, names: automatic.names, merges: automatic.merges,
+        stretches: stretches)
+      for (voice, former) in changed.namesakes(in: self, where: isNamedSince)
+      where changed.name(of: voice) == nil {
+        changed.name(voice, name(of: former) ?? "")
+      }
+      self = changed
+      return
+    }
+
+    guard Self.speakerLimits.contains(limit) else { return }
+    // Nobody is split to make up the number.
+    let isEnough = Set(automatic.turns.map(\.voice)).count <= limit
+    var changed = Labelling(
+      models: models,
+      turns: isEnough ? automatic.turns : VoiceMatching.turns(in: stretches, atMost: limit),
+      stretches: stretches)
+    changed.speakerLimit = limit
+    changed.automatic = automatic
+    for (voice, former) in changed.namesakes(in: self) {
+      changed.names[voice] = name(of: former)
+      if isNamedSince(former) { changed.namedSince.insert(voice) }
+    }
+    self = changed
+  }
+
+  /// Return whose name in `former` each Speaker here is to have, as a voice there for one voice of
+  /// each here who is to have any. Both are of the same Recording.
+  ///
+  /// A name goes to whoever has most of the speech of the one who had it. Where several meet it is
+  /// that of whoever talks the most. Only the names of those of whom `isFollowed` is true go
+  /// anywhere.
+  func namesakes(
+    in former: Labelling, where isFollowed: (Int) -> Bool = { _ in true }
+  ) -> [Int: Int] {
+    var speech: [Int: TimeInterval] = [:]
+    for turn in former.turns {
+      speech[former.voices(of: turn.voice)[0], default: 0] += turn.end - turn.start
+    }
+    let named = speech.filter { former.name(of: $0.key) != nil && isFollowed($0.key) }
+      .sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+
+    var namesakes: [Int: Int] = [:]
+    for (voice, _) in named {
+      if let heir = self.voice(withMostOf: former.turns(of: voice)), namesakes[heir] == nil {
+        namesakes[heir] = voice
+      }
+    }
+    return namesakes
+  }
+
+  /// Return the first voice of the Speaker who talks for most of the time that `speech` takes, or
+  /// `nil` if nobody does. `speech` is in the order it starts.
+  ///
+  /// Whoever only says something while others go on shares all of it with them. Of several who
+  /// have it equally, it is the one whose turns are most like those of `speech`.
+  private func voice(withMostOf speech: [SpeakerTurn]) -> Int? {
+    var shared: [Int: (length: TimeInterval, likeness: Double)] = [:]
+    var first = 0
+    for turn in speech {
+      while first < turns.count, turns[first].end <= turn.start { first += 1 }
+      for other in turns[first...] {
+        if other.start >= turn.end { break }
+        let length = min(turn.end, other.end) - max(turn.start, other.start)
+        guard length > 0 else { continue }
+        let both = max(turn.end, other.end) - min(turn.start, other.start)
+        let voice = voices(of: other.voice)[0]
+        shared[voice, default: (0, 0)].length += length
+        shared[voice, default: (0, 0)].likeness += length * length / both
+      }
+    }
+    // To the millisecond, for two that are equal not to differ by how they were added up.
+    return shared.max {
+      (($0.value.length * 1000).rounded(), $0.value.likeness, $1.key)
+        < (($1.value.length * 1000).rounded(), $1.value.likeness, $0.key)
+    }?.key
   }
 }
 
