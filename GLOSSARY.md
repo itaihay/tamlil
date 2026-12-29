@@ -45,7 +45,7 @@ One **Recording**'s place in the **Library**: its name, the kept audio, its **Tr
 _Avoid_: Item, row, record
 
 **Unsaved Recording**:
-A **Recording** shared to Tamlil from another app that the person has neither saved nor dismissed yet, with its **Transcript** and its **Summary** if it has them. It is outside the **Library**, so it has no **Folder** and no **Tags**, and saving it makes it an **Entry**.
+A **Recording** shared to Tamlil from another app that the person has neither saved nor dismissed yet, with its **Transcript** and its **Summary** if it has them. It is outside the **Library**, so it has no **Folder**, but it can have **Tags**, which it keeps when saving it makes it an **Entry**.
 _Avoid_: Shared recording, pending recording, inbox item, draft
 
 **Summary**:
@@ -57,7 +57,7 @@ A named place in the **Library** that holds **Entries** and other Folders. An En
 _Avoid_: Directory, group, category, album
 
 **Tag**:
-A short name a person puts on an **Entry** to find it, whatever its **Folder**, together with others that share it. An Entry can have any number of Tags, and a Tag stays until the person removes it, even when no Entry has it.
+A short name a person puts on an **Entry** or an **Unsaved Recording** to find it, whatever its **Folder**, together with others that share it. A Tag can hold words that help the **Transcription** of the **Recordings** that have it. A Recording can have any number of Tags, and a Tag stays until the person removes it, even when nothing has it.
 _Avoid_: Label, category, keyword
 
 **Speaker**:
