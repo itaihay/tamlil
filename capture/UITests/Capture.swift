@@ -572,14 +572,15 @@ class Walk: Base {
     hold(false)
     launch("labelled")
     // These go on from one another.
-    step("name") { name() }
+    step("name") { nameOne() }
     step("name from the menu") { nameFromMenu() }
     step("merge") { merge() }
     step("separate") { separate() }
     if mode == "light" { step("merge with nobody named") { mergeUnnamed() } }
   }
 
-  func name() {
+  // Not called `name`, which is what XCTest calls the test itself.
+  func nameOne() {
     guard open(labelled) else { return }
     openSpeakers()
     shootTall("speakers")
