@@ -59,7 +59,7 @@ extension LibraryTests {
     defer { removeRoot() }
     var writer: FakeWriter?
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line { [segments] in Transcriber(recognizer: FakeRecognizer(hearing: segments)) },
       writer: { writer })
     let unsaved = openUnsaved(beside: library)

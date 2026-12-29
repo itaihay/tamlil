@@ -573,6 +573,27 @@ class Walk: Base {
 
   // MARK: Naming and merging
 
+  func test6Models() {
+    hold(true)
+    launch("labelled")
+    step("two models") {
+      guard open("בשני מודלים") else { return }
+      shoot("two-models")
+      guard !isLargest else { return }
+      tap(app.buttons.matching(containing("Whisper")).firstMatch, "the speech model")
+      sleep(1); shoot("two-models-menu")
+      tap(app.buttons.matching(containing("Zipformer")).firstMatch, "the other speech model")
+      sleep(2); shoot("two-models-other")
+      check(speakers(of: allLines()) == ["דובר 1", "דובר 2", "דובר 3"], "the other Transcript has its Speakers")
+      back()
+    }
+    step("two models without speakers") {
+      if isLargest { back() }
+      guard open("בלי דוברים") else { return }
+      shoot("two-models-failed")
+    }
+  }
+
   func test3Naming() {
     hold(false)
     launch("labelled")

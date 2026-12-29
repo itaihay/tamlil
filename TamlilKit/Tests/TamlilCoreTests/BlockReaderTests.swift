@@ -52,6 +52,50 @@ import TamlilCore
     #expect(samples.count == 16_000)
     #expect(samples.max()! > 0.2)
   }
+
+  /// Guard a voice message as WhatsApp saves it, Opus in an Ogg file. The system reports an
+  /// error for its last packet, a single byte of silence, and all before that is to be read.
+  @Test func readsAVoiceMessageToItsEnd() throws {
+    let samples = try allBlocks(of: voiceMessage, blockLength: 16_000).flatMap(\.samples)
+
+    #expect((164_000...166_000).contains(samples.count))
+    #expect(samples.max()! > 0.2)
+  }
+
+  /// Guard a voice message with a damaged part: it fails, and does not pass for one that is
+  /// shorter. Its end is also missing, but far more of it than the last packet.
+  @Test func failsOnAVoiceMessageWithADamagedPart() throws {
+    var contents = try Data(contentsOf: voiceMessage)
+    contents.replaceSubrange(11_000..<11_800, with: Data(count: 800))
+    let recording = try writeFile(contents, extension: "opus")
+    defer { try? FileManager.default.removeItem(at: recording) }
+
+    #expect(throws: (any Error).self) { try allBlocks(of: recording, blockLength: 16_000) }
+  }
+
+  /// Guard a voice message of which only the headers are left: the system opens it, and it is
+  /// refused at once rather than taken for one without speech.
+  @Test func refusesAVoiceMessageWithoutAnyAudio() throws {
+    let recording = try writeFile(Data(contentsOf: voiceMessage).prefix(99), extension: "opus")
+    defer { try? FileManager.default.removeItem(at: recording) }
+
+    #expect(throws: (any Error).self) {
+      try BlockReader(recording: recording, blockLength: 16_000)
+    }
+  }
+}
+
+/// The voice message in the repository's `fixtures`, as WhatsApp saved it.
+private let voiceMessage = URL(filePath: #filePath)
+  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+  .deletingLastPathComponent().appending(path: "fixtures/whatsapp-voice-message.opus")
+
+/// Write `contents` to a new temporary file and return where it is.
+private func writeFile(_ contents: Data, extension: String) throws -> URL {
+  let url = FileManager.default.temporaryDirectory
+    .appendingPathComponent(UUID().uuidString).appendingPathExtension(`extension`)
+  try contents.write(to: url)
+  return url
 }
 
 /// Read every Block of `recording`, in order.

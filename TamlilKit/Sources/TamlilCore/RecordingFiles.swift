@@ -31,6 +31,12 @@ protocol RecordingDetails: Codable, Sendable {
   /// Transcript.
   var openingLine: String? { get set }
 
+  /// The model whose Transcript is shown, or `nil` in one from before there could be several.
+  ///
+  /// It did not raise the format: an earlier version of Tamlil can do without it, and shows
+  /// the Transcript of its own model.
+  var shownModel: ModelID? { get set }
+
   var length: TimeInterval? { get }
 }
 
@@ -100,6 +106,17 @@ private struct SavedTranscript: Codable {
   let formatVersion: Int
   let model: ModelID
   let segments: [SavedSegment]
+
+  /// How long the Transcription took in seconds. It did not raise the format, since nothing
+  /// is lost without it.
+  let timeTaken: TimeInterval?
+}
+
+/// Hold what `TranscriptVersion` needs of a saved Transcript.
+private struct SavedVersion: Decodable {
+  let formatVersion: Int
+  let model: ModelID
+  let timeTaken: TimeInterval?
 }
 
 /// Hold what is written to disk of one Labelling.
@@ -375,11 +392,14 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   }
 
   /// Save the Transcript that `model` made of the Recording `id`, in place of any
-  /// that the same model made before.
-  func write(_ transcript: Transcript, by model: ModelID, of id: UUID) throws {
+  /// that the same model made before. It took `timeTaken` seconds, if that is known.
+  func write(
+    _ transcript: Transcript, by model: ModelID, in timeTaken: TimeInterval? = nil, of id: UUID
+  ) throws {
     let saved = SavedTranscript(
       formatVersion: SavedTranscript.currentFormat, model: model,
-      segments: transcript.segments.map(SavedTranscript.SavedSegment.init))
+      segments: transcript.segments.map(SavedTranscript.SavedSegment.init),
+      timeTaken: timeTaken)
     let file = transcriptFile(by: model, in: folder(of: id))
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -403,6 +423,20 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
         at: preferred.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
     let candidates = [preferred] + others.sorted { $0.path < $1.path }
     return candidates.lazy.compactMap { try? Self.readTranscript(from: $0) }.first
+  }
+
+  /// Return the Transcripts there are of the Recording `id`, in the same order every time.
+  func versions(of id: UUID) -> [TranscriptVersion] {
+    let files =
+      (try? FileManager.default.contentsOfDirectory(
+        at: transcripts(in: folder(of: id)), includingPropertiesForKeys: nil)) ?? []
+    return files.sorted { $0.path < $1.path }.compactMap { file in
+      guard let data = try? Data(contentsOf: file),
+        let saved = try? JSONDecoder().decode(SavedVersion.self, from: data),
+        saved.formatVersion <= SavedTranscript.currentFormat
+      else { return nil }
+      return TranscriptVersion(model: saved.model, timeTaken: saved.timeTaken)
+    }
   }
 
   /// Save `labelling` as what its models heard in the Recording `id`, for the Transcript that
@@ -518,8 +552,7 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   /// Name the file after the model, which is what keeps a Recording from ever
   /// holding two Transcripts by the same one.
   private func transcriptFile(by model: ModelID, in folder: URL) -> URL {
-    folder.appending(path: "Transcripts", directoryHint: .isDirectory)
-      .appending(path: "\(Self.fileName(for: model)).json")
+    transcripts(in: folder).appending(path: "\(Self.fileName(for: model)).json")
   }
 
   /// Return the directory of what was heard in the Recording for the Transcript by `model`.
@@ -541,5 +574,9 @@ struct RecordingFiles<Details: RecordingDetails>: Sendable {
   private static func fileName(for model: ModelID) -> String {
     [model.repository, model.commit, model.variant].joined(separator: "@")
       .replacingOccurrences(of: "/", with: "--")
+  }
+
+  private func transcripts(in folder: URL) -> URL {
+    folder.appending(path: "Transcripts", directoryHint: .isDirectory)
   }
 }

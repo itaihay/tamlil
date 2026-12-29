@@ -79,12 +79,11 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// opened beside it, since some of those may have an earlier turn.
   ///
   /// Its Entries are transcribed through `line`, and stay waiting if the speech
-  /// model cannot be loaded. `model` identifies the model behind it, for the
-  /// Transcripts it makes. `player` is what the Entries are played by, and is
+  /// model cannot be loaded. `player` is what the Entries are played by, and is
   /// stopped before the audio of the one it plays is deleted. `writer` is asked
   /// for what writes a Summary each time one is, and none is made while there is nothing.
   public init(
-    directory: URL, model: ModelID, line: Line<R>, player: Player? = nil,
+    directory: URL, line: Line<R>, player: Player? = nil,
     writer: @escaping @MainActor () -> (any SummaryWriter)? = { nil }
   ) {
     let folder = LibraryFolder(directory: directory)
@@ -95,7 +94,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     tree = savedTree ?? FolderTree()
 
     store = RecordingStore(
-      files: folder.entries, model: model, line: line, player: player, writer: writer,
+      files: folder.entries, line: line, player: player, writer: writer,
       order: Turns(), playable: { .entry($0) })
     unifyTags()
     store.onNewText = { [weak self] in self?.searchEntries() }
@@ -266,6 +265,18 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Read the Transcript of the Entry `id`, or return `nil` if it has none that
   /// can be read.
   public func transcript(of id: Entry.ID) -> Transcript? { store.transcript(of: id) }
+
+  public func versions(of id: Entry.ID) -> [TranscriptVersion] { store.files.versions(of: id) }
+
+  public func show(_ model: ModelID, in id: Entry.ID) { store.show(model, in: id) }
+
+  public func transcribe(_ id: Entry.ID, with model: ModelID) {
+    store.transcribe(id, with: model)
+  }
+
+  public func cancelAnotherTranscription(of id: Entry.ID) {
+    store.cancelAnotherTranscription(of: id)
+  }
 
   /// Return where the audio of the Entry `id` is, for it to be played, whatever
   /// the state of its Transcription, or `nil` if there is no such Entry.
@@ -659,7 +670,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// search is on.
   private func searchEntries() {
     guard let words else { return }
-    let searcher = searcher ?? EntrySearcher(files: store.files, model: store.model)
+    let searcher = searcher ?? EntrySearcher(files: store.files, model: store.line.model)
     self.searcher = searcher
     let entries = records(inside: searchedPlace).map(\.entry)
     let revisions = store.revisions
@@ -767,7 +778,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
       turn: startsAgain ? store.order.last : former.turn,
       includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
-      length: former.length, openingLine: former.openingLine,
+      length: former.length, openingLine: former.openingLine, shownModel: former.shownModel,
       detectsSpeakers: former.state == .finished
         ? former.detectsSpeakers : options.detectsSpeakers,
       includesSpeakers: former.includesSpeakers, speakers: former.speakers)
@@ -815,7 +826,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
         }
         var openingLine: String?
         if details.state == .finished, details.openingLine == nil {
-          openingLine = await store.files.openingLine(of: id, preferring: store.model)
+          openingLine = await store.files.openingLine(
+            of: id, preferring: details.shownModel ?? store.line.model)
         }
         self?.complete(id, length: length, openingLine: openingLine)
       }
@@ -853,7 +865,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     in files: RecordingFiles<UnsavedDetails>
   ) -> RecordingStore<R, UnsavedDetails> {
     let opened = RecordingStore(
-      files: files, model: store.model, line: store.line, player: store.player,
+      files: files, line: store.line, player: store.player,
       writer: store.writer, order: store.order, playable: { .unsaved($0) })
     unsaved = opened
     return opened
@@ -882,7 +894,8 @@ extension RecordingStore.Record where Details == EntryDetails {
       id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
       openingLine: openingLine, state: details.state, speakers: details.speakers,
       progress: progress, liveText: liveText, options: details.options, tags: tags,
-      hasSummary: hasSummary, summaryStage: summaryStage)
+      hasSummary: hasSummary, summaryStage: summaryStage, shownModel: details.shownModel,
+      anotherTranscription: anotherTranscription)
   }
 
   fileprivate var tags: [Tag] { details.tags ?? [] }

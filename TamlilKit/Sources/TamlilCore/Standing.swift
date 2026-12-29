@@ -22,6 +22,16 @@ public struct Standing: Equatable, Sendable {
     title: "Transcribing…",
     explanation: "You can leave Tamlil. It carries on in the background.")
 
+  /// Another Transcription of a Recording that has a Transcript, which has yet to be given its
+  /// turn.
+  static let anotherWaiting = Standing(
+    title: "Waiting its turn",
+    explanation: "It starts by itself. You can read this transcript meanwhile.")
+
+  /// Another Transcription of a Recording that has a Transcript, which is running.
+  static let anotherRunning = Standing(
+    title: "Transcribing again…", explanation: "You can read this transcript meanwhile.")
+
   /// A Speaker Detection whose turn has yet to come, while the Transcript can be read below it.
   public static let waitingForSpeakers = Standing(
     title: "Waiting to detect speakers",

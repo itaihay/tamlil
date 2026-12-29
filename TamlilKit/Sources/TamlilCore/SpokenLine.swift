@@ -155,4 +155,15 @@ extension Sequence where Element == SpokenLine {
   public func text(includingTimestamps: Bool) -> String {
     map { $0.written(includingTimestamp: includingTimestamps) }.joined(separator: "\n")
   }
+
+  /// Write the lines out in the same way below the instructions for a Summary, for another app to
+  /// write one.
+  public func textWithSummaryInstructions(includingTimestamps: Bool) -> String {
+    let template = SummaryTemplate.forOtherApps
+    // The timestamps and the Speakers are no part of what was said, and would make the Summary
+    // longer.
+    let wordLimit = template.length.limit(for: map(\.text).joined(separator: "\n"))
+    return template.prompt(
+      for: text(includingTimestamps: includingTimestamps), description: nil, wordLimit: wordLimit)
+  }
 }

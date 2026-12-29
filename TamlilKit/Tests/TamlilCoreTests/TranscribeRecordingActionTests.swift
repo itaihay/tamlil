@@ -304,9 +304,7 @@ import TamlilCore
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { for file in [recording, root] { try? FileManager.default.removeItem(at: file) } }
     let line = await line(with: FakeSpeakers(hearing: Self.turns)).line
-    let library = await Library(
-      directory: root, model: ModelID(repository: "owner/model", commit: "1", variant: "int8"),
-      line: line)
+    let library = await Library(directory: root, line: line)
     let before = try? FileManager.default.subpathsOfDirectory(atPath: root.path)
 
     _ = try await TranscribeRecordingAction(line: line)

@@ -54,9 +54,11 @@ public final class BlockReader {
 
   /// Open `recording` for reading in Blocks of `blockLength` samples.
   ///
-  /// - Throws: When the Recording cannot be opened as audio.
+  /// - Throws: When the Recording cannot be opened as audio, or opens but holds none, as an
+  ///   Ogg file does that is damaged.
   public init(recording: URL, blockLength: Int) throws {
     file = try AVAudioFile(forReading: recording)
+    guard file.length > 0 else { throw CocoaError(.fileReadCorruptFile) }
     // The converter only resamples. Asked to also reduce stereo to mono it
     // keeps the left channel and silently drops the right, so the channels
     // are averaged here instead.
@@ -112,7 +114,7 @@ public final class BlockReader {
           }
         }
       } catch {
-        readError = error
+        if !file.isMissingOnlyItsLastPacket(after: error) { readError = error }
       }
       inputStatus.pointee = .endOfStream
       return nil
@@ -141,5 +143,22 @@ public final class BlockReader {
       contentsOf: (0..<frames).map { frame in
         channels.reduce(0) { $0 + $1[frame] } * scale
       })
+  }
+}
+
+extension AVAudioFile {
+  /// The longest that one packet of Opus can last, in seconds.
+  private static let longestPacket = 0.12
+
+  /// Whether `error`, which a read at the current position threw, only means that the audio
+  /// has ended a packet sooner than `length` says.
+  ///
+  /// WhatsApp ends a voice message with a packet of silence that is a single byte. iOS 27
+  /// counts it in the length but does not decode it, and says that the file has ended. The
+  /// same error further from the end comes from a damaged file.
+  fileprivate func isMissingOnlyItsLastPacket(after error: any Error) -> Bool {
+    let missing = Double(length - framePosition) / processingFormat.sampleRate
+    return (error as NSError).code == Int(kAudioFileEndOfFileError)
+      && missing <= Self.longestPacket
   }
 }

@@ -74,14 +74,19 @@ public struct Entry: KeptRecording, Equatable {
   /// What is being done about its Summary, apart from where its Transcription stands.
   public let summaryStage: SummaryStage
 
+  public let shownModel: ModelID?
+  public let anotherTranscription: AnotherTranscription
+
   public var standing: Standing? { state.standing }
 
   public var canBeTriedAgain: Bool { state.canBeTriedAgain }
 
   /// Whether its Speakers can be detected from now on: words were recognized in it, and it has no
-  /// Labelling, because that was not asked for or did not come about.
+  /// Labelling, because that was not asked for or did not come about. While it is transcribed again
+  /// that has to end first, or two would be at work on one Recording.
   public var canDetectSpeakers: Bool {
     state == .finished && openingLine != nil && speakers?.canBeTriedAgain != false
+      && !anotherTranscription.isUnderway
   }
 
   /// Return the name an Entry for `recording` has until the person renames it:

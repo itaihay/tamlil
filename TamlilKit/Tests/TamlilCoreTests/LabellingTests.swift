@@ -72,6 +72,17 @@ import Testing
 
   // MARK: What is copied and shared
 
+  /// Guard what another app is given to write a Summary by: it is told who says what, and is not
+  /// asked for a longer Summary for it.
+  @Test func givesTheSpeakersToAnotherAppForASummaryWithoutCountingThemAsWords() {
+    let speaker = Speaker(voice: 0, number: 1)
+    let lines = Array(repeating: SpokenLine(start: 0, speaker: speaker, text: "מילה"), count: 600)
+    let text = lines.textWithSummaryInstructions(includingTimestamps: false)
+
+    #expect(text.hasSuffix("\nדובר 1: מילה\n</תמלול>"))
+    #expect(text.contains("עד 100 מילים"))
+  }
+
   @Test func writesTheSpeakerAfterTheTime() {
     let lines = transcript.lines(
       labelledBy: Labelling(models: models, turns: [SpeakerTurn(start: 0, end: 4000, voice: 0)]))

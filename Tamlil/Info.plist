@@ -2,12 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- The background tasks that keep Transcriptions and the download of the
-	     summary model going once the app is left. See ContinuedProcessingScheduler. -->
+	<!-- The background tasks that keep Transcriptions and the downloads of
+	     models going once the app is left. See ContinuedProcessingScheduler. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).transcription</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).download</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).speech-download</string>
 	</array>
 	<!-- The face of the Transcript, from Tamlil/Fonts. Its files lie flat in the
 	     bundle. See Theme.Style. -->
@@ -16,7 +17,8 @@
 		<string>FrankRuhlLibre.ttf</string>
 	</array>
 	<!-- What other apps' share sheets offer Tamlil for. Voice Memos shares
-	     com.apple.m4a-audio, which has to be named in its own right. -->
+	     com.apple.m4a-audio, which has to be named in its own right. The type of an Ogg
+	     file is also that of the .opus files WhatsApp saves. See RecordingTypes. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -32,6 +34,7 @@
 				<string>public.mpeg-4-audio</string>
 				<string>public.mp3</string>
 				<string>com.microsoft.waveform-audio</string>
+				<string>org.xiph.ogg-audio</string>
 			</array>
 		</dict>
 	</array>

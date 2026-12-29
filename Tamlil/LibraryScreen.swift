@@ -230,7 +230,7 @@ struct LibraryScreen: View {
     .onChange(of: picked) { library.search(for: typed, in: openPlace, with: picked) }
     // A search is of the place it was started in.
     .onChange(of: openPlace) { endSearch() }
-    .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.mpeg4Audio, .mp3, .wav]) {
+    .fileImporter(isPresented: $isChoosing, allowedContentTypes: UTType.recordings) {
       result in
       guard case .success(let recording) = result else { return }
       let picked = PickedRecording(recording, for: placeToAdd)

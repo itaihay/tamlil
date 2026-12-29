@@ -133,11 +133,13 @@ actor EntrySearcher {
   }
 
   private let files: RecordingFiles<EntryDetails>
+
+  /// The model whose Transcript is searched in an Entry that does not say which it shows.
   private let model: ModelID
 
-  /// What came of reading each Transcript so far, where `nil` stands for one
-  /// that cannot be read, with the revision it was read for.
-  private var prepared: [Entry.ID: (revision: Int, text: Prepared?)] = [:]
+  /// What came of reading each Transcript so far, where `nil` stands for one that cannot be read,
+  /// with the model and the revision it was read for.
+  private var prepared: [Entry.ID: (model: ModelID, revision: Int, text: Prepared?)] = [:]
 
   /// The lines of each Summary read so far, with the revision they were read for.
   private var summaries: [Entry.ID: (revision: Int, lines: [String])] = [:]
@@ -162,7 +164,7 @@ actor EntrySearcher {
       let revision = revisions[entry.id] ?? TextRevisions()
       let spoken =
         entry.state == .finished
-        ? spokenMatches(of: words, in: entry.id, revision: revision.transcript) : nil
+        ? spokenMatches(of: words, in: entry, revision: revision.transcript) : nil
       let written =
         spoken == nil && entry.hasSummary
         ? writtenMatches(of: words, in: entry.id, revision: revision.summary) : nil
@@ -174,9 +176,9 @@ actor EntrySearcher {
   }
 
   private func spokenMatches(
-    of words: SearchWords, in id: Entry.ID, revision: Int
+    of words: SearchWords, in entry: Entry, revision: Int
   ) -> SpokenMatches? {
-    guard let prepared = prepare(id, revision: revision) else { return nil }
+    guard let prepared = prepare(entry, revision: revision) else { return nil }
     let matches = prepared.searchable.matches(of: words)
     guard let first = matches.first?.parts.first else { return nil }
     return SpokenMatches(
@@ -204,13 +206,16 @@ actor EntrySearcher {
     return lines
   }
 
-  /// Return the Transcript that the Entry `id` shows, reading each `revision` only once.
-  private func prepare(_ id: Entry.ID, revision: Int) -> Prepared? {
-    if let known = prepared[id], known.revision == revision { return known.text }
-    let result = files.transcript(of: id, preferring: model).map {
+  /// Return the Transcript that `entry` shows, reading each `revision` only once.
+  private func prepare(_ entry: Entry, revision: Int) -> Prepared? {
+    let model = entry.shownModel ?? model
+    if let known = prepared[entry.id], known.model == model, known.revision == revision {
+      return known.text
+    }
+    let result = files.transcript(of: entry.id, preferring: model).map {
       Prepared(transcript: $0, searchable: SearchableTranscript($0))
     }
-    prepared[id] = (revision, result)
+    prepared[entry.id] = (model, revision, result)
     return result
   }
 }

@@ -5,7 +5,7 @@ import os
 @testable import TamlilCore
 
 /// Stand in for a network that has Wi-Fi, and hold back the files it is told to.
-private final class HoldingSource: ModelSource, Sendable {
+final class HoldingSource: ModelSource, Sendable {
   private struct State {
     var held: Set<String> = []
     var requests: [String] = []

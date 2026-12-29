@@ -55,7 +55,9 @@ import TamlilEngine
     let marks = try marks(
       in: #require(fixtures.url(forResource: "conversation", withExtension: "tsv")))
     let transcriber = try Transcriber(recognizer: SpeechModel.bundled())
-    let line = Line(speakers: SherpaSpeakers.bundled(), stretchLength: stretchLength) {
+    let line = Line(
+      speakers: SherpaSpeakers.bundled(), stretchLength: stretchLength, model: { .bundled }
+    ) { _ in
       transcriber
     }
 

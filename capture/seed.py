@@ -25,6 +25,8 @@ def model(variable, *where):
     return dict(zip(("repository", "commit", "variant"), found.groups()))
 SPEECH = model(r"extension ModelID")
 SEGMENTATION, EMBEDDING = model(r"segmentation: ModelID\("), model(r"embedding: ModelID\(")
+TURBO = {"repository": "ivrit-ai/whisper-large-v3-turbo-ggml",
+         "commit": "2130c78e4a9cb4914cc4df91a1c3031407789705", "variant": "f16"}
 def file_name(m): return "@".join(m.values()).replace("/", "--")
 
 with open(f"{fixtures}/conversation.tsv", encoding="utf-8") as f:
@@ -81,7 +83,7 @@ def opening(spoken):
     return line
 
 copies = 0
-def write(directory, name, ago, speakers, first, turn=None, tags=None, unsaved=False):
+def write(directory, name, ago, speakers, first, turn=None, tags=None, unsaved=False, both=False):
     global copies
     copies += 1
     directory = f"{directory}/{str(uuid.uuid4()).upper()}"
@@ -96,15 +98,19 @@ def write(directory, name, ago, speakers, first, turn=None, tags=None, unsaved=F
                "length": LENGTH, "openingLine": opening(spoken)}
     if speakers: details["speakers"] = speakers
     if turn: details["turn"] = turn
+    if both: details["shownModel"] = TURBO
     if unsaved: details["isUnreadable"] = False
     else: details["tags"] = tags or []
     json.dump(details, open(f"{directory}/details.json", "w"), ensure_ascii=False)
     json.dump({"formatVersion": 2, "model": SPEECH, "segments": spoken},
               open(f"{directory}/Transcripts/{file_name(SPEECH)}.json", "w"), ensure_ascii=False)
-    if speakers == "done":
-        place = f"{directory}/Labellings/{file_name(SPEECH)}/{file_name(SEGMENTATION)}"
+    if both:
+        json.dump({"formatVersion": 2, "model": TURBO, "segments": spoken, "timeTaken": 41},
+                  open(f"{directory}/Transcripts/{file_name(TURBO)}.json", "w"), ensure_ascii=False)
+    for speech in ([SPEECH, TURBO] if both else [SPEECH]) if speakers == "done" else []:
+        place = f"{directory}/Labellings/{file_name(speech)}/{file_name(SEGMENTATION)}"
         os.makedirs(place)
-        json.dump({"formatVersion": 3, "transcriptModel": SPEECH, "segmentationModel": SEGMENTATION,
+        json.dump({"formatVersion": 3, "transcriptModel": speech, "segmentationModel": SEGMENTATION,
                    "embeddingModel": EMBEDDING, "turns": TURNS, "names": {}, "merges": []},
                   open(f"{place}/{file_name(EMBEDDING)}.json", "w"), ensure_ascii=False)
 
@@ -119,6 +125,8 @@ LABELLED = [
   ("תכנון הטיול", 40 * MINUTE, "done", 0, None, ["טיולים"]),
   ("Weekend plans", DAY, None, 1, None, []),
 ]
+BOTH = ("בשני מודלים", 3 * HOUR, "done", 0)
+BOTH_CANCELLED = ("בלי דוברים", 5 * HOUR, "failed", 0)
 UNSAVED = ("שיחה ששותפה", 12 * MINUTE, "done", 0)
 
 shutil.rmtree(seeds, ignore_errors=True)
@@ -126,6 +134,7 @@ os.makedirs(recordings, exist_ok=True)
 for seed, entries in (("states", STATES), ("labelled", LABELLED)):
     for name, ago, speakers, first, turn, tags in entries:
         write(f"{seeds}/{seed}/Library/Entries", name, ago, speakers, first, turn, tags)
+for entry in (BOTH, BOTH_CANCELLED): write(f"{seeds}/labelled/Library/Entries", *entry, both=True)
 write(f"{seeds}/labelled/Unsaved/Recordings", *UNSAVED, unsaved=True)
 shutil.copy(f"{fixtures}/conversation.m4a", f"{recordings}/שיחה בין שלושה.m4a")
 print("seeded", {k: len(os.listdir(f"{seeds}/{k}/Library/Entries")) for k in os.listdir(seeds)})

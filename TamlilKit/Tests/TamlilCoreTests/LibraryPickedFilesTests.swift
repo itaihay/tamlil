@@ -97,7 +97,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer(holdingFirstBlock: true)
     let line = Line(scheduler: scheduler) { Transcriber(recognizer: recognizer) }
     let library = Library(
-      directory: root.appending(path: "Library"), model: modelID("1"), line: line)
+      directory: root.appending(path: "Library"), line: line)
     let running = line.transcribe(
       try recording("shortcut", level: 0.1), .next, for: .shortcut)
     for await _ in recognizer.firstBlockHeld { break }

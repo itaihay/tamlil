@@ -45,6 +45,8 @@ struct EntryDetails: RecordingDetails {
   /// `nil` if that is not known or there is no Transcript.
   var openingLine: String?
 
+  var shownModel: ModelID?
+
   /// Whether Speakers are detected after its text, or `nil` in an Entry from before they could be.
   var detectsSpeakers: Bool?
 

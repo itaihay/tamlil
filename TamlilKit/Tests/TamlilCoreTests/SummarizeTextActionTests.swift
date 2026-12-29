@@ -374,9 +374,7 @@ private final class WatchedSource: ModelSource, Sendable {
     }
     let writer = FakeWriter(writing: "ברכת בוקר.")
     let library = Library(
-      directory: root.appending(path: "Library"),
-      model: ModelID(repository: "owner/model", commit: "1", variant: "int8"), line: line,
-      writer: { writer })
+      directory: root.appending(path: "Library"), line: line, writer: { writer })
 
     let transcript = try await TranscribeRecordingAction(line: line)
       .text(of: try recording(), includingTimestamps: true)

@@ -170,7 +170,8 @@ struct SaveButton: View {
   }
 }
 
-/// Show the page of a finished Recording: its Transcript, which is read from disk once, below
+/// Show the page of a finished Recording: its Transcript, which is read from disk once and
+/// again when that of another speech model is to be shown, below
 /// what is known of the Recording, with its Summary a tap away, and a button that saves it if
 /// it is not saved.
 private struct SavedTranscript: View {
@@ -215,6 +216,11 @@ private struct SavedTranscript: View {
   @State private var detectedSpeakers: [ListedSpeaker] = []
 
   @State private var isUnreadable = false
+
+  /// Whether the Transcript of another speech model has taken the place of the one that was
+  /// opened, whose words and place mean nothing in it.
+  @State private var hasSwitched = false
+
   @State private var isShowingSummary = false
   @State private var isShowingSpeakers = false
 
@@ -306,6 +312,10 @@ private struct SavedTranscript: View {
       guard transcript == nil else { return }
       readTranscript()
     }
+    .onChange(of: open.recording.shownModel) {
+      hasSwitched = true
+      readTranscript()
+    }
     .onChange(of: open.recording.speakers) { _, speakers in
       // The person reads on undisturbed until it is over. By then it may be another text, if this
       // one was from before the times of words were kept.
@@ -320,7 +330,8 @@ private struct SavedTranscript: View {
     .onChange(of: open.recording.options.includesSpeakers) { writeLines() }
   }
 
-  /// Read the Transcript with its Labelling, keeping the one that is shown if there is none.
+  /// Read the Transcript that is to be shown with who speaks in it, keeping the one that is shown
+  /// if there is none.
   private func readTranscript() {
     transcript = open.keeper.transcript(of: open.id) ?? transcript
     isUnreadable = transcript == nil
@@ -433,7 +444,7 @@ private struct SavedTranscript: View {
       includesTimestamps: options.includesTimestamps,
       includesSpeakers: labelling == nil ? nil : options.includesSpeakers,
       speakerCredit: options.includesSpeakers ? labelling?.models.credit : nil,
-      openingWords: spokenWords, opensAtTop: opensAtTop,
+      openingWords: hasSwitched ? nil : spokenWords, opensAtTop: opensAtTop && !hasSwitched,
       includeTimestamps: { open.keeper.includeTimestamps($0, in: open.id) },
       includeSpeakers: { open.keeper.includeSpeakers($0, in: open.id) },
       nameSpeakers: speakers.isEmpty ? nil : { showSpeakers() },
@@ -441,6 +452,7 @@ private struct SavedTranscript: View {
     ) {
       heading
     } underHeading: {
+      TranscriptVersions(recording: open.recording, keeper: open.keeper)
       // Where it was never asked for, only the menu offers it, for a memo not to be told that it
       // lacks something.
       if let speakers = open.recording.speakers, speakers.standing != nil || detectSpeakers != nil {
@@ -479,6 +491,8 @@ private struct SavedTranscript: View {
         .disabled(!open.recording.canBeSummarized)
       }
     }
+    // Its lines, a search and what was heard are of the text it was opened with.
+    .id(open.recording.shownModel)
   }
 
   private var heading: some View {

@@ -307,7 +307,7 @@ extension LibraryTests {
     let id = try await keepFinished(hearing: timed)[0]
     let speakers = FakeSpeakers(hearing: turns)
     let library = Library<FakeRecognizer>(
-      directory: root.appending(path: "Library"), model: modelID("1"),
+      directory: root.appending(path: "Library"),
       line: Line(speakers: speakers) { throw TranscriptionFailure.modelUnavailable })
     let waiting = try await add(recording("new", level: 0.2), to: library)
     library.detectSpeakers(of: id)

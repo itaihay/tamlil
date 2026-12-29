@@ -23,10 +23,13 @@ import TamlilEngine
   /// Guard the transcription of real Hebrew speech, within a tolerance and
   /// not word for word, because the model's Transcripts are not stable enough
   /// to pin exactly.
-  @Test func transcribesTheReferenceRecordingWithinTolerance() async throws {
-    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+  ///
+  /// The voice message is one that WhatsApp saved, Opus in an Ogg file.
+  @Test(arguments: [("reference", "m4a"), ("whatsapp-voice-message", "opus")])
+  func transcribesRealSpeechWithinTolerance(name: String, format: String) async throws {
+    let recording = try #require(fixtures.url(forResource: name, withExtension: format))
     let expected = try String(
-      contentsOf: #require(fixtures.url(forResource: "reference", withExtension: "txt")),
+      contentsOf: #require(fixtures.url(forResource: name, withExtension: "txt")),
       encoding: .utf8)
 
     let text = try await Transcriber(recognizer: SpeechModel.bundled()).transcribe(recording)
@@ -34,6 +37,16 @@ import TamlilEngine
 
     let errorRate = wordErrorRate(of: text, against: expected)
     #expect(errorRate <= Self.tolerance, "Transcribed: \(text)")
+  }
+
+  /// Guard that the voice message can be played too, by the player's own way of reading it.
+  @MainActor @Test func tellsThePlayerHowLongAVoiceMessageIs() async throws {
+    let recording = try #require(
+      fixtures.url(forResource: "whatsapp-voice-message", withExtension: "opus"))
+
+    let length = try #require(await SystemAudio().length(of: recording))
+
+    #expect((10.2...10.5).contains(length))
   }
 
   /// Guard the times of words with the real engine: every Segment has them, they
@@ -76,6 +89,50 @@ import TamlilEngine
     for text in live {
       #expect(text.segments == Array(followed.segments.prefix(text.segments.count)))
     }
+  }
+
+  /// Guard the larger model, which is not part of the app: it makes fewer mistakes than the
+  /// tolerance of the other, every word has its time, nothing is made up in the silence that
+  /// follows, and nothing is heard where nobody speaks.
+  ///
+  /// This runs only if `TEST_RUNNER_LARGER_SPEECH_MODEL` names a folder with its two files, and
+  /// takes minutes in the simulator, which has no GPU for it.
+  @Test(.enabled(if: largerModel != nil))
+  func transcribesTheReferenceRecordingWithTheLargerModel() async throws {
+    let folder = try #require(largerModel)
+    let recording = try #require(fixtures.url(forResource: "reference", withExtension: "m4a"))
+    let expected = try String(
+      contentsOf: #require(fixtures.url(forResource: "reference", withExtension: "txt")),
+      encoding: .utf8)
+    let transcriber = Transcriber(
+      recognizer: try SpeechModel(
+        weights: folder.appending(path: SpeechModelOption.weights),
+        voices: folder.appending(path: SpeechModelOption.voices), mayUseGPU: { false }))
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
+
+    let transcript = try await transcriber.transcribe(recording) { fraction in
+      reported.withLock { $0.append(fraction) }
+    }
+
+    let errorRate = wordErrorRate(of: transcript.text(includingTimestamps: false), against: expected)
+    print("The larger model's error rate is \(errorRate): \(transcript)")
+    #expect(errorRate <= 0.08, "Transcribed: \(transcript)")
+    #expect(transcript.hasWordTimes)
+    for segment in transcript.segments {
+      let words = segment.words ?? []
+      let starts = words.map(\.start)
+      #expect(words.map(\.text).joined() == segment.text)
+      #expect(starts == starts.sorted(), "\(segment)")
+      #expect(starts.allSatisfy { segment.start <= $0 && $0 <= segment.end }, "\(segment)")
+    }
+    // It goes on while a stretch is being heard, for a bar that moves.
+    let fractions = reported.withLock { $0 }
+    #expect(fractions == fractions.sorted())
+    #expect(Set(fractions).count > 20)
+
+    let silence = try writeRecording([Float](repeating: 0, count: 48_000))
+    defer { try? FileManager.default.removeItem(at: silence) }
+    #expect(try await transcriber.transcribe(silence).segments.isEmpty)
   }
 
   /// Guard what "No speech found." rests on: the model itself hears nothing
@@ -153,6 +210,10 @@ private func writeRecording(_ samples: [Float]) throws -> URL {
   try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
   return url
 }
+
+/// The folder of the larger speech model, if there is one to test with.
+private let largerModel = ProcessInfo.processInfo.environment["LARGER_SPEECH_MODEL"]
+  .map { URL(filePath: $0) }
 
 /// Anchor the lookup of the test bundle, which holds the fixtures.
 private final class BundleAnchor {}

@@ -106,6 +106,18 @@ public final class LineWork<
 
   let audience: LineAudience
 
+  /// The model that does it.
+  let model: ModelID
+
+  /// How long it has been since its turn came, or how long it took once it has ended. It is
+  /// `nil` before its turn.
+  var timeTaken: Duration? {
+    beginning.map { $0.duration(to: completion ?? .now) }
+  }
+
+  private var beginning: ContinuousClock.Instant?
+  private var completion: ContinuousClock.Instant?
+
   /// Its part in the shared background task, if there is one.
   var member: ContinuedWork.Member?
 
@@ -116,8 +128,9 @@ public final class LineWork<
   private var result: Ending?
   private var awaiting: [CheckedContinuation<Ending, Never>] = []
 
-  init(for audience: LineAudience) {
+  init(for audience: LineAudience, by model: ModelID) {
     self.audience = audience
+    self.model = model
     (updates, reports) = AsyncStream.makeStream(bufferingPolicy: audience.buffering())
   }
 
@@ -179,6 +192,7 @@ public final class LineWork<
       @escaping @Sendable (_ report: LineReporter<Update>) async throws -> Product
   ) async {
     guard !hasEnded else { return }
+    beginning = .now
     onStart?()
     guard !hasEnded else { return }
 
@@ -227,6 +241,7 @@ public final class LineWork<
   func end(_ ending: Ending) {
     guard !hasEnded else { return }
     result = ending
+    completion = .now
     task?.cancel()
     reports.finish()
     let tell = onEnd

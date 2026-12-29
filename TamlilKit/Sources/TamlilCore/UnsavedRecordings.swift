@@ -298,6 +298,20 @@ extension UnsavedRecordings: RecordingKeeper {
 
   public func transcript(of id: UnsavedRecording.ID) -> Transcript? { store.transcript(of: id) }
 
+  public func versions(of id: UnsavedRecording.ID) -> [TranscriptVersion] {
+    store.files.versions(of: id)
+  }
+
+  public func show(_ model: ModelID, in id: UnsavedRecording.ID) { store.show(model, in: id) }
+
+  public func transcribe(_ id: UnsavedRecording.ID, with model: ModelID) {
+    store.transcribe(id, with: model)
+  }
+
+  public func cancelAnotherTranscription(of id: UnsavedRecording.ID) {
+    store.cancelAnotherTranscription(of: id)
+  }
+
   public func labelling(of id: UnsavedRecording.ID) -> Labelling? { store.labelling(of: id) }
 
   @discardableResult
@@ -372,6 +386,7 @@ extension RecordingStore.Record where Details == UnsavedDetails {
       id: id, name: details.name, dateAdded: details.dateAdded, length: details.length,
       openingLine: openingLine, state: details.state, speakers: details.speakers,
       progress: progress, liveText: liveText, options: details.options,
-      hasSummary: hasSummary, summaryStage: summaryStage, isUnreadable: details.isUnreadable)
+      hasSummary: hasSummary, summaryStage: summaryStage, shownModel: details.shownModel,
+      anotherTranscription: anotherTranscription, isUnreadable: details.isUnreadable)
   }
 }
