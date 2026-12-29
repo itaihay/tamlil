@@ -7,7 +7,8 @@ struct TextRevisions: Sendable {
   var summary = 0
 }
 
-/// The Speakers of a Recording were to be named, and it has no Labelling that can be read.
+/// The Speakers of a Recording were to be named or merged, and it has no Labelling that can be
+/// read.
 private struct NoLabelling: Error {}
 
 /// A Transcription that is in the Line, or a Speaker Detection alone.
@@ -240,22 +241,22 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     return labelling(of: id)?.models == models
   }
 
-  /// Call the Speaker who is `voice` in `labelling` by the `name` that was typed, or by their
-  /// number if that is blank, in the Recording `id`, and return its Labelling as it is now.
+  /// Make a `change` to what the person says of the Speakers in `labelling`, in the Recording
+  /// `id`, and return its Labelling as it is now.
   ///
   /// It is `nil` if `labelling`, which the person was looking at, is not what was heard any more.
   /// Nothing is changed then, since the same voice may be somebody else by now.
   ///
   /// - Throws: When it could not be written. Nothing has changed then.
-  func nameSpeaker(
-    _ voice: Int, as name: String, in labelling: Labelling, of id: UUID
+  func change(
+    _ labelling: Labelling, of id: UUID, _ change: (inout Labelling) -> Void
   ) throws -> Labelling? {
     guard
       let transcriptModel = transcriptModel(of: id), let saved = self.labelling(of: id)
     else { throw NoLabelling() }
     guard saved.isSameDetection(as: labelling) else { return nil }
     var changed = saved
-    changed.name(voice, name)
+    change(&changed)
     if changed != saved { try files.write(changed, ofTranscriptBy: transcriptModel, of: id) }
     return changed
   }
@@ -542,8 +543,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Save `labelling` for the Transcript that `transcriptModel` made of the Recording `id`, in
   /// place of what the same speaker models heard before.
   ///
-  /// The names given to that stay if the same was heard, as when the app was closed right after
-  /// it was saved. Otherwise a voice may be somebody else now, and a wrong name is worse than none.
+  /// The names given to that and its Merges stay if the same was heard, as when the app was closed
+  /// right after it was saved. Otherwise a voice may be somebody else now, and a wrong name or
+  /// Merge is worse than none.
   private func keep(
     _ labelling: Labelling, ofTranscriptBy transcriptModel: ModelID, of id: UUID
   ) throws {

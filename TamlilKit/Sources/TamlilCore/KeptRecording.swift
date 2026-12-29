@@ -159,6 +159,22 @@ public protocol RecordingKeeper: AnyObject {
     _ voice: Int, as name: String, in labelling: Labelling, of id: UUID
   ) throws -> Labelling?
 
+  /// Take the Speakers `one` and `other` of `labelling` for the same person on every line of the
+  /// Recording `id`, and return the Labelling as it is now, or `nil` as `nameSpeaker` does.
+  ///
+  /// - Throws: When it could not be saved. Nothing has changed then.
+  @discardableResult
+  func mergeSpeakers(
+    _ one: Speaker, _ other: Speaker, in labelling: Labelling, of id: UUID
+  ) throws -> Labelling?
+
+  /// Take `voice` of `labelling` out of its Merge, for it to be the Speaker it was before, and
+  /// return the Labelling of the Recording `id` as it is now, or `nil` as `nameSpeaker` does.
+  ///
+  /// - Throws: When it could not be saved. Nothing has changed then.
+  @discardableResult
+  func separateSpeaker(_ voice: Int, in labelling: Labelling, of id: UUID) throws -> Labelling?
+
   /// Show the Transcript of the Recording `id` with or without timestamps from now on.
   func includeTimestamps(_ included: Bool, in id: UUID)
 

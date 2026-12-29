@@ -43,18 +43,36 @@ extension Transcript {
   /// as they were saved, which is how labels are hidden.
   ///
   /// Speakers are numbered by the first line each has, so one who is only heard while others talk
-  /// takes no number.
+  /// takes no number. The numbers are those from before any Merge, for a Merge to change nobody
+  /// else's.
   public func lines(labelledBy labelling: Labelling? = nil) -> [SpokenLine] {
     guard let labelling else {
       return segments.map { SpokenLine(start: $0.start, text: $0.text) }
     }
-    let conversation = Conversation(labelling.turns)
+    var parts = segments.flatMap(Conversation(labelling.turns).parts)
     var numbers: [Int: Int] = [:]
-    return segments.flatMap(conversation.parts).map { part in
+    func number(of voice: Int) -> Int {
+      let number = numbers[voice, default: numbers.count + 1]
+      numbers[voice] = number
+      return number
+    }
+    for case let voice? in parts.map(\.voice) { _ = number(of: voice) }
+
+    if !labelling.merges.isEmpty {
+      // Worked out anew as if one voice had been heard, since who has the word and where a line
+      // ends goes by that.
+      var leads: [Int: Int] = [:]
+      for merge in labelling.merges {
+        let lead = merge.voices.min {
+          (numbers[$0] ?? .max, $0) < (numbers[$1] ?? .max, $1)
+        }
+        for voice in merge.voices { leads[voice] = lead }
+      }
+      parts = segments.flatMap(Conversation(labelling.turns, leads: leads).parts)
+    }
+    return parts.map { part in
       let speaker = part.voice.map { voice in
-        let number = numbers[voice, default: numbers.count + 1]
-        numbers[voice] = number
-        return Speaker(voice: voice, number: number, name: labelling.names[voice])
+        Speaker(voice: voice, number: number(of: voice), name: labelling.name(of: voice))
       }
       return SpokenLine(
         start: part.start, speaker: speaker,
@@ -70,7 +88,8 @@ public struct ListedSpeaker: Identifiable, Equatable, Sendable {
   /// The longest line they have, by which the person can tell who they are.
   public let sample: String
 
-  /// The voice of the Speaker, which stays the same whatever they are called.
+  /// The voice of the Speaker, which stays the same whatever they are called. When two are merged
+  /// it is that of the one with the lower number.
   public var id: Int { speaker.voice }
 }
 
