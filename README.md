@@ -433,7 +433,11 @@ Dismissing the Recording stops its Summary, and nothing of it is kept.
 
 If the model can't be loaded, for instance because the phone is short of memory, Tamlil says
 so and the Entry stays as it was. While Tamlil is in the background, iOS does not let it use
-the graphics processor, so a Summary goes on more slowly there.
+the graphics processor, so a Summary goes on more slowly there. On the processor Tamlil reads
+the text a Batch at a time, beginning with a small Batch and asking for more of a phone that
+proves quicker, so that a quick phone reads a long Transcript in far fewer Batches and a slow
+one is given small ones again ([ADR
+0009](docs/adr/0009-read-a-summary-in-batches-that-fit-the-phone.md)).
 
 The model for Summaries, Gemma 4 E4B, is 4.2 GB and not part of the app ([ADR
 0007](docs/adr/0007-download-the-summary-model.md)). [Settings](#settings) has a smaller one

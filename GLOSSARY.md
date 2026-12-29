@@ -24,6 +24,10 @@ _Avoid_: Queue, job list
 A fixed-length slice of decoded audio taken from a recording in order, existing only to bound how much audio is held at once.
 _Avoid_: Chunk, piece, buffer
 
+**Batch**:
+As much of a text as a summary model is given to read at one time, taken in order, existing only to bound how long one reading takes and the wait for progress or a cancellation. On the processor its size is grown to suit the phone.
+_Avoid_: Chunk, piece, window
+
 **Segment**:
 A span of speech within a recording that has a start time and an end time and carries its own text.
 _Avoid_: Chunk, line, cue

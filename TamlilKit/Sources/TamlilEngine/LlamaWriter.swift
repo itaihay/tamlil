@@ -10,7 +10,8 @@ import TamlilCore
 /// It runs on the GPU for as long as the system allows. An iPhone refuses that to an app in the
 /// background, where a Summary goes on and where the Action does all its work, so the model
 /// then carries on from the same word on the CPU, which is slower. The next text is read on the
-/// GPU again if the app is back by then.
+/// GPU again if the app is back by then. On the CPU a `ReadingPace` decides how large a Batch
+/// of the text to read at a time, since how long a Batch takes is only learned by reading one.
 public actor LlamaWriter: SummaryWriter {
   /// Why nothing could be written, where the person is told no more than that.
   fileprivate enum EngineError: Error {
@@ -31,6 +32,11 @@ public actor LlamaWriter: SummaryWriter {
   private let file: URL
   private let mayUseGPU: @MainActor @Sendable () -> Bool
   private var loaded: LoadedModel?
+
+  /// How large a Batch to read on the CPU. It is kept between texts, so that the parts of a
+  /// long Transcript are not each read slowly at first while the phone's speed is learned
+  /// again.
+  private var pace = ReadingPace(upTo: LoadedModel.batch)
 
   /// Write by `templates` with the model in `file`, which `model` identifies. `mayUseGPU` tells
   /// whether the app is where the system lets it use the GPU.
@@ -104,9 +110,13 @@ public actor LlamaWriter: SummaryWriter {
     // A batch at a time, to tell how far it is and to stop soon after being cancelled.
     while read < tokens.count {
       try Task.checkCancellation()
-      let most = model.usesGPU ? LoadedModel.batch : LoadedModel.batchOnCPU
+      let most = model.usesGPU ? LoadedModel.batch : pace.next
       let batch = Array(tokens[read..<min(read + most, tokens.count)])
+      let started = ContinuousClock.now
       try model.decode(batch)
+      // Only on the GPU is a Batch of any size quick enough that its size need not be learned,
+      // and there the model's own room is the only limit.
+      if !model.usesGPU { pace.measure(batch.count, took: ContinuousClock.now - started) }
       read += batch.count
       report(
         WriterUpdate(fractionRead: Double(read) / Double(tokens.count), text: written.text))
@@ -151,13 +161,10 @@ private struct Written {
 
 /// Hold a model in memory, with the room for one text.
 private final class LoadedModel {
-  /// The most tokens that are read in one go.
+  /// The largest Batch the model is loaded to take at once. On the CPU `ReadingPace` chooses
+  /// how much of it to use, since there a whole Batch may outlast the background task
+  /// (#102, #155).
   static let batch = 512
-
-  /// The most on the CPU, which is so slow on an iPhone that it did not get through a whole
-  /// batch in the half minute after which iOS ends a background task that shows no progress
-  /// (#102).
-  static let batchOnCPU = 32
 
   /// Whether it runs on the GPU, as far as it was asked to.
   let usesGPU: Bool
