@@ -56,17 +56,24 @@ struct EntryDetails: RecordingDetails {
 
   var speakers: SpeakerState?
 
+  /// How many Speakers there are to be at most, or `nil` for Automatic.
+  ///
+  /// It did not raise the format: an earlier version of Tamlil can do without it, and detects as
+  /// many as it finds.
+  var speakerLimit: Int?
+
   /// The options in the form the rest of the app knows them.
   var options: TranscriptionOptions {
     get {
       TranscriptionOptions(
         includesTimestamps: includesTimestamps ?? true, detectsSpeakers: detectsSpeakers ?? false,
-        includesSpeakers: includesSpeakers ?? true)
+        includesSpeakers: includesSpeakers ?? true, speakerLimit: speakerLimit)
     }
     set {
       includesTimestamps = newValue.includesTimestamps
       detectsSpeakers = newValue.detectsSpeakers
       includesSpeakers = newValue.includesSpeakers
+      speakerLimit = newValue.speakerLimit
     }
   }
 }

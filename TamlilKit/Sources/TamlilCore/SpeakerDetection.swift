@@ -42,7 +42,7 @@ public enum SpeakerState: String, Codable, Sendable {
   /// more.
   public var isUnderway: Bool { self == .waiting || self == .detecting }
 
-  /// Whether it ended without a Labelling, and so can be asked for again.
+  /// Whether it ended without a new Labelling, and so can be asked for again.
   var canBeTriedAgain: Bool {
     switch self {
     case .failed, .cancelled, .interrupted: true

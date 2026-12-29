@@ -200,6 +200,24 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     store.detectSpeakers(of: id)
   }
 
+  /// Detect the Speakers of the Entry `id` again, at the end of the Line, for there to be `limit`
+  /// of them at most, one of `Labelling.speakerLimits`.
+  ///
+  /// It is for a Labelling from before it was kept what each voice sounds like, whose number can't
+  /// be changed otherwise. That one stays until the new one is saved, and for good if there is
+  /// none. Then the names go to whoever says most of the same, and the Merges are gone. If it does
+  /// not come about, `detectSpeakers(of:)` tries again with the same number.
+  ///
+  /// Nothing happens unless `Entry.canDetectSpeakersAgain`, or if there is no such Labelling. Call
+  /// it from the foreground, for it to go on in the background.
+  public func detectSpeakersAgain(of id: Entry.ID, atMost limit: Int) {
+    guard Labelling.speakerLimits.contains(limit),
+      record(id)?.entry.canDetectSpeakersAgain == true,
+      store.labelling(of: id)?.canLimitSpeakers == false
+    else { return }
+    store.detectSpeakers(of: id, atMost: limit)
+  }
+
   /// Give the Entry `id` the name `name`, without any space or line breaks
   /// around it, and return whether that was saved.
   ///

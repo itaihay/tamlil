@@ -260,7 +260,8 @@ private struct SavedTranscript: View {
                 labelling: labelling, speakers: speakers, detected: detectedSpeakers,
                 voiceSamples: VoiceSamplePlayer(
                   player: player, recording: open.playable, file: audio),
-                failure: speakerFailure, changes: speakerChanges
+                failure: speakerFailure, changes: speakerChanges,
+                anotherDetection: anotherDetection
               ) {
                 isShowingSpeakers = false
               }
@@ -420,6 +421,17 @@ private struct SavedTranscript: View {
           try open.keeper.limitSpeakers(to: limit, in: labelling, of: open.id)
         }
       })
+  }
+
+  /// What the list of Speakers asks for where their number can't be changed at once. A Recording
+  /// that isn't saved has none, since its Speakers can't be detected later.
+  private var anotherDetection: AnotherDetection? {
+    open.entry.map { entry in
+      AnotherDetection(
+        speakers: entry.speakers, progress: entry.progress, limit: entry.options.speakerLimit,
+        detect: entry.canDetectSpeakersAgain
+          ? { library.detectSpeakersAgain(of: entry.id, atMost: $0) } : nil)
+    }
   }
 
   /// Show the lines as they are after `change`, and return the Labelling there is now. It is `nil`
