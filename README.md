@@ -175,8 +175,9 @@ Two Speakers can have the same name and stay two. The list shows the number besi
 them apart. Names are kept with the Transcript they were given in, also while the labels are
 hidden, and mean nothing in any other. A Recording that was [shared](#sharing-a-recording-to-tamlil)
 has the same list, and its names are saved with it, or gone once it is dismissed. A name is not
-found by a search, since nobody said it, and is not used in a Summary. If a name can't be saved,
-for want of space, Tamlil says so and everyone is called what they were.
+found by a search, since nobody said it. A new [Summary](#summaries) uses it while the labels are
+shown. If a name can't be saved, for want of space, Tamlil says so and everyone is called what they
+were.
 
 #### Hearing the Speakers
 
@@ -419,6 +420,13 @@ the bar beside **Copy** and **Share**. Tamlil asks first, and you can say in a f
 the Recording was, which helps it to get names and terms right. A percentage and a
 bar show how far it is, and the Summary appears once all of it is written, from its top.
 **Cancel Summary** stops it.
+
+While the [Speakers](#speakers) are shown, the Summary is made from the text with their names, or
+their numbers, so that it can say who decided or promised something. If one of them has only a
+number, the question also offers **Name Speakers…**. That opens [the list of
+them](#naming-the-speakers) and starts nothing: tap **Summary** again when you are done. With the
+Speakers hidden, or never detected, the Summary is made from the text alone. If you name or merge
+Speakers later, a Summary you have stays as it is until you tap **Summarize Again**.
 
 You can close the sheet meanwhile, or leave the app: a Summary waits its turn and is made
 in the background as a Transcription is, and its Entry says so in the list. One that is

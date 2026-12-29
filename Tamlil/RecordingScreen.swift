@@ -224,6 +224,12 @@ private struct SavedTranscript: View {
   @State private var isShowingSummary = false
   @State private var isShowingSpeakers = false
 
+  /// Whether the Summary is closing for the list of Speakers to take its place.
+  @State private var isNamingBeforeSummary = false
+
+  /// What the person has written of the Recording for a Summary they did not ask for yet.
+  @State private var summaryDescription = ""
+
   /// Whether the list of Speakers is out of the way, for the page to say something itself.
   @State private var isSpeakersSheetGone = true
 
@@ -240,8 +246,13 @@ private struct SavedTranscript: View {
     Group {
       if let transcript {
         view(of: transcript)
-          .sheet(isPresented: $isShowingSummary) {
-            SummarySheet(source: open, words: writtenWords) { isShowingSummary = false }
+          .sheet(isPresented: $isShowingSummary, onDismiss: leaveSummary) {
+            SummarySheet(
+              source: open, words: writtenWords, description: $summaryDescription,
+              nameSpeakers: lines.hasUnnamedSpeaker ? { nameSpeakersBeforeSummary() } : nil
+            ) {
+              isShowingSummary = false
+            }
           }
           .sheet(isPresented: $isShowingSpeakers, onDismiss: { isSpeakersSheetGone = true }) {
             if let labelling {
@@ -353,8 +364,26 @@ private struct SavedTranscript: View {
   }
 
   private func closeSheets() {
+    isNamingBeforeSummary = false
     isShowingSummary = false
     isShowingSpeakers = false
+  }
+
+  /// Close the question about the Summary, for the Speakers to be named. Nothing is asked for: the
+  /// person opens the Summary again once they are done.
+  private func nameSpeakersBeforeSummary() {
+    isNamingBeforeSummary = true
+    isShowingSummary = false
+  }
+
+  /// Show the Speakers if the Summary was closed for that, which has to be gone first.
+  private func leaveSummary() {
+    if isNamingBeforeSummary {
+      isNamingBeforeSummary = false
+      showSpeakers()
+    } else {
+      summaryDescription = ""
+    }
   }
 
   private func showSpeakers() {

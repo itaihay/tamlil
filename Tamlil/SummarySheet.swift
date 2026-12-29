@@ -15,11 +15,16 @@ struct SummarySheet: View {
   /// The words to highlight in the Summary, if a search found them there.
   var words: SearchWords?
 
+  /// What the person writes of the Recording, for a Summary that is yet to be made. It is kept by
+  /// the page, for it to be there again once they have named the Speakers.
+  @Binding var description: String
+
+  /// What closes the sheet and has the Speakers named, or `nil` if none that is shown goes by a
+  /// number.
+  let nameSpeakers: (() -> Void)?
+
   /// Called when the person is done, or backs out.
   let close: () -> Void
-
-  /// What the person writes of the Recording, for a Summary that is yet to be made.
-  @State private var description = ""
 
   /// Whether the person is asked about making the Summary again.
   @State private var isAskingAgain = false
@@ -71,7 +76,8 @@ struct SummarySheet: View {
         if !stage.isUnderway {
           ToolbarItem(placement: .topBarLeading) {
             Button("Summarize Again", systemImage: "arrow.clockwise") {
-              description = summary.description ?? ""
+              // Unless they wrote another before they went to name the Speakers.
+              if description.isEmpty { description = summary.description ?? "" }
               isAskingAgain = true
             }
           }
@@ -104,15 +110,29 @@ struct SummarySheet: View {
 
   /// Go back to the Summary there is, or close the sheet without one.
   private func backOut() {
-    if isAskingAgain { isAskingAgain = false } else { close() }
+    if isAskingAgain {
+      isAskingAgain = false
+      description = ""
+    } else {
+      close()
+    }
   }
 
-  /// Ask whether to summarize the Recording, and what it was.
+  /// Ask whether to summarize the Recording, and what it was, and offer to name its Speakers first.
   private var question: some View {
     Form {
       if !isAskingAgain, case .ended(let failure) = stage {
         Section { FailureLabel(failure: failure) }
           .sheetCells()
+      }
+      if let nameSpeakers {
+        Section {
+          Button("Name Speakers…", systemImage: "person.2", action: nameSpeakers)
+        } footer: {
+          Text("Some speakers have only a number. Name them first for the summary to use names.")
+            .foregroundStyle(Theme.ink2)
+        }
+        .sheetCells()
       }
       Section {
         TextField(

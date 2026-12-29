@@ -653,6 +653,9 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
   /// Make a Summary of the Recording `id` from its Transcript, at the end of the Line, helped
   /// by what the person wrote of it in `description`, if anything.
   ///
+  /// It is made from the text as it is shown now: with its Speakers, by the names and Merges they
+  /// have, or without them if they are hidden. What is changed about them later does not reach it.
+  ///
   /// Nothing happens if there is no speech to summarize or nothing to write with, or if a
   /// Summary of it is being made already.
   func summarize(_ id: UUID, description: String?) {
@@ -660,8 +663,10 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
       record.details.state == .finished, record.openingLine != nil,
       let writer = writer(), let transcript = transcript(of: id)
     else { return }
+    let labelling = record.details.options.includesSpeakers ? labelling(of: id) : nil
     let request = SummaryRequest(
-      summarizing: transcript, by: writer.templates.summary, description: description)
+      summarizing: transcript.lines(labelledBy: labelling), by: writer.templates.summary,
+      description: description)
     let work = line.summarize(request, with: writer, .atEnd, for: .screen)
     update(id) { $0.summaryStage = .waiting }
     follow(work, for: request, by: writer.model, of: id)
