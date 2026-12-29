@@ -394,6 +394,8 @@ extension RecordingStore.Record where Details == UnsavedDetails {
       openingLine: openingLine, state: details.state, speakers: details.speakers,
       progress: progress, liveText: liveText, options: details.options,
       hasSummary: hasSummary, summaryStage: summaryStage, shownModel: details.shownModel,
-      anotherTranscription: anotherTranscription, isUnreadable: details.isUnreadable)
+      anotherTranscription: anotherTranscription,
+      anotherTranscriptCount: anotherTranscriptCount, tags: tags,
+      isUnreadable: details.isUnreadable)
   }
 }

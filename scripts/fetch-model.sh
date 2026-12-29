@@ -8,6 +8,9 @@
 # only moved into place once its SHA-256 matches the value recorded below.
 # A file that is already in place and matches is left alone, so the script
 # is cheap to run again.
+#
+# The engine cannot read the speech model's vocabulary as it is published, so that is written out
+# as text here, which takes nothing but the python3 of Xcode's command line tools.
 
 set -euo pipefail
 
@@ -45,6 +48,10 @@ d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d  speaker-segmen
 14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba  speaker-segmentation-LICENSE.txt  ${SEGMENTATION}/LICENSE
 6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  speaker-embedding.onnx  ${EMBEDDING}/wespeaker_en_voxceleb_resnet34.onnx"
 
+# The vocabulary as it is published, and as the engine reads it.
+readonly VOCABULARY="80e625d3648f13e67fdd804158feefaed432a89ed5107218a3af6ec7c4c129f0  bpe.model  ${HUB}/${REPOSITORY}/resolve/${REVISION}/bpe.model"
+readonly VOCABULARY_TEXT_SHA="9e6534080d66310a383c77dde1fa26e04c1c53162a7de734b559181a1d4a422e"
+
 # Reduce a file to the one value that the list above is compared against.
 sha256_of() {
   shasum -a 256 "$1" | cut -d ' ' -f 1
@@ -55,25 +62,93 @@ mkdir -p "${DESTINATION}"
 # An interrupted or refused download must not linger beside the model files.
 trap 'rm -f "${DESTINATION}"/*.partial' EXIT
 
-while read -r expected name address; do
-  target="${DESTINATION}/${name}"
-  if [[ -f "${target}" && "$(sha256_of "${target}")" == "${expected}" ]]; then
-    echo "${name}: already present"
-    continue
-  fi
+# Whether the file $1 is there with the SHA-256 $2.
+is_present() {
+  [[ -f "$1" && "$(sha256_of "$1")" == "$2" ]]
+}
 
-  partial="${target}.partial"
-  echo "${name}: downloading"
-  curl --fail --location --silent --show-error --retry 3 --output "${partial}" "${address}"
-
-  actual="$(sha256_of "${partial}")"
-  if [[ "${actual}" != "${expected}" ]]; then
-    echo "error: checksum mismatch for ${name}" >&2
-    echo "  expected ${expected}" >&2
+# Stop unless the file $1, which is to be called $2, has the SHA-256 $3.
+check() {
+  local actual
+  actual="$(sha256_of "$1")"
+  if [[ "${actual}" != "$3" ]]; then
+    echo "error: checksum mismatch for $2" >&2
+    echo "  expected $3" >&2
     echo "  actual   ${actual}" >&2
     exit 1
   fi
-  mv "${partial}" "${target}"
+}
+
+# Download the file called $1 from the address $2 to $3, and check that its SHA-256 is $4.
+download() {
+  echo "$1: downloading"
+  curl --fail --location --silent --show-error --retry 3 --output "$3" "$2"
+  check "$3" "$1" "$4"
+}
+
+while read -r expected name address; do
+  target="${DESTINATION}/${name}"
+  if is_present "${target}" "${expected}"; then
+    echo "${name}: already present"
+    continue
+  fi
+  download "${name}" "${address}" "${target}.partial" "${expected}"
+  mv "${target}.partial" "${target}"
 done <<< "${FILES}"
+
+# Write each piece in the vocabulary $1 on a line of its own, with how likely it is.
+#
+# The file is a protocol buffer: field 1 is one piece, in which field 1 is its text and field 2
+# its score.
+write_vocabulary() {
+  python3 - "$1" << 'PYTHON'
+import struct
+import sys
+
+
+def fields(data):
+    at = 0
+
+    def number():
+        nonlocal at
+        value = shift = 0
+        while True:
+            byte = data[at]
+            at += 1
+            value |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return value
+
+    while at < len(data):
+        key = number()
+        kind = key & 7
+        if kind == 0:
+            yield key >> 3, number()
+            continue
+        size = {1: 8, 5: 4}.get(kind) or number()
+        yield key >> 3, data[at:at + size]
+        at += size
+
+
+with open(sys.argv[1], "rb") as file:
+    for field, piece in fields(file.read()):
+        if field == 1:
+            parts = dict(fields(piece))
+            (score,) = struct.unpack("<f", parts.get(2, bytes(4)))
+            sys.stdout.buffer.write(parts[1] + f"\t{score}\n".encode())
+PYTHON
+}
+
+vocabulary="${DESTINATION}/bpe.vocab"
+if is_present "${vocabulary}" "${VOCABULARY_TEXT_SHA}"; then
+  echo "bpe.vocab: already present"
+else
+  read -r expected name address <<< "${VOCABULARY}"
+  download "${name}" "${address}" "${DESTINATION}/${name}.partial" "${expected}"
+  write_vocabulary "${DESTINATION}/${name}.partial" > "${vocabulary}.partial"
+  check "${vocabulary}.partial" "bpe.vocab" "${VOCABULARY_TEXT_SHA}"
+  mv "${vocabulary}.partial" "${vocabulary}"
+fi
 
 echo "The models are in ${DESTINATION}"

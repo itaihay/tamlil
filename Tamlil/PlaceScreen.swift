@@ -55,10 +55,11 @@ enum LibraryRequest {
   case rename(LibraryContent)
   case delete(LibraryContent)
   case move(LibraryContent)
-  /// Put Tags on this Entry or take them off.
-  case tag(Entry.ID)
-  /// Change this Tag on every Entry.
+  /// Put Tags on this Recording, saved or not, or take them off.
+  case tag(UUID)
+  /// Change this Tag everywhere.
   case renameTag(Tag)
+  case editWords(Tag)
   case removeTag(Tag)
   /// Dismiss this Unsaved Recording.
   case dismiss(UnsavedRecording.ID)
@@ -316,8 +317,13 @@ struct PlaceScreen<Controls: View>: View {
         advice: searchScope.nothingFoundAdvice)
     } else if !picked.isEmpty {
       return EmptyPage(
-        title: "No recording has all of these tags", symbol: "tag",
-        advice: "Tap a picked tag above to drop it.")
+        title: picked.count == 1
+          ? "No recording has this tag" : "No recording has all of these tags",
+        symbol: "tag", advice: "Tap a picked tag above to drop it.")
+    } else if place == nil {
+      return EmptyPage(
+        title: "No recordings yet", symbol: "waveform",
+        advice: "To add one, tap Add below, then Add File.")
     } else {
       return EmptyPage(
         title: "This folder is empty", symbol: "folder",
@@ -477,7 +483,7 @@ struct PlaceScreen<Controls: View>: View {
     let isRunning = entry.isRunning && !isSelecting
     return row(of: .entry(entry.id), opening: .recording(entry.id, openingWords: openingWords)) {
       RecordingRow(
-        recording: entry, tags: entry.tags, nameRanges: nameRanges, folderName: folderName,
+        recording: entry, nameRanges: nameRanges, folderName: folderName,
         now: now, isOnWash: isHighlighted || isRunning)
     }
     .onBand(progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
@@ -499,6 +505,7 @@ struct PlaceScreen<Controls: View>: View {
               .tint(Theme.dangerFill)
           }
           .contextMenu {
+            Button("Tags", systemImage: "tag") { ask(.tag(recording.id)) }
             Button("Dismiss", systemImage: "trash", role: .destructive) {
               ask(.dismiss(recording.id))
             }
@@ -620,6 +627,7 @@ private struct MoreMenu: View, Equatable {
       }
       if let tag {
         Button("Rename Tag", systemImage: "pencil") { ask(.renameTag(tag)) }
+        Button("Edit Tag Words", systemImage: "text.badge.plus") { ask(.editWords(tag)) }
         Button("Remove Tag", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
       }
       Button("Settings", systemImage: "gearshape") { ask(.settings) }

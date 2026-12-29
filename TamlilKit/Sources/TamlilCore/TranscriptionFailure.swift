@@ -13,12 +13,16 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
   /// The speech model could not be loaded, so nothing can be transcribed.
   case modelUnavailable
 
-  /// The larger speech model could not be loaded, or stopped working, as when there is too
-  /// little memory for it.
+  /// The larger speech model, or what words of Tags need of the other, could not be loaded or
+  /// stopped working, as when there is too little memory for it.
   case modelFailed
 
   /// Another Transcript of a Recording that has one could not be written to disk.
   case notSaved
+
+  /// No words were recognized in a Recording that has a Transcript with words in it, which is
+  /// kept.
+  case nothingHeard
 
   /// The sentence shown to the person for this failure.
   public var message: String {
@@ -29,6 +33,7 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
     // that a model that will not load reads the same wherever it is met.
     case .modelUnavailable: ModelStatus.failed.message
     case .notSaved: "The transcript couldn't be saved. Check that there is enough free space."
+    case .nothingHeard: "No speech was found this time, so the transcript stayed as it was."
     case .modelFailed:
       "The speech model stopped working. Try again, or choose the other model in Settings."
     }

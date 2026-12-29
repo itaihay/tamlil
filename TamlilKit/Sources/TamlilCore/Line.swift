@@ -41,14 +41,16 @@ public enum LineAudience: Sendable {
 public final class Line<R: Recognizer & Sendable> {
   /// A piece of work that is waiting, with what it is to be made of.
   private enum Item {
-    /// `knowing` is its Transcript, if only its Speakers are to be detected.
+    /// `knowing` is its Transcript, if only its Speakers are to be detected. `helpedBy` is asked
+    /// for the words that help it once its turn has come.
     case transcription(
-      Transcription, of: URL, knowing: Transcript?, speakers: SpeakerRequest)
+      Transcription, of: URL, knowing: Transcript?, speakers: SpeakerRequest,
+      helpedBy: @MainActor () -> [String])
     case summary(SummaryWork, of: SummaryRequest, by: any SummaryWriter)
 
     @MainActor var hasEnded: Bool {
       switch self {
-      case .transcription(let work, _, _, _): work.hasEnded
+      case .transcription(let work, _, _, _, _): work.hasEnded
       case .summary(let work, _, _): work.hasEnded
       }
     }
@@ -56,7 +58,7 @@ public final class Line<R: Recognizer & Sendable> {
     /// The model that does it or, where only Speakers are detected, that made the text.
     @MainActor var model: ModelID {
       switch self {
-      case .transcription(let work, _, _, _): work.model
+      case .transcription(let work, _, _, _, _): work.model
       case .summary(let work, _, _): work.model
       }
     }
@@ -69,7 +71,7 @@ public final class Line<R: Recognizer & Sendable> {
     /// Whether Speakers are to be detected in it.
     var detectsSpeakers: Bool {
       switch self {
-      case .transcription(_, _, _, let speakers): speakers.isOn
+      case .transcription(_, _, _, let speakers, _): speakers.isOn
       case .summary: false
       }
     }
@@ -77,21 +79,21 @@ public final class Line<R: Recognizer & Sendable> {
     /// Whether there is text to be recognized in it.
     var needsSpeechModel: Bool {
       switch self {
-      case .transcription(_, _, let transcript, _): transcript == nil
+      case .transcription(_, _, let transcript, _, _): transcript == nil
       case .summary: false
       }
     }
 
     @MainActor func waitBehindAnother() {
       switch self {
-      case .transcription(let work, _, _, _): work.waitBehindAnother()
+      case .transcription(let work, _, _, _, _): work.waitBehindAnother()
       case .summary(let work, _, _): work.waitBehindAnother()
       }
     }
 
     @MainActor func wait(behind fraction: Double) {
       switch self {
-      case .transcription(let work, _, _, _): work.wait(behind: fraction)
+      case .transcription(let work, _, _, _, _): work.wait(behind: fraction)
       case .summary(let work, _, _): work.wait(behind: fraction)
       }
     }
@@ -162,7 +164,7 @@ public final class Line<R: Recognizer & Sendable> {
   /// has come.
   func aheadCount(of transcription: Transcription) -> Int {
     let index = waiting.firstIndex { item in
-      if case .transcription(let work, _, _, _) = item { work === transcription } else { false }
+      if case .transcription(let work, _, _, _, _) = item { work === transcription } else { false }
     }
     guard let index else { return 0 }
     return waiting[..<index].count { !$0.hasEnded } + runningCount
@@ -195,17 +197,22 @@ public final class Line<R: Recognizer & Sendable> {
   /// With `transcript`, which `model` made of the Recording before and which has the times of its
   /// words, no text is recognized, and detecting the Speakers is all there is to it.
   ///
+  /// `words` is asked for the words that help it when it begins, and not before, for those that are
+  /// chosen while it waits to count.
+  ///
   /// Call it from the foreground if it is for a screen, because the system accepts
   /// no request for a background task otherwise. No update of one for a shortcut carries
   /// any text.
   public func transcribe(
     _ recording: URL, _ position: LinePosition, for audience: LineAudience,
     with model: ModelID? = nil, speakers: SpeakerRequest = SpeakerRequest(),
-    knowing transcript: Transcript? = nil
+    knowing transcript: Transcript? = nil,
+    helpedBy words: @escaping @MainActor () -> [String] = { [] }
   ) -> Transcription {
     let work = Transcription(for: audience, by: model ?? currentModel())
     put(
-      .transcription(work, of: recording, knowing: transcript, speakers: speakers), position)
+      .transcription(
+        work, of: recording, knowing: transcript, speakers: speakers, helpedBy: words), position)
     carry(work)
     return work
   }
@@ -255,7 +262,7 @@ public final class Line<R: Recognizer & Sendable> {
     defer { worker = nil }
     let loaded = LoadedTranscriber<R>()
     while let first = waiting.first {
-      if case .transcription(let work, _, _, _) = first, first.needsSpeechModel,
+      if case .transcription(let work, _, _, _, _) = first, first.needsSpeechModel,
         loaded.model != work.model, !work.hasEnded
       {
         // Let go first, or both would be in memory.
@@ -273,8 +280,10 @@ public final class Line<R: Recognizer & Sendable> {
       running = first
       for item in waiting { item.waitBehindAnother() }
       switch first {
-      case .transcription(let work, let recording, let transcript, let speakers):
-        await run(work, of: recording, knowing: transcript, speakers: speakers, with: loaded)
+      case .transcription(let work, let recording, let transcript, let speakers, let words):
+        await run(
+          work, of: recording, knowing: transcript, speakers: speakers, helpedBy: words(),
+          with: loaded)
         await releaseSpeakerModels()
       case .summary(let work, let request, let writer):
         loaded.letGo()
@@ -317,7 +326,7 @@ public final class Line<R: Recognizer & Sendable> {
   private func failTranscriptions(by model: ModelID, as failure: TranscriptionFailure?) {
     var failed: [Transcription] = []
     waiting.removeAll { item in
-      guard item.needsSpeechModel, case .transcription(let work, _, _, _) = item,
+      guard item.needsSpeechModel, case .transcription(let work, _, _, _, _) = item,
         work.model == model
       else { return false }
       failed.append(work)
@@ -326,12 +335,13 @@ public final class Line<R: Recognizer & Sendable> {
     for work in failed { work.end(.failed(failure ?? .modelUnavailable)) }
   }
 
-  /// Recognize the text of `recording`, unless that is `known`, and then detect its Speakers, if
-  /// `speakers` asks for that. Only for text there has to be a transcriber in `loaded`. The speech
-  /// model is let go of before Speakers are detected, since a large one leaves too little memory.
+  /// Recognize the text of `recording`, helped by `words`, unless that is `known`, and then
+  /// detect its Speakers, if `speakers` asks for that. Only for text there has to be a transcriber
+  /// in `loaded`. The speech model is let go of before Speakers are detected, since a large one
+  /// leaves too little memory.
   private func run(
     _ work: Transcription, of recording: URL, knowing known: Transcript?,
-    speakers: SpeakerRequest, with loaded: LoadedTranscriber<R>
+    speakers: SpeakerRequest, helpedBy words: [String], with loaded: LoadedTranscriber<R>
   ) async {
     let audience = work.audience
     let detector = SpeakerDetector(engine: speakerEngine, stretchLength: stretchLength)
@@ -357,12 +367,12 @@ public final class Line<R: Recognizer & Sendable> {
         }
         switch audience {
         case .screen:
-          transcript = try await transcriber.transcribe(recording, following: { update in
-            reportText(update.fraction, update.text)
-          })
+          transcript = try await transcriber.transcribe(
+            recording, helpedBy: words,
+            following: { update in reportText(update.fraction, update.text) })
         case .shortcut:
           transcript = try await transcriber.transcribe(
-            recording, progress: { reportText($0, LiveText()) })
+            recording, helpedBy: words, progress: { reportText($0, LiveText()) })
         }
       }
       guard speakers.isOn, !transcript.segments.isEmpty else { return Transcribed(transcript) }

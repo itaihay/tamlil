@@ -26,6 +26,8 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
   /// the Speaker changes, as on the screen. If they can't be detected, the text is the same as
   /// without it, since it is worth having all the same.
   ///
+  /// It is helped by `words`, those of the Tags that the shortcut chose.
+  ///
   /// `report` is given the fraction that is done, from 0 to 1, throughout: while the Action waits
   /// its turn, for each Block that is recognized, while Speakers are detected, and when none of
   /// those has got further for a while. The Action's caller relays that to the system, which ends
@@ -36,10 +38,11 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
   ///   ended with.
   public func text(
     of recording: URL, includingTimestamps: Bool, detectingSpeakers: Bool = false,
+    helpedBy words: [String] = [],
     reporting report: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws -> String {
     switch await ending(
-      of: recording, detectingSpeakers: detectingSpeakers, reporting: report)
+      of: recording, detectingSpeakers: detectingSpeakers, helpedBy: words, reporting: report)
     {
     case .finished(let transcribed):
       guard case .found(let labelling) = transcribed.speakers else {
@@ -56,11 +59,12 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
 
   /// Put the Transcription in the Line, and follow it from the start.
   @MainActor private func ending(
-    of recording: URL, detectingSpeakers: Bool,
+    of recording: URL, detectingSpeakers: Bool, helpedBy words: [String],
     reporting report: @escaping @Sendable (Double) -> Void
   ) async -> TranscriptionEnding {
     await line.transcribe(
-      recording, .next, for: .shortcut, speakers: SpeakerRequest(isOn: detectingSpeakers)
+      recording, .next, for: .shortcut, speakers: SpeakerRequest(isOn: detectingSpeakers),
+      helpedBy: { words }
     )
     .ending(reporting: report, within: longestSilence)
   }

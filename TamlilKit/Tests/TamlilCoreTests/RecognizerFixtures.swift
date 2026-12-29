@@ -58,6 +58,11 @@ final class FakeRecognizer: Recognizer, Sendable {
   private let secondBlockGate = DispatchSemaphore(value: 0)
   private let noted = OSAllocatedUnfairLock<[RecognizerRequest]>(initialState: [])
 
+  private let helped = OSAllocatedUnfairLock<[[String]]>(initialState: [])
+
+  /// The words that each stream was helped by, in the order they were started.
+  var wordsOfStreams: [[String]] { helped.withLock { $0 } }
+
   /// Create a recognizer that will report having heard `script`, or what `speech` knows of
   /// the Recording, and until
   /// then the text of `liveScript`, one entry per Block accepted. Once those
@@ -90,8 +95,9 @@ final class FakeRecognizer: Recognizer, Sendable {
 
   /// Start one stream that reports to this recognizer, or fail to if this is
   /// the first and it is to fail.
-  func makeStream() throws -> FakeStream {
+  func makeStream(helpedBy words: [String]) throws -> FakeStream {
     note(.start)
+    helped.withLock { $0.append(words) }
     if failsFirstStream, requests.count(where: { $0 == .start }) == 1 { throw StreamFailure() }
     return FakeStream(recognizer: self)
   }

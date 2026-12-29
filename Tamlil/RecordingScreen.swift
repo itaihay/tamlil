@@ -28,12 +28,14 @@ struct RecordingScreen: View {
   /// Called when the person asks to rename the Entry.
   let onRename: (Entry) -> Void
 
-  /// Called when the person asks to put Tags on the Entry or take them off.
+  /// Called when the person asks to put Tags on the Recording or take them off.
   let onTag: () -> Void
 
   /// Called when the person asks to save the Unsaved Recording, or to dismiss it.
   let onSave: () -> Void
   let onDismiss: () -> Void
+
+  @Environment(SpeechModels.self) private var models
 
   /// Whether its Transcription was on this page before the Transcript was, which then opens
   /// at its top.
@@ -46,9 +48,8 @@ struct RecordingScreen: View {
       let audio = open.keeper.audio(of: id)
     {
       let recording = open.recording
-      let changes: RecordingHeading.Changes? = open.entry.map { entry in
-        RecordingHeading.Changes(rename: { onRename(entry) }, tag: onTag)
-      }
+      let changes = RecordingHeading.Changes(
+        rename: open.entry.map { entry in { onRename(entry) } }, tag: onTag)
       let detectSpeakers: (() -> Void)? =
         open.entry?.canDetectSpeakers == true ? { library.detectSpeakers(of: id) } : nil
 
@@ -73,20 +74,27 @@ struct RecordingScreen: View {
         }
       }
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          if let changes {
-            Menu("More", systemImage: "ellipsis") {
-              // What tapping the name offers, for when it is scrolled away.
-              ChangeButtons(changes: changes)
-              if let detectSpeakers {
-                Section {
-                  Button("Detect Speakers", systemImage: "person.2", action: detectSpeakers)
-                }
-              }
-            }
-          } else {
+        if !open.isSaved {
+          ToolbarItem(placement: .topBarTrailing) {
             Button("Dismiss", systemImage: "trash", action: onDismiss)
               .tint(Theme.danger)
+          }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("More", systemImage: "ellipsis") {
+            // What tapping the name offers, for when it is scrolled away.
+            ChangeButtons(changes: changes)
+            if recording.state == .finished {
+              Section {
+                if let detectSpeakers {
+                  Button("Detect Speakers", systemImage: "person.2", action: detectSpeakers)
+                }
+                Button("Transcribe Again", systemImage: "arrow.clockwise") {
+                  transcribeAgain(open)
+                }
+                .disabled(recording.isUnderway || recording.anotherTranscription.isUnderway)
+              }
+            }
           }
         }
       }
@@ -97,9 +105,19 @@ struct RecordingScreen: View {
   }
 }
 
+extension RecordingScreen {
+  /// Transcribe the `open` Recording again with the model whose Transcript is shown, for that to be
+  /// replaced, or with the chosen one if that model is not on the phone any more.
+  private func transcribeAgain(_ open: OpenRecording) {
+    let shown = open.recording.shownModel ?? open.keeper.versions(of: id).first?.model
+    let model = shown.flatMap { models.available.contains($0) ? $0 : nil } ?? models.current
+    open.keeper.transcribe(id, with: model)
+  }
+}
+
 extension OpenRecording {
   /// What the bar says until the name has been scrolled away. An Entry has nothing to add.
-  fileprivate var pageTitle: String { isSaved ? "" : "Unsaved Recording" }
+  fileprivate var pageTitle: String { isSaved ? "" : "Unsaved" }
 
   /// That it is not saved, which has to stay in sight.
   fileprivate var warning: String? { isSaved ? nil : "Not saved" }
@@ -126,15 +144,15 @@ private struct OpenHeading: View {
   let library: Library<SpeechModel>
   let open: OpenRecording
 
-  /// What can be changed about it, or `nil` if it has no Entry.
-  let changes: RecordingHeading.Changes?
+  /// What can be changed about it.
+  let changes: RecordingHeading.Changes
 
   /// When the date was last worded, which decides what today is.
   @State private var now = Date.now
 
   var body: some View {
     RecordingHeading(
-      name: open.recording.name, details: details, tags: open.entry?.tags ?? [],
+      name: open.recording.name, details: details, tags: open.recording.tags,
       changes: changes
     )
     .keepingToday($now)
@@ -171,7 +189,7 @@ struct SaveButton: View {
 }
 
 /// Show the page of a finished Recording: its Transcript, which is read from disk once and
-/// again when that of another speech model is to be shown, below
+/// again when another is to be shown, below
 /// what is known of the Recording, with its Summary a tap away, and a button that saves it if
 /// it is not saved.
 private struct SavedTranscript: View {
@@ -193,7 +211,7 @@ private struct SavedTranscript: View {
   /// Whether the Transcript opens at its top even while the Recording is playing.
   let opensAtTop: Bool
 
-  let changes: RecordingHeading.Changes?
+  let changes: RecordingHeading.Changes
 
   /// What Detect Speakers does, or `nil` if that is not offered.
   let detectSpeakers: (() -> Void)?
@@ -217,7 +235,7 @@ private struct SavedTranscript: View {
 
   @State private var isUnreadable = false
 
-  /// Whether the Transcript of another speech model has taken the place of the one that was
+  /// Whether another Transcript has taken the place of the one that was
   /// opened, whose words and place mean nothing in it.
   @State private var hasSwitched = false
 
@@ -324,9 +342,13 @@ private struct SavedTranscript: View {
       guard transcript == nil else { return }
       readTranscript()
     }
-    .onChange(of: open.recording.shownModel) {
+    .onChange(of: shown) { old, new in
       hasSwitched = true
       readTranscript()
+      // Nothing else tells VoiceOver, which is somewhere in the text.
+      if new.count != old.count {
+        AccessibilityNotification.Announcement("The new transcript is ready").post()
+      }
     }
     .onChange(of: open.recording.speakers) { _, speakers in
       // The person reads on undisturbed until it is over. By then it may be another text, if this
@@ -340,6 +362,17 @@ private struct SavedTranscript: View {
       }
     }
     .onChange(of: open.recording.options.includesSpeakers) { writeLines() }
+  }
+
+  /// What tells the Transcript that is shown from any other: the model that made it, and how often
+  /// another was made.
+  private struct Shown: Hashable {
+    let model: ModelID?
+    let count: Int
+  }
+
+  private var shown: Shown {
+    Shown(model: open.recording.shownModel, count: open.recording.anotherTranscriptCount)
   }
 
   /// Read the Transcript that is to be shown with who speaks in it, keeping the one that is shown
@@ -538,7 +571,7 @@ private struct SavedTranscript: View {
       }
     }
     // Its lines, a search and what was heard are of the text it was opened with.
-    .id(open.recording.shownModel)
+    .id(shown)
   }
 
   private var heading: some View {

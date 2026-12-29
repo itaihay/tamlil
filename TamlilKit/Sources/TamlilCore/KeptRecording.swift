@@ -44,6 +44,13 @@ public protocol KeptRecording: Identifiable, Sendable where ID == UUID {
   /// What is being done about another Transcript of it, once it has one.
   var anotherTranscription: AnotherTranscription { get }
 
+  /// How often another Transcript of it was saved since the app was opened. One by the same
+  /// model takes the place of the one before, and nothing else here tells of that.
+  var anotherTranscriptCount: Int { get }
+
+  /// The Tags the person put on it, in order.
+  var tags: [Tag] { get }
+
   /// What its page says in place of a Transcript, or `nil` once there is one.
   var standing: Standing? { get }
 
@@ -136,11 +143,12 @@ public protocol RecordingKeeper: AnyObject {
   /// Show the Transcript that `model` made of the Recording `id` from now on, if there is one.
   func show(_ model: ModelID, in id: UUID)
 
-  /// Transcribe the Recording `id`, which has a Transcript, with `model` as well, next in
-  /// turn. The new Transcript is shown once it is there, and until then nothing changes.
+  /// Transcribe the Recording `id`, which has a Transcript, again with `model`, next in
+  /// turn, helped by the words of its Tags. The new Transcript is shown once it is there, in
+  /// place of any that `model` made before, and until then nothing changes.
   func transcribe(_ id: UUID, with model: ModelID)
 
-  /// Stop transcribing the Recording `id` with another model, or skip its turn.
+  /// Stop transcribing the Recording `id` again, or skip its turn.
   func cancelAnotherTranscription(of id: UUID)
 
   /// Read the Labelling of the Transcript that `transcript(of:)` reads, or return `nil` if its

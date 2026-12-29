@@ -52,7 +52,9 @@ final class WhisperModel: Recognizer, @unchecked Sendable {
 
   deinit { bridge_free_voices(voices) }
 
-  func makeStream() -> WhisperStream { WhisperStream(model: self) }
+  /// Start recognizing one Recording. The `words` are left out: whisper.cpp takes a text that came
+  /// before and no list, and would go on in the manner of that.
+  func makeStream(helpedBy words: [String]) -> WhisperStream { WhisperStream(model: self) }
 
   /// Say where somebody speaks in `samples`, in seconds.
   fileprivate func speech(in samples: [Float]) throws -> [ClosedRange<TimeInterval>] {

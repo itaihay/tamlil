@@ -150,9 +150,10 @@ struct ReadingPage<Heading: View, UnderHeading: View, Content: View>: View {
 /// Show the name of an open Recording as the heading of its page, with what else is
 /// known of it below.
 struct RecordingHeading: View {
-  /// What a person can change about an Entry from its heading.
+  /// What a person can change about a Recording from its heading.
   struct Changes {
-    let rename: () -> Void
+    /// Give it another name, or `nil` if it is not saved, which has that of its file.
+    let rename: (() -> Void)?
 
     /// Put Tags on it or take them off.
     let tag: () -> Void
@@ -165,13 +166,12 @@ struct RecordingHeading: View {
 
   var tags: [Tag] = []
 
-  /// What tapping the name and the Tags does, or `nil` for a Recording that is not in
-  /// the Library. That one has no Tags either.
+  /// What tapping the name and the Tags does, or `nil` where nothing can be changed.
   var changes: Changes?
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
-      if let changes {
+      if let changes, changes.rename != nil {
         Menu {
           ChangeButtons(changes: changes)
         } label: {
@@ -213,17 +213,19 @@ struct RecordingHeading: View {
   }
 }
 
-/// Offer what can be changed about an Entry, in a menu.
+/// Offer what can be changed about a Recording, in a menu.
 struct ChangeButtons: View {
   let changes: RecordingHeading.Changes
 
   var body: some View {
-    Button("Rename", systemImage: "pencil", action: changes.rename)
+    if let rename = changes.rename {
+      Button("Rename", systemImage: "pencil", action: rename)
+    }
     Button("Tags", systemImage: "tag", action: changes.tag)
   }
 }
 
-/// Show the Tags of an open Entry, or where to add the first, as the button that opens
+/// Show the Tags of an open Recording, or where to add the first, as the button that opens
 /// their list.
 struct TagsButton: View {
   let tags: [Tag]

@@ -76,6 +76,7 @@ public struct Entry: KeptRecording, Equatable {
 
   public let shownModel: ModelID?
   public let anotherTranscription: AnotherTranscription
+  public let anotherTranscriptCount: Int
 
   public var standing: Standing? { state.standing }
 

@@ -7,7 +7,7 @@ struct TagBar: View {
   let tags: [Tag]
   @Binding var picked: Set<Tag.ID>
 
-  /// Called when the person asks to rename or remove a Tag.
+  /// Called when the person asks to change a Tag or its words, or to remove it.
   let ask: (LibraryRequest) -> Void
 
   var body: some View {
@@ -36,6 +36,7 @@ struct TagBar: View {
     let isPicked = picked.contains(tag.id)
     return Menu {
       Button("Rename", systemImage: "pencil") { ask(.renameTag(tag)) }
+      Button("Edit Words", systemImage: "text.badge.plus") { ask(.editWords(tag)) }
       Button("Remove", systemImage: "trash", role: .destructive) { ask(.removeTag(tag)) }
     } label: {
       HStack(spacing: Theme.Distance.chipMark) {
@@ -65,7 +66,7 @@ struct TagBar: View {
   }
 }
 
-/// Show the Tags of an Entry on one line, cut short if they do not fit, or on as many as
+/// Show the Tags of a Recording on one line, cut short if they do not fit, or on as many as
 /// they take.
 struct TagLine: View {
   let tags: [Tag]

@@ -38,6 +38,9 @@ protocol RecordingDetails: Codable, Sendable {
   var shownModel: ModelID? { get set }
 
   var length: TimeInterval? { get }
+
+  /// Its Tags in order, or `nil` in one from before it could have any.
+  var tags: [Tag]? { get set }
 }
 
 /// Hold what is written to disk of a Recording that was shared and is not listed yet, beside its

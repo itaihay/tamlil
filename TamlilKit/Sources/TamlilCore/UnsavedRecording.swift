@@ -22,6 +22,8 @@ public struct UnsavedRecording: KeptRecording, Equatable {
   public let summaryStage: SummaryStage
   public let shownModel: ModelID?
   public let anotherTranscription: AnotherTranscription
+  public let anotherTranscriptCount: Int
+  public let tags: [Tag]
 
   /// Whether its file is not audio that Tamlil can read, which leaves nothing to do with it
   /// but to dismiss it.
@@ -133,8 +135,8 @@ extension Dismissal {
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct UnsavedDetails: RecordingDetails {
-  /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`.
-  static let currentFormat = 2
+  /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`, and 3 `tags`.
+  static let currentFormat = 3
 
   var formatVersion = currentFormat
   let name: String
@@ -168,6 +170,9 @@ struct UnsavedDetails: RecordingDetails {
   var includesSpeakers: Bool?
 
   var speakers: SpeakerState?
+
+  /// Its Tags in order, or `nil` in one from before it could have any.
+  var tags: [Tag]?
 
   var options: TranscriptionOptions {
     get {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Hold one Tag of the Library, as the screens present it.
+/// Hold one Tag, as the screens present it. Its words are asked for with `Library.words(of:)`.
 ///
 /// Tags are in alphabetical order, by the same rule as Folders.
 public struct Tag: Identifiable, Hashable, Comparable, Sendable {
@@ -11,7 +11,7 @@ public struct Tag: Identifiable, Hashable, Comparable, Sendable {
 
   public let id: ID
 
-  /// What the person calls it, in the one spelling it has on every Entry.
+  /// What the person calls it, in the one spelling it has on every Recording.
   public let name: String
 
   fileprivate init(spelled name: String) {
@@ -34,7 +34,7 @@ public struct Tag: Identifiable, Hashable, Comparable, Sendable {
   }
 }
 
-/// A Tag is written to disk as its name alone.
+/// A Tag is written to disk as its name alone, by which a Recording names it.
 extension Tag: Codable {
   public init(from decoder: any Decoder) throws {
     self.init(spelled: try decoder.singleValueContainer().decode(String.self))
@@ -60,7 +60,21 @@ public enum TagFailure: Error, Equatable, Sendable {
   /// first.
   case nameTaken(Tag)
 
-  /// Not every Entry could be written to disk. Those that were stay changed, and
-  /// doing the same again finishes it.
+  /// The list of Tags is damaged or was written by a later version of Tamlil, and is
+  /// left as it is, so no words can be kept.
+  case unreadableTags
+
+  /// Not everything could be written to disk. Those Recordings that were stay changed,
+  /// and doing the same again finishes it.
   case notWritten
+
+  /// The sentence shown to the person for this failure, where nothing better can be said.
+  public var message: String {
+    switch self {
+    case .blankName: "A tag needs a name."
+    case .nameTaken(let other): "There is already a tag \(quoted(other.name))."
+    case .unreadableTags: "The saved tags couldn't be read, so words can't be kept with them now."
+    case .notWritten: "It wasn't saved. Check that there is enough free space."
+    }
+  }
 }

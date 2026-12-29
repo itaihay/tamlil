@@ -9,9 +9,6 @@ import TamlilCore
 struct RecordingRow: View {
   let recording: any KeptRecording
 
-  /// Its Tags, which only an Entry has.
-  var tags: [Tag] = []
-
   /// Where a search found the words in its name.
   var nameRanges: [Range<String.Index>] = []
 
@@ -84,9 +81,9 @@ struct RecordingRow: View {
       if isStacked {
         VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
           added
-          if !tags.isEmpty { TagLine(tags: tags, wraps: true) }
+          if !recording.tags.isEmpty { TagLine(tags: recording.tags, wraps: true) }
         }
-      } else if tags.isEmpty {
+      } else if recording.tags.isEmpty {
         added
       } else if recording.stateText == nil {
         addedAndTags
@@ -95,7 +92,7 @@ struct RecordingRow: View {
           addedAndTags
           VStack(alignment: .leading, spacing: Theme.Distance.rowLines) {
             added
-            TagLine(tags: tags)
+            TagLine(tags: recording.tags)
           }
         }
       }
@@ -117,7 +114,7 @@ struct RecordingRow: View {
         .layoutPriority(1)
       Text(verbatim: "·")
         .accessibilityHidden(true)
-      TagLine(tags: tags)
+      TagLine(tags: recording.tags)
     }
   }
 

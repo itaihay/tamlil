@@ -22,8 +22,10 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Every Entry, the most recently added first.
   public var entries: [Entry] { records.map(\.entry) }
 
-  /// Whether it holds nothing at all, neither an Entry nor a Folder.
-  public var isEmpty: Bool { records.isEmpty && tree.folders(in: nil).isEmpty }
+  /// Whether it holds nothing at all, neither an Entry nor a Folder nor a Tag.
+  public var isEmpty: Bool {
+    records.isEmpty && tree.folders(in: nil).isEmpty && tags.isEmpty
+  }
 
   /// Whether any Entry is waiting or being transcribed, or having its Speakers detected.
   public var isUnderway: Bool { records.contains(where: \.isUnderway) }
@@ -48,6 +50,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Whether the Folders on disk were understood. If not, they are left as they
   /// are, and none is shown or made.
   @ObservationIgnored private let canChangeFolders: Bool
+
+  /// The Tags there are, which are all that any Recording has, and maybe more.
+  private var tagList: TagList
+
+  /// Whether the Tags on disk were understood, so that words can be kept with them. If not, they
+  /// are left as they are, and there are only those that the Recordings name.
+  public let canKeepWords: Bool
 
   @ObservationIgnored private let folder: LibraryFolder
 
@@ -93,10 +102,15 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     canChangeFolders = savedTree != nil
     tree = savedTree ?? FolderTree()
 
+    let savedTags = try? folder.readTags()
+    canKeepWords = savedTags != nil
+    tagList = savedTags ?? TagList()
+
     store = RecordingStore(
       files: folder.entries, line: line, player: player, writer: writer,
       order: Turns(), playable: { .entry($0) })
-    unifyTags()
+    adoptTags()
+    store.words = { [weak self] in self?.helpfulWords(for: $0) ?? [] }
     store.onNewText = { [weak self] in self?.searchEntries() }
     completeEntries()
   }
@@ -155,13 +169,13 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   }
 
   /// Save a copy of `recording` as a new Entry in `place` with these `options`
-  /// and put it at the end of the Line, unless the Library already holds the
+  /// and `tags`, and put it at the end of the Line, unless the Library already holds the
   /// same audio, wherever that is.
   ///
   /// If an Unsaved Recording holds the same audio, that becomes the Entry instead, as when it is
-  /// saved, but in `place`, with these `options` and under the name of this file, which is the
-  /// one the person has just seen. One that ended without a Transcript goes to the end of the
-  /// Line, since adding a file asks for its Transcription.
+  /// saved, but in `place`, with these `options`, with `tags` beside those it has, and under
+  /// the name of this file, which is the one the person has just seen. One that ended without
+  /// a Transcript goes to the end of the Line, since adding a file asks for its Transcription.
   ///
   /// If `place` is deleted before the copy is made, the Entry is on the main
   /// page.
@@ -169,11 +183,14 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// It returns once the copy is made, without waiting for the Transcription.
   /// The file may be one the person picked from outside the app's sandbox.
   public func add(
-    _ recording: URL, to place: Folder.ID? = nil, options: TranscriptionOptions
+    _ recording: URL, to place: Folder.ID? = nil, options: TranscriptionOptions,
+    tags: Set<Tag.ID> = []
   ) async -> Addition {
-    await inTurn {
+    // Any of them may be renamed or removed before the copy is made.
+    let tags = tags.compactMap { tagList[$0]?.lastingID }
+    return await inTurn {
       await self.withAccess(to: recording) {
-        await self.makeEntry(of: recording, in: place, options: options)
+        await self.makeEntry(of: recording, in: place, options: options, tags: tags)
       }
     }.value
   }
@@ -488,12 +505,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   // MARK: - Tags
 
-  /// Every Tag that any Entry has, in order.
-  public var tags: [Tag] {
-    var found: Set<Tag> = []
-    for record in records { found.formUnion(record.tags) }
-    return found.sorted()
-  }
+  /// Every Tag there is, whether or not anything has it, in order.
+  public var tags: [Tag] { tagList.items.map(\.tag) }
 
   /// Return the Tags whose names contain what the person has `typed` of one, or
   /// all of them if that is blank.
@@ -507,7 +520,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Return the Tag that would come into being with the name `typed`, or `nil` if
   /// that is blank or there is a Tag of that name.
   public func newTag(named typed: String) -> Tag? {
-    guard let tag = Tag(typed: typed), existingTag(tag.id) == nil else { return nil }
+    guard let tag = Tag(typed: typed), tagList[tag.id] == nil else { return nil }
     return tag
   }
 
@@ -517,18 +530,19 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     records.filter { $0.hasAll(tags) }.map(\.entry)
   }
 
-  /// Return `picked` and every Tag that can be picked beside them and leave an
-  /// Entry that has them all, in order.
+  /// Return every Tag if none is `picked`. Otherwise return those and every Tag that can be picked
+  /// beside them and leave an Entry that has them all, in order.
   public func tags(alongside picked: Set<Tag.ID>) -> [Tag] {
+    guard !picked.isEmpty else { return tags }
     var left = picked
     for record in records where record.hasAll(picked) { left.formUnion(record.tags.map(\.id)) }
     return tags.filter { left.contains($0.id) }
   }
 
-  /// Say whether all of the Entries `ids` have the Tag `tag`, or only some.
-  public func spread(of tag: Tag.ID, over ids: Set<Entry.ID>) -> TagSpread {
-    let concerned = records.filter { ids.contains($0.id) }
-    let count = concerned.count { $0.has(tag) }
+  /// Say whether all of the Recordings `ids`, saved or not, have the Tag `tag`, or only some.
+  public func spread(of tag: Tag.ID, over ids: Set<UUID>) -> TagSpread {
+    let concerned = ids.compactMap { tags(on: $0) }
+    let count = concerned.count { $0.contains { $0.id == tag } }
     return count == 0 ? .none : count == concerned.count ? .all : .some
   }
 
@@ -538,30 +552,90 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     record(id)?.details.folder.flatMap(tree.folder)?.name
   }
 
-  /// Put the Tag named `name` on those of the Entries `ids` that lack it.
+  /// Return the words of the Tag `id`, in the order in which they were typed.
+  public func words(of id: Tag.ID) -> [String] { tagList[id]?.words ?? [] }
+
+  /// Return what a shortcut knows the Tag `id` by, which stays the same when it is renamed, or
+  /// `nil` if there is no such Tag.
+  public func lastingID(of id: Tag.ID) -> UUID? { tagList[id]?.lastingID }
+
+  /// Return the Tag that a shortcut knows by `lastingID`, or `nil` if it was removed.
+  public func tag(withLastingID lastingID: UUID) -> Tag? {
+    tagList.tag(withLastingID: lastingID)
+  }
+
+  /// What the person is told before the Tag `id` is removed.
+  public func removalText(of id: Tag.ID) -> String {
+    let having = (records.map(\.tags) + (unsaved?.records.map(\.tags) ?? []))
+      .count { tags in tags.contains { $0.id == id } }
+    let kept = "No recording is deleted."
+    let effect =
+      having == 0 ? kept : "It will be taken off \(recordingCountText(having)). \(kept)"
+    return switch words(of: id).count {
+    case 0: effect
+    case 1: "\(effect) Its word is deleted too."
+    case let count: "\(effect) Its \(count) words are deleted too."
+    }
+  }
+
+  /// Make a Tag named `name`, which nothing has yet, with the words in what was `typed` for them,
+  /// one on each line, and return it.
+  ///
+  /// - Throws: `nameTaken` when there is a Tag of that name. Nothing is made after any failure.
+  @discardableResult
+  public func makeTag(named name: String, words typed: String = "") throws(TagFailure) -> Tag {
+    guard let tag = Tag(typed: name) else { throw .blankName }
+    if let other = tagList[tag.id]?.tag { throw .nameTaken(other) }
+    let words = TagWords.list(in: typed)
+    guard words.isEmpty || canKeepWords else { throw .unreadableTags }
+    var changed = tagList
+    changed[tag.id] = TagList.Item(tag: tag, words: words)
+    try save(changed)
+    return tag
+  }
+
+  /// Return the Tag named `name`, as it is spelled, or make it if there is none.
+  public func tag(named name: String) throws(TagFailure) -> Tag {
+    if let typed = Tag(typed: name), let existing = tagList[typed.id]?.tag { return existing }
+    return try makeTag(named: name)
+  }
+
+  /// Give the Tag `id` the words in what was `typed`, one on each line, in place of those it has.
+  ///
+  /// They help every Transcription that begins from now on, and leave the others as they are.
+  public func setWords(_ typed: String, of id: Tag.ID) throws(TagFailure) {
+    guard canKeepWords else { throw .unreadableTags }
+    var changed = tagList
+    changed[id]?.words = TagWords.list(in: typed)
+    try save(changed)
+  }
+
+  /// Put the Tag named `name` on those of the Recordings `ids`, saved or not, that lack it.
   ///
   /// If there is a Tag of that name it is used as it is spelled, and otherwise it
   /// comes into being. Transcriptions go on undisturbed, as they do through every
-  /// change to Tags.
-  public func putTag(named name: String, on ids: Set<Entry.ID>) throws(TagFailure) {
-    guard let typed = Tag(typed: name) else { throw .blankName }
-    let tag = existingTag(typed.id) ?? typed
-    try changeTags(where: { ids.contains($0.id) && !$0.has(tag.id) }) { $0.append(tag) }
+  /// change to Tags, and one that is waiting is helped by the words of its Tags.
+  public func putTag(named name: String, on ids: Set<UUID>) throws(TagFailure) {
+    let tag = try self.tag(named: name)
+    try changeTags(where: { id, tags in ids.contains(id) && !tags.contains { $0.id == tag.id } }) {
+      $0.append(tag)
+    }
   }
 
-  /// Take the Tag `tag` off those of the Entries `ids` that have it.
-  public func takeTag(_ tag: Tag.ID, off ids: Set<Entry.ID>) throws(TagFailure) {
-    try changeTags(where: { ids.contains($0.id) && $0.has(tag) }) { tags in
-      tags.removeAll { $0.id == tag }
+  /// Take the Tag `tag` off those of the Recordings `ids`, saved or not, that have it. The Tag
+  /// stays, even if nothing has it any more.
+  public func takeTag(_ tag: Tag.ID, off ids: Set<UUID>) throws(TagFailure) {
+    try changeTags(where: { id, tags in ids.contains(id) && tags.contains { $0.id == tag } }) {
+      $0.removeAll { $0.id == tag }
     }
   }
 
   /// Give the Tag `id` the name `name`, without the spaces and line breaks around
-  /// it, on every Entry that has it, and return the Tag it is then, or `nil` if
-  /// there was no such Tag.
+  /// it, on every Recording that has it, and return the Tag it is then, or `nil` if
+  /// there was no such Tag. It keeps its words.
   ///
   /// With `joining`, a Tag that has the name already becomes one with it, under
-  /// the spelling that one has.
+  /// the spelling that one has, with the words of both.
   ///
   /// - Throws: `nameTaken` when there is such a Tag and `joining` is false, and
   ///   nothing has changed. After `notWritten` both names may be in use.
@@ -570,61 +644,87 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     _ id: Tag.ID, to name: String, joining: Bool = false
   ) throws(TagFailure) -> Tag? {
     guard var renamed = Tag(typed: name) else { throw .blankName }
-    guard existingTag(id) != nil else { return nil }
-    if renamed.id != id, let other = existingTag(renamed.id) {
+    guard let former = tagList[id] else { return nil }
+    if renamed.id != id, let other = tagList[renamed.id]?.tag {
       guard joining else { throw .nameTaken(other) }
       renamed = other
     }
     let tag = renamed
-    // Even where the name looks the same, since `unifyTags()` may have made it so
+    var changed = tagList
+    changed.rename(id, to: tag)
+    var both = changed
+    // Until no Recording has the former name, for its words not to be lost if this is cut short.
+    if tag.id != id { both[id] = former }
+    try save(both)
+    // Even where the name looks the same, since `adoptTags()` may have made it so
     // in memory alone.
-    try changeTags(where: { $0.has(id) }) { tags in
+    try changeTags(where: { _, tags in tags.contains { $0.id == id } }) { tags in
       tags.removeAll { $0.id == id || $0.id == tag.id }
       tags.append(tag)
     }
+    if tag.id != id { try save(changed) }
     return tag
   }
 
-  /// Take the Tag `id` off every Entry, which are otherwise left as they are.
+  /// Remove the Tag `id` with its words, and take it off every Recording, which are otherwise left
+  /// as they are.
   public func removeTag(_ id: Tag.ID) throws(TagFailure) {
-    try takeTag(id, off: Set(records.map(\.id)))
-  }
-
-  private func existingTag(_ id: Tag.ID) -> Tag? {
-    for record in records {
-      if let tag = record.tags.first(where: { $0.id == id }) { return tag }
+    try changeTags(where: { _, tags in tags.contains { $0.id == id } }) {
+      $0.removeAll { $0.id == id }
     }
-    return nil
+    // Last, since any Recording that still had it would bring it back without its words.
+    var changed = tagList
+    changed[id] = nil
+    try save(changed)
   }
 
-  /// Change the Tags of every Entry that is `concerned`, on disk and then in
-  /// memory, one Entry after another until one cannot be written.
-  private func changeTags(
-    where concerned: (Record) -> Bool, _ change: (inout [Tag]) -> Void
-  ) throws(TagFailure) {
-    for record in records where concerned(record) {
-      var tags = record.tags
-      change(&tags)
-      guard (try? store.change(record.id) { $0.tags = tags.sorted() }) != nil else {
-        unifyTags()
-        throw .notWritten
-      }
-    }
+  /// Return the Tags of the Recording `id`, saved or not, or `nil` if there is no such Recording.
+  private func tags(on id: UUID) -> [Tag]? { record(id)?.tags ?? unsaved?.record(id)?.tags }
+
+  /// Return the words of all Tags of the Recording `id`, which help its Transcription.
+  private func helpfulWords(for id: UUID) -> [String] {
+    TagWords.unique((tags(on: id) ?? []).flatMap { words(of: $0.id) })
   }
 
-  /// See to it that each Tag has one spelling, the one on the most recent Entry
-  /// that has it, and that the Tags of every Entry are in order.
+  /// Make `changed` the Tags there are, on disk and then in memory.
   ///
-  /// Only a change of capitals that was cut short leaves two spellings. They stay
-  /// on disk, where renaming the Tag again puts them right.
-  private func unifyTags() {
-    var spellings: [Tag.ID: Tag] = [:]
-    for record in records {
-      guard let tags = record.details.tags else { continue }
-      for tag in tags where spellings[tag.id] == nil { spellings[tag.id] = tag }
-      let unified = tags.compactMap { spellings[$0.id] }.sorted()
-      if unified != tags { store.changeInMemory(record.id) { $0.tags = unified } }
+  /// If those on disk were not understood they stay as they are, and this lasts until the app is
+  /// closed. The names are on the Recordings all the same.
+  private func save(_ changed: TagList) throws(TagFailure) {
+    if canKeepWords {
+      guard (try? folder.write(changed)) != nil else { throw .notWritten }
     }
+    tagList = changed
+  }
+
+  /// Change the Tags of every Recording, saved or not, that is `concerned`, on disk and then in
+  /// memory, one after another until one cannot be written.
+  private func changeTags(
+    where concerned: (UUID, [Tag]) -> Bool, _ change: (inout [Tag]) -> Void
+  ) throws(TagFailure) {
+    do {
+      try store.changeTags(where: concerned, change)
+      try unsaved?.changeTags(where: concerned, change)
+    } catch {
+      adoptTags()
+      throw .notWritten
+    }
+  }
+
+  /// See to it that every Tag that a Recording has is in the list, as in a Library from before
+  /// there was one, and that each has the one spelling it has there on all of them.
+  ///
+  /// A change that was cut short leaves other spellings. They stay on disk, where renaming the Tag
+  /// again puts them right.
+  private func adoptTags() {
+    var changed = tagList
+    if changed.adopt(records.flatMap(\.tags) + (unsaved?.records.flatMap(\.tags) ?? [])) {
+      // Without room for it, it is made again the next time.
+      if canKeepWords { try? folder.write(changed) }
+      tagList = changed
+    }
+    store.spellTags(asIn: tagList)
+    unsaved?.spellTags(asIn: tagList)
   }
 
   // MARK: - Searching
@@ -736,7 +836,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Carry out one addition, while no other is running. The Entry goes to the end of the
   /// Line.
   private func makeEntry(
-    of recording: URL, in place: Folder.ID?, options: TranscriptionOptions
+    of recording: URL, in place: Folder.ID?, options: TranscriptionOptions, tags: [UUID]
   ) async -> Addition {
     do {
       let digest = try await store.files.digest(of: recording)
@@ -746,7 +846,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       if let shared = unsavedRecord(holding: digest) {
         return takeOver(
           shared, named: Entry.firstName(for: recording), in: place, options: options,
-          transcribing: true)
+          tags: tags, transcribing: true)
       }
       let length: TimeInterval?
       do {
@@ -763,15 +863,20 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
           audioFile: RecordingFiles<EntryDetails>.audioName(for: recording),
           state: .waiting, turn: store.order.last,
           includesTimestamps: options.includesTimestamps,
-          folder: tree.existing(place), length: length,
+          folder: tree.existing(place), tags: existingTags(tags), length: length,
           detectsSpeakers: options.detectsSpeakers))
       try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
+      let current = existingTags(tags)
+      if current != record.tags {
+        // One was renamed or removed while the audio was copied.
+        store.changeForNow(record.id) { $0.tags = current }
+      }
       store.order.joinLine()
       // The same file may have been shared under an extension with which it could not be read.
       if let unreadable = unsaved?.record(holding: digest) { try? unsaved?.remove(unreadable.id) }
-      return .added(record.entry)
+      return .added(self.record(record.id)?.entry ?? record.entry)
     } catch {
       return .failed(.notSaved)
     }
@@ -784,11 +889,12 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       guard let shared = self.unsaved?.record(id), shared.recording.canBeSaved else { return nil }
       return self.takeOver(
         shared, named: shared.details.name, in: nil, options: shared.details.options,
-        transcribing: false)
+        tags: [], transcribing: false)
     }.value
   }
 
-  /// Make `shared` an Entry of the same id in `place`, with these `options`. It is added now,
+  /// Make `shared` an Entry of the same id in `place`, with these `options`, and with `tags`
+  /// beside those it has. It is added now,
   /// and not when it arrived. Whether Speakers are detected and shown stays as it is once there is
   /// a Transcript.
   ///
@@ -797,7 +903,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// what is taken over.
   private func takeOver(
     _ shared: RecordingStore<R, UnsavedDetails>.Record, named name: String,
-    in place: Folder.ID?, options: TranscriptionOptions, transcribing: Bool
+    in place: Folder.ID?, options: TranscriptionOptions, tags: [UUID],
+    transcribing: Bool
   ) -> Addition {
     let former = shared.details
     let startsAgain = transcribing && former.state.canBeTriedAgain
@@ -806,7 +913,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
       turn: startsAgain ? store.order.last : former.turn,
       includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
-      length: former.length, openingLine: former.openingLine, shownModel: former.shownModel,
+      tags: existingTags(tags + shared.tags.compactMap { lastingID(of: $0.id) }), length: former.length,
+      openingLine: former.openingLine, shownModel: former.shownModel,
       detectsSpeakers: former.state == .finished
         ? former.detectsSpeakers : options.detectsSpeakers,
       includesSpeakers: former.includesSpeakers, speakers: former.speakers)
@@ -816,6 +924,12 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     if transcribing { store.order.joinLine() }
     searchEntries()
     return .added(record.entry)
+  }
+
+  /// Return those of the Tags known by `lastingIDs` that there still are, by the names they have
+  /// now, in order.
+  private func existingTags(_ lastingIDs: [UUID]) -> [Tag] {
+    Set(lastingIDs.compactMap { tagList.tag(withLastingID: $0) }).sorted()
   }
 
   /// Run `work`, which reads `recording`, with permission to do so. A Recording
@@ -895,7 +1009,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     let opened = RecordingStore(
       files: files, line: store.line, player: store.player,
       writer: store.writer, order: store.order, playable: { .unsaved($0) })
+    opened.words = store.words
     unsaved = opened
+    adoptTags()
     return opened
   }
 
@@ -923,10 +1039,9 @@ extension RecordingStore.Record where Details == EntryDetails {
       openingLine: openingLine, state: details.state, speakers: details.speakers,
       progress: progress, liveText: liveText, options: details.options, tags: tags,
       hasSummary: hasSummary, summaryStage: summaryStage, shownModel: details.shownModel,
-      anotherTranscription: anotherTranscription)
+      anotherTranscription: anotherTranscription,
+      anotherTranscriptCount: anotherTranscriptCount)
   }
-
-  fileprivate var tags: [Tag] { details.tags ?? [] }
 
   /// Whether there is something to find out about it that is kept with every Entry now.
   fileprivate var isIncomplete: Bool {

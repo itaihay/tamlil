@@ -7,8 +7,9 @@ import Foundation
 public protocol Recognizer {
   associatedtype Stream: RecognizerStream
 
-  /// Start recognizing one Recording, independently of any other stream.
-  func makeStream() throws -> Stream
+  /// Start recognizing one Recording, independently of any other stream, helped to hear `words`,
+  /// each a word or a phrase. A recognizer that they are no help to may ignore them.
+  func makeStream(helpedBy words: [String]) throws -> Stream
 }
 
 /// Recognize the speech of one Recording, fed in order from start to end.
@@ -67,7 +68,7 @@ public actor Transcriber<R: Recognizer & Sendable> {
     self.recognizer = recognizer
   }
 
-  /// Run one Transcription and return the Transcript of `recording`.
+  /// Run one Transcription, helped by `words`, and return the Transcript of `recording`.
   ///
   /// `progress` receives the fraction of the Recording processed, from 0 to
   /// 1, each time another Block of it has been recognized. It is called on
@@ -80,12 +81,13 @@ public actor Transcriber<R: Recognizer & Sendable> {
   ///   another error when the Recording cannot be read as audio, or the
   ///   recognizer cannot start.
   public func transcribe(
-    _ recording: URL, progress: @Sendable (Double) -> Void = { _ in }
+    _ recording: URL, helpedBy words: [String] = [],
+    progress: @Sendable (Double) -> Void = { _ in }
   ) throws -> Transcript {
-    try Self.run(recording, with: recognizer) { fraction, _ in progress(fraction) }
+    try Self.run(recording, with: recognizer, helpedBy: words) { fraction, _ in progress(fraction) }
   }
 
-  /// Run one Transcription as `transcribe(_:progress:)` does, and return the
+  /// Run one Transcription as `transcribe(_:helpedBy:progress:)` does, and return the
   /// same Transcript, letting the text be followed as it is recognized.
   ///
   /// `follow` receives the text so far, with the fraction of the Recording
@@ -93,12 +95,13 @@ public actor Transcriber<R: Recognizer & Sendable> {
   /// this actor and the Transcription waits for it to return, so it should
   /// only pass the update on.
   ///
-  /// - Throws: whatever `transcribe(_:progress:)` does.
+  /// - Throws: whatever `transcribe(_:helpedBy:progress:)` does.
   public func transcribe(
-    _ recording: URL, following follow: @Sendable (TranscriptionUpdate) -> Void
+    _ recording: URL, helpedBy words: [String] = [],
+    following follow: @Sendable (TranscriptionUpdate) -> Void
   ) throws -> Transcript {
     var text = LiveText()
-    return try Self.run(recording, with: recognizer) { fraction, stream in
+    return try Self.run(recording, with: recognizer, helpedBy: words) { fraction, stream in
       if let stream { text = stream.liveText }
       follow(TranscriptionUpdate(fraction: fraction, text: text))
     }
@@ -111,11 +114,12 @@ public actor Transcriber<R: Recognizer & Sendable> {
   /// It belongs to no actor, so that the stream may call back into it, and does its work on
   /// the one that calls it.
   private static func run(
-    _ recording: URL, with recognizer: R, reporting report: (Double, R.Stream?) -> Void
+    _ recording: URL, with recognizer: R, helpedBy words: [String],
+    reporting report: (Double, R.Stream?) -> Void
   ) throws -> Transcript {
     try Task.checkCancellation()
     let reader = try BlockReader(recording: recording, blockLength: blockLength)
-    var stream = try recognizer.makeStream()
+    var stream = try recognizer.makeStream(helpedBy: words)
 
     var sampleCount = 0
     var fractionRead = 0.0
