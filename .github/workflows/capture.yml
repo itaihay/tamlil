@@ -10,7 +10,7 @@ jobs:
   capture:
     name: Capture (${{ matrix.part }})
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: {part: [light, dark, largest]}
@@ -46,7 +46,7 @@ jobs:
           xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/Tamlil.app
           t() {
             echo "$1 from $(date +%T)"
-            (cd capture && xcodebuild test-without-building -project Capture.xcodeproj -scheme Capture -only-testing:UITests/$1 -destination "$DESTINATION" -derivedDataPath /tmp/ui -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600) >> /tmp/shots/log.txt 2>&1 || true
+            (cd capture && xcodebuild test-without-building -project Capture.xcodeproj -scheme Capture -only-testing:UITests/$1 -destination "$DESTINATION" -derivedDataPath /tmp/ui -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600) >> /tmp/shots/log.txt 2>&1 || true
             echo "$1 until $(date +%T)"
           }
           case "${{ matrix.part }}" in

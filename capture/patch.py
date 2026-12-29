@@ -5,6 +5,8 @@
 /tmp/shots/hold-speakers.txt
                       While it exists, a Speaker Detection stands at 43% and only crawls. Once it is gone
                       the real engine does the work. Nothing about the engine is scripted.
+/tmp/shots/sample-start.txt, sample-end.txt
+                      The app writes when a Voice Sample began and how long it is, and when it stopped.
 SEED (environment)    A folder whose Library and Unsaved replace those of the app at launch. Without it,
                       what is there is kept.
 MODEL (environment)   "ready": the summary model counts as downloaded, so that the app does not ask."""
@@ -82,4 +84,23 @@ change("TamlilKit/Sources/TamlilCore/SpeakerDetection.swift",
     }
     guard let engine else { throw NoEngine() }
 '''))
+change("TamlilKit/Sources/TamlilCore/Player.swift",
+  ("    voiceSample = (sample, recording)\n", """    voiceSample = (sample, recording)
+    Self.noteForCapture("sample-start.txt", length: sample.end - sample.start)
+"""),
+  ("    voiceSample = nil\n    access.rest()\n    audio.pause()\n", """    if voiceSample != nil { Self.noteForCapture("sample-end.txt", length: 0) }
+    voiceSample = nil
+    access.rest()
+    audio.pause()
+"""),
+  ("    voiceSample = nil\n    sampled = nil\n", """    if voiceSample != nil { Self.noteForCapture("sample-end.txt", length: 0) }
+    voiceSample = nil
+    sampled = nil
+"""),
+  ("  private func isAtEnd(", """  private static func noteForCapture(_ name: String, length: TimeInterval) {
+    try? "\\(Date().timeIntervalSince1970) \\(length)"
+      .write(toFile: "/tmp/shots/\\(name)", atomically: true, encoding: .utf8)
+  }
+
+  private func isAtEnd("""))
 print("patched")

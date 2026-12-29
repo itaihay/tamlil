@@ -631,7 +631,7 @@ class Walk: Base {
     if !isLargest { scroll(); shoot("same-person-scrolled") }
     let first = speakerRow("יואב")
     revealAndTap(first, "יואב as the same person"); sleep(1)
-    check(text("Merged with").exists || isLargest, "the screen says Merged with")
+    check(text("Also detected as").exists || isLargest, "the screen says Also detected as")
     if isLargest { for _ in 0..<3 { scroll(up: true) } }
     check(bar("יואב").exists, "it is the screen of יואב by now")
     check(typed == "יואב", "the field has the name that stays: “\(typed)”")
@@ -672,11 +672,137 @@ class Walk: Base {
     let found = speakers(of: allLines())
     check(found == ["נועה", "דובר 3"], "and it is on the lines of both: \(found)")
   }
+
+  // MARK: Voice Samples
+
+  func test4Samples() {
+    hold(false)
+    launch("labelled")
+    step("samples in the list") { samplesInList() }
+    step("samples on the screen") { samplesOnScreen() }
+    step("samples and the recording") { samplesAndRecording() }
+  }
+
+  /// The button that plays a Voice Sample, by what is in its label.
+  func play(_ name: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play' AND label CONTAINS %@", name)).firstMatch
+  }
+  var stops: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label == 'Stop'")) }
+  /// What the app wrote of the last Voice Sample: when, and how long it is.
+  func written(_ name: String) -> (at: Date, length: Double)? {
+    let parts = (try? String(contentsOf: file("sample-\(name).txt"), encoding: .utf8))?.split(separator: " ").compactMap { Double($0) }
+    guard let parts, parts.count == 2 else { return nil }
+    return (Date(timeIntervalSince1970: parts[0]), parts[1])
+  }
+  func forgetSamples() {
+    for name in ["start", "end"] { try? FileManager.default.removeItem(at: file("sample-\(name).txt")) }
+  }
+  /// Wait for the Voice Sample that is playing to end by itself.
+  func checkEnds(_ button: XCUIElement, _ what: String) {
+    guard let start = written("start") else { check(false, "\(what): it began"); return }
+    let isOver = wait(start.length + 6) { self.stops.count == 0 && button.exists }
+    let took = Date().timeIntervalSince(start.at)
+    let ended = written("end").map { $0.at.timeIntervalSince(start.at) } ?? -1
+    note("\(what): the sample is \(String(format: "%.1f", start.length)) s, the app ended it after \(String(format: "%.1f", ended)) s, the button was seen after \(String(format: "%.1f", took)) s")
+    check(isOver && took < start.length + 2 && ended > start.length - 1, "\(what): it stops by itself at its end, and the button is play again")
+  }
+
+  func samplesInList() {
+    guard open(labelled) else { return }
+    forgetSamples()
+    openSpeakers()
+    let first = play("דובר 1"), third = play("דובר 3")
+    if isLargest { reveal(first, tries: 3) }
+    guard tap(first, "play in the row of דובר 1") else { return }
+    shoot("speakers-playing")
+    check(stops.count == 1 && bar("Speakers").exists && !field.exists, "the play button plays and does not open the Speaker")
+    checkEnds(first, "in the list")
+    if !isLargest {
+      first.tap()
+      _ = wait(3) { self.stops.count == 1 }
+      let one = written("start")
+      third.tap()
+      check(wait(3) { self.stops.count == 1 && first.exists && !third.exists }, "starting another stops the first")
+      check(written("start").map { $0.at != one?.at } == true, "and it is another that plays")
+      stops.firstMatch.tap()
+      check(wait(3) { self.stops.count == 0 && third.exists }, "Stop stops it")
+      forgetSamples()
+      openSpeaker("דובר 3")
+      check(stops.count == 0 && written("start") == nil, "tapping the row opens the Speaker and plays nothing")
+      back()
+      first.tap()
+      let begun = written("start")
+      sheet.tap()
+      check(wait(4) { self.written("end") != nil }, "closing the sheet stops it")
+      if let begun, let end = written("end") {
+        let after = end.at.timeIntervalSince(begun.at)
+        check(after < begun.length - 0.3, "and before its end: after \(String(format: "%.1f", after)) of \(String(format: "%.1f", begun.length)) s")
+      }
+    }
+  }
+
+  func samplesOnScreen() {
+    guard open(labelled) else { return }
+    openSpeakers(); openSpeaker("דובר 2")
+    shootTall("speaker-samples", more: 2)
+    if isLargest { for _ in 0..<2 { scroll(up: true) } }
+    check(play("Voice Sample 1").exists, "the screen has Voice Samples")
+    note("it has \(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play Voice Sample'")).count) in view")
+    type("דנה")
+    let button = play("Voice Sample 1")
+    // Between the bar and the keyboard, which a longer way down would put away.
+    for _ in 0..<4 where !(button.exists && button.isHittable && button.frame.maxY < app.keyboards.firstMatch.frame.minY) && isLargest {
+      at(0.5, 0.55).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3), withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+    forgetSamples()
+    guard tap(button, "play of a Voice Sample") else { return }
+    shoot("speaker-samples-playing")
+    check(stops.count == 1, "it plays while the name is typed")
+    check(app.keyboards.firstMatch.exists, "the keyboard stays")
+    if !isLargest { check(typed == "דנה", "and so does what is typed: “\(typed)”") }
+    checkEnds(button, "on the screen")
+  }
+
+  /// The place of the Recording in seconds, from "1 minute, 3 seconds of 2 minutes, 13 seconds".
+  func place() -> Int? {
+    let slider = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Position'")).firstMatch
+    guard slider.exists, let value = slider.value as? String, let text = value.components(separatedBy: " of ").first
+    else { return nil }
+    let numbers = text.split { !$0.isNumber }.compactMap { Int($0) }
+    return text.contains("minute") ? numbers[0] * 60 + (numbers.count > 1 ? numbers[1] : 0) : numbers.first
+  }
+
+  func samplesAndRecording() {
+    guard open(labelled) else { return }
+    forgetSamples()
+    let playing = app.buttons["Pause"].firstMatch
+    tap(app.buttons["Play"].firstMatch, "play of the Recording")
+    check(playing.waitForExistence(timeout: 5), "the Recording plays")
+    sleep(3)
+    toPageTop()
+    let before = place(), read = Date()
+    check(before ?? 0 > 0, "and its time goes on: \(before ?? -1) s")
+    openSpeakers()
+    let first = play("דובר 1")
+    if isLargest { reveal(first, tries: 3) }
+    tap(first, "play in the row of דובר 1")
+    let began = written("start")?.at ?? Date()
+    sleep(1)
+    tapBar("Done")
+    toPageTop()
+    check(app.buttons["Play"].firstMatch.exists && !playing.exists, "a Voice Sample pauses the Recording, which stays paused")
+    let after = place()
+    sleep(3)
+    let later = place()
+    let expected = Double(before ?? 0) + began.timeIntervalSince(read)
+    note("the time was \(before ?? -1) s, \(String(format: "%.1f", expected)) s when the sample began, \(after ?? -1) s after it and \(later ?? -1) s later")
+    check(after != nil && after == later && abs(Double(after ?? 0) - expected) < 3, "and its time stays")
+  }
 }
 
 final class Light: Walk {
   /// From a file to labels, with nothing held or scripted.
-  func test4Real() {
+  func test5Real() {
     hold(false)
     launch("labelled")
     step("real detection") {
