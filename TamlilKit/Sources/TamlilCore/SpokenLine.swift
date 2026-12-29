@@ -151,6 +151,15 @@ extension RandomAccessCollection where Element == SpokenLine {
 }
 
 extension Sequence where Element == SpokenLine {
+  /// Whether a Speaker is shown here who goes by their number, for want of a name.
+  public var hasUnnamedSpeaker: Bool {
+    contains { line in line.speaker.map { $0.name == nil } ?? false }
+  }
+
+  /// Only what was said, by which the length of a Summary goes. The timestamps and the Speakers
+  /// are no part of it, and would make the Summary longer.
+  var spokenText: String { map(\.text).joined(separator: "\n") }
+
   /// Write the lines out one below the other, as they are copied and shared.
   public func text(includingTimestamps: Bool) -> String {
     map { $0.written(includingTimestamp: includingTimestamps) }.joined(separator: "\n")
@@ -160,9 +169,7 @@ extension Sequence where Element == SpokenLine {
   /// write one.
   public func textWithSummaryInstructions(includingTimestamps: Bool) -> String {
     let template = SummaryTemplate.forOtherApps
-    // The timestamps and the Speakers are no part of what was said, and would make the Summary
-    // longer.
-    let wordLimit = template.length.limit(for: map(\.text).joined(separator: "\n"))
+    let wordLimit = template.length.limit(for: spokenText)
     return template.prompt(
       for: text(includingTimestamps: includingTimestamps), description: nil, wordLimit: wordLimit)
   }

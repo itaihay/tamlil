@@ -58,18 +58,25 @@ public struct SummaryRequest: Equatable, Sendable {
   /// Ask for a text to be written about `text` by `template`, helped by what the person
   /// wrote of it in `description`, which may be blank.
   public init(text: String, template: SummaryTemplate, description: String? = nil) {
+    self.init(text: text, template: template, description: description, lengthOf: text)
+  }
+
+  /// Ask for a Summary of a Transcript with these `lines` by `template`, helped by `description`
+  /// in the same way. Each line that has a Speaker is led by what they are called.
+  init(summarizing lines: [SpokenLine], by template: SummaryTemplate, description: String?) {
+    self.init(
+      text: lines.text(includingTimestamps: false), template: template, description: description,
+      lengthOf: lines.spokenText)
+  }
+
+  /// Ask for the same, with as many words as a Summary of `measured` may have.
+  private init(
+    text: String, template: SummaryTemplate, description: String?, lengthOf measured: String
+  ) {
     let description = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     self.init(
       text: text, template: template, description: description.isEmpty ? nil : description,
-      wordLimit: template.length.limit(for: text))
-  }
-
-  /// Ask for a Summary of `transcript` by `template`, helped by `description` in the same
-  /// way.
-  init(summarizing transcript: Transcript, by template: SummaryTemplate, description: String?) {
-    self.init(
-      text: transcript.text(includingTimestamps: false), template: template,
-      description: description)
+      wordLimit: template.length.limit(for: measured))
   }
 
   private init(text: String, template: SummaryTemplate, description: String?, wordLimit: Int) {

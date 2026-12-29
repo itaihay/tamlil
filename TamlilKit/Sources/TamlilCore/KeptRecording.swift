@@ -194,6 +194,8 @@ public protocol RecordingKeeper: AnyObject {
 
   /// Make a Summary of the Recording `id` from its Transcript, helped by what the person
   /// wrote of it in `description`, if anything.
+  ///
+  /// It says who said what if the Speakers are shown, by the names they have now.
   func summarize(_ id: UUID, description: String?)
 
   /// Stop making the Summary of the Recording `id`, or skip its turn.

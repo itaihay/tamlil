@@ -290,6 +290,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Make a Summary of the Entry `id` from its Transcript, helped by what the person wrote
   /// of the Recording in `description`, if anything.
   ///
+  /// While its Speakers are shown, each line is read with the name or the number of its Speaker as
+  /// it is now. Naming or merging them later leaves the Summary as it is.
+  ///
   /// It goes to the end of the Line, and this returns at once. `Entry.summaryStage` tells
   /// how far it is. Call it from the foreground, for it to go on in the background. Nothing
   /// happens if there is no speech to summarize or nothing to write with, or if a Summary of
