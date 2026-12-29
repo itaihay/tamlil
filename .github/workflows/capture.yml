@@ -44,9 +44,12 @@ jobs:
             xcrun simctl spawn booted defaults write com.apple.keyboard.preferences $key -bool true || true
           done
           xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/Tamlil.app
+          # capture/only.txt may name some tests alone: "light test4Samples test3Naming", a line for each part.
           t() {
+            only="$(sed -n "s/^${{ matrix.part }} //p" capture/only.txt 2>/dev/null | tr ' ' '\n' | sed "s#^#-only-testing:UITests/$1/#" | tr '\n' ' ')"
+            [ -n "${only// /}" ] && [ "$only" != "-only-testing:UITests/$1/ " ] || only="-only-testing:UITests/$1"
             echo "$1 from $(date +%T)"
-            (cd capture && xcodebuild test-without-building -project Capture.xcodeproj -scheme Capture -only-testing:UITests/$1 -destination "$DESTINATION" -derivedDataPath /tmp/ui -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600) >> /tmp/shots/log.txt 2>&1 || true
+            (cd capture && xcodebuild test-without-building -project Capture.xcodeproj -scheme Capture $only -destination "$DESTINATION" -derivedDataPath /tmp/ui -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600) >> /tmp/shots/log.txt 2>&1 || true
             echo "$1 until $(date +%T)"
           }
           case "${{ matrix.part }}" in

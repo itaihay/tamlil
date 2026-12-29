@@ -11,3 +11,5 @@ through the screens (`UITests/Capture.swift`). Each takes about 20 minutes.
 - New screen: write a function in `Walk`, call it in a `step` of one of the tests, and take its picture
   with `shoot("name")`. A step that fails leaves the next as it was.
 - Another state to begin with: a line in `STATES` or `LABELLED` of `seed.py`.
+- Rerun only some tests: name them in `capture/only.txt`, a line for each part, such as
+  `light test4Samples test3Naming`. Delete the file for all of them. `get.sh` leaves the other images alone.

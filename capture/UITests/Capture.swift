@@ -632,7 +632,7 @@ class Walk: Base {
     let first = speakerRow("יואב")
     revealAndTap(first, "יואב as the same person"); sleep(1)
     check(text("Also detected as").exists || isLargest, "the screen says Also detected as")
-    if isLargest { for _ in 0..<3 { scroll(up: true) } }
+    for _ in 0..<12 where isLargest && !(field.exists && field.isHittable) { scroll(up: true) }
     check(bar("יואב").exists, "it is the screen of יואב by now")
     check(typed == "יואב", "the field has the name that stays: “\(typed)”")
     shootTall("merged", more: 2)
@@ -695,14 +695,22 @@ class Walk: Base {
     return (Date(timeIntervalSince1970: parts[0]), parts[1])
   }
   func forgetSamples() {
-    for name in ["start", "end"] { try? FileManager.default.removeItem(at: file("sample-\(name).txt")) }
+    for name in ["start", "granted", "end"] { try? FileManager.default.removeItem(at: file("sample-\(name).txt")) }
   }
   /// Wait for the Voice Sample that is playing to end by itself.
-  func checkEnds(_ button: XCUIElement, _ what: String) {
+  func checkEnds(_ button: XCUIElement, _ what: String, isFirst: Bool = false) {
     guard let start = written("start") else { check(false, "\(what): it began"); return }
     let isOver = wait(start.length + 6) { self.stops.count == 0 && button.exists }
     let took = Date().timeIntervalSince(start.at)
     let ended = written("end").map { $0.at.timeIntervalSince(start.at) } ?? -1
+    let granted = written("granted").map { $0.at.timeIntervalSince(start.at) } ?? -1
+    if isFirst {
+      // The first sound since the app was opened, for which the system's audio has to start.
+      note("\(what): the first sound of all was granted after \(String(format: "%.1f", granted)) s")
+      note("\(what): the sample is \(String(format: "%.1f", start.length)) s, and was over after \(String(format: "%.1f", ended)) s")
+      check(isOver, "\(what): the first of all stops by itself, and the button is play again")
+      return
+    }
     note("\(what): the sample is \(String(format: "%.1f", start.length)) s, the app ended it after \(String(format: "%.1f", ended)) s, the button was seen after \(String(format: "%.1f", took)) s")
     check(isOver && took < start.length + 2 && ended > start.length - 1, "\(what): it stops by itself at its end, and the button is play again")
   }
@@ -716,6 +724,9 @@ class Walk: Base {
     guard tap(first, "play in the row of דובר 1") else { return }
     shoot("speakers-playing")
     check(stops.count == 1 && bar("Speakers").exists && !field.exists, "the play button plays and does not open the Speaker")
+    checkEnds(first, "in the list", isFirst: true)
+    forgetSamples()
+    first.tap()
     checkEnds(first, "in the list")
     if !isLargest {
       first.tap()

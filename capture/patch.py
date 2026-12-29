@@ -97,6 +97,9 @@ change("TamlilKit/Sources/TamlilCore/Player.swift",
     voiceSample = nil
     sampled = nil
 """),
+  ("    case .granted: audio.play(", """    case .granted:
+      if voiceSample != nil { Self.noteForCapture("sample-granted.txt", length: 0) }
+      audio.play("""),
   ("  private func isAtEnd(", """  private static func noteForCapture(_ name: String, length: TimeInterval) {
     try? "\\(Date().timeIntervalSince1970) \\(length)"
       .write(toFile: "/tmp/shots/\\(name)", atomically: true, encoding: .utf8)
