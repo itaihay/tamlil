@@ -45,7 +45,7 @@ One **Recording**'s place in the **Library**: its name, the kept audio, its **Tr
 _Avoid_: Item, row, record
 
 **Unsaved Recording**:
-A **Recording** shared to Tamlil from another app that the person has neither saved nor dismissed yet, with its **Transcript** and its **Summary** if it has them. It is outside the **Library**, so it has no **Folder**, but it can have **Tags**, which it keeps when saving it makes it an **Entry**.
+A **Recording** shared to Tamlil from another app that the person has neither saved nor dismissed yet, with its **Transcript** and its **Summary** if it has them. It is outside the **Library**, so it has no **Folder**, but it can have **Tags**, which it keeps when saving it makes it an **Entry**. It is not transcribed until the person says so.
 _Avoid_: Shared recording, pending recording, inbox item, draft
 
 **Summary**:
@@ -65,11 +65,11 @@ One person heard in a **Recording**, known by a number given in order of first a
 _Avoid_: Voice, participant, user
 
 **Speaker Detection**:
-Working out which **Speaker** spoke each part of a **Transcript**, either as the optional last part of a **Transcription** or later, on a finished Transcript. With Speakers shown, a **Segment** also ends where one Speaker stops and another carries on alone; speech over another Speaker who keeps talking does not end one.
+Working out which **Speaker** spoke each part of a **Transcript**, either as the optional last part of a **Transcription** or later, on a finished Transcript. With Speakers shown, a **Segment** also ends where one Speaker stops and another carries on alone; speech over another Speaker who keeps talking does not end one. The person may say how many Speakers there are at most.
 _Avoid_: Diarization, speaker recognition, speaker identification
 
 **Labelling**:
-What one **Speaker Detection** found in a **Transcript**, with the names and **Merges** made since. A Transcript has at most one per set of speaker models, and reads the same as before when its Labelling is hidden.
+What one **Speaker Detection** found in a **Transcript**, with the number of **Speakers**, the names and the **Merges** that the person has chosen. A Transcript has at most one per set of speaker models, and reads the same as before when its Labelling is hidden.
 _Avoid_: Diarization, speaker data, annotation
 
 **Merge**:

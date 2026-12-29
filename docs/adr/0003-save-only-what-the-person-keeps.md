@@ -17,3 +17,4 @@ Tamlil is gaining a **Library** of **Recordings** and their **Transcripts**. Onl
 - Every shared Recording is listed on the main page as unsaved, whether or not it had to wait, so that no Transcript is lost and two Recordings shared a minute apart follow the same rules.
 - An Unsaved Recording is not an Entry with a mark on it. It has no Folder, though it can have Tags, whose words help its Transcription, and a search of the Library does not find it, at the cost of a second store on disk.
 - A Library Recording holds at most one Transcript per speech model, so each is stored with the model that made it. Transcribing again with the same model never adds a second one.
+- A shared Recording is not transcribed until the person has chosen its options, and saving one that has not been started does not start it. Sharing takes one more tap for it, and a phone that is locked right after sharing has no Transcript later.
