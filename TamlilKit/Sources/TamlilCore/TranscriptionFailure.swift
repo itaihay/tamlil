@@ -24,6 +24,10 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
   /// kept.
   case nothingHeard
 
+  /// A shortcut asked for a number of Speakers that is not one of `Labelling.speakerLimits`, so
+  /// nothing was started.
+  case speakerLimitNotAllowed
+
   /// The sentence shown to the person for this failure.
   public var message: String {
     switch self {
@@ -34,6 +38,9 @@ public enum TranscriptionFailure: LineFailure, Equatable, CaseIterable, Sendable
     case .modelUnavailable: ModelStatus.failed.message
     case .notSaved: "The transcript couldn't be saved. Check that there is enough free space."
     case .nothingHeard: "No speech was found this time, so the transcript stayed as it was."
+    case .speakerLimitNotAllowed:
+      "The number of speakers can be from \(Labelling.speakerLimits.lowerBound) to "
+        + "\(Labelling.speakerLimits.upperBound), or empty for Automatic."
     case .modelFailed:
       "The speech model stopped working. Try again, or choose the other model in Settings."
     }
