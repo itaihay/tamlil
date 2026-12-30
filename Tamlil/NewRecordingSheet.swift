@@ -33,7 +33,9 @@ struct NewRecordingSheet: View {
   var body: some View {
     OptionsSheet(
       title: file.existing == nil ? "New Recording" : "Already Saved", cancelTitle: "Cancel",
-      cancel: cancel, mainTitle: mainTitle, main: goOn
+      cancel: cancel, mainTitle: mainTitle, main: goOn,
+      // It has a row more than the others, and is to show where the Recording goes.
+      detent: .fraction(0.76)
     ) {
       if let existing = file.existing {
         Section {

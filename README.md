@@ -79,11 +79,13 @@ how many Recordings are ahead of it, if any are, and the options for its Transcr
   first time.
 - **Detect Speakers** labels each line with [who says it](#speakers). It is off the first
   time, and makes a Transcription take several times as long.
+- **Number of Speakers** is there while **Detect Speakers** is on. If you know how many people
+  talk, [choose it](#choosing-the-number-of-speakers), from 2 to 10. Otherwise leave it at
+  **Automatic**, which it is each time, whatever you chose for the last Recording.
 
-They start out as you chose them last. **Tags** puts [Tags](#tags) on the Recording, and starts out
-empty each time. **Transcribe** saves the
-Recording and starts. **Cancel**, or swiping the sheet down, saves nothing. Tamlil keeps
-its own copy, so the original can be moved or deleted.
+The first two start out as you chose them last. **Tags** puts [Tags](#tags) on the Recording, and
+starts out empty each time. **Transcribe** saves the Recording and starts. **Cancel**, or swiping the
+sheet down, saves nothing. Tamlil keeps its own copy, so the original can be moved or deleted.
 
 A file whose audio is already in the Library is not saved again, whatever its
 name: instead of the options, the sheet offers **Jump to Entry**, which opens the
@@ -94,7 +96,8 @@ A file whose audio was [shared to Tamlil](#sharing-a-recording-to-tamlil) and is
 yet shows the options as usual, and adding it saves that Recording: it moves from **Not
 Saved** to the Folder, with the options you chose, the Tags of both and the name of the file you
 picked. If it
-has its Transcript the button says **Save**, and nothing is transcribed again. One that is
+has its Transcript the button says **Save**, and nothing is transcribed again. Its Speakers stay as
+they are, or are detected by the number you chose when you shared it. One that is
 waiting or running keeps its place and its progress. One that is not started, failed, was
 cancelled or was interrupted is transcribed after everything that is waiting.
 
@@ -188,8 +191,14 @@ were.
 
 #### Choosing the number of Speakers
 
-If you know how many people talk, choose it in **Number of Speakers**, at the top of the list of
-[**Speakers**](#naming-the-speakers): **Automatic**, which is what you get at first, or 2 to 10. The
+If you know how many people talk, choose it in **Number of Speakers**: **Automatic**, which is what
+you get at first, or 2 to 10. You can do so before the Speakers are detected, with the options for
+[a file](#adding-a-file) or [a shared Recording](#sharing-a-recording-to-tamlil), or when you [detect
+them later](#detecting-speakers-later). The first labels go by it then. It is saved with the
+Recording, so a second try goes by it too.
+
+You can also choose or change it afterwards, at the top of the list of
+[**Speakers**](#naming-the-speakers), which shows the number you chose before. The
 voices are put together anew and all lines change at once, without searching the audio again, so you
 can try one number after another. It holds for every Transcript of the Recording, and is kept with
 them.
@@ -201,7 +210,8 @@ together, and those can be two people.
 A name goes to whoever says most of what that Speaker said. If two named Speakers become one, the
 name of the one who talks more stays. [Merges](#merging-two-speakers) are undone. **Automatic**
 brings back the first Speakers with their names and Merges, and a name you gave meanwhile goes to a
-Speaker who has none there. If the number can't be saved, Tamlil says so and nothing changes.
+Speaker who has none there. If you chose a number before they were detected, it shows those who would
+have been found without one. If the number can't be saved, Tamlil says so and nothing changes.
 
 For this Tamlil keeps what each voice sounds like, as numbers, beside the audio of the Recording and
 in the phone's backup. They are never in what you copy, share or export, nor in a
@@ -260,6 +270,11 @@ one can't be saved, Tamlil says so and nobody is merged.
 An Entry that has its Transcript but no Speakers offers **Detect Speakers** in the menu at the
 top of its page (the three dots), so forgetting the option when you add a file costs nothing. If
 detection failed, was cancelled or was interrupted, the same button is also right above the text.
+
+The first time, a small screen asks only for the
+[**Number of Speakers**](#choosing-the-number-of-speakers), which begins at **Automatic**. Tap
+**Detect Speakers** there to start, or **Close** to start nothing. After a failure, a cancellation
+or an interruption the button starts at once, with the number you chose before.
 
 The Entry goes behind everything that is waiting. Its row and its page say that it is waiting,
 and then how far it is, and **Cancel Speaker Detection** on the page works in both. Meanwhile you
@@ -389,7 +404,8 @@ Nothing is transcribed again.
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
 Files or Mail: choose Tamlil in the share sheet, and the app opens and asks how to transcribe
 it. The screen has what the sheet for [a file](#adding-a-file) has: **Timestamps** and
-**Detect Speakers**, as you chose them last, and **Tags**, which starts out empty. Nothing starts
+**Detect Speakers**, as you chose them last, **Number of Speakers** while that is on, which starts
+out as **Automatic**, and **Tags**, which starts out empty. Nothing starts
 before you tap **Transcribe**. If you tap **Close** or swipe the screen down instead, the
 Recording is listed under **Not Saved** as **Not started**, also after Tamlil was closed. Tap it
 there to choose the options and start it.

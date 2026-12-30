@@ -209,17 +209,24 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Transcription ended without a Transcript.
   public func tryAgain(_ id: Entry.ID) { store.tryAgain(id) }
 
-  /// Detect the Speakers of the Entry `id`, which has its Transcript, at the end of the Line.
-  /// Nothing happens unless `Entry.canDetectSpeakers`.
+  /// Detect the Speakers of the Entry `id`, which has its Transcript, at the end of the Line, for
+  /// there to be `limit` of them at most, or as many as are found if it is `nil` or not one of
+  /// `Labelling.speakerLimits`. Nothing happens unless `Entry.canDetectSpeakers`.
   ///
   /// A Transcript without the times of its words is no use for that, so the saved audio is
   /// transcribed again first, in the same turn. The Transcript stays until the new one is saved,
   /// and for good if there is none.
   ///
   /// Call it from the foreground, for it to go on in the background.
-  public func detectSpeakers(of id: Entry.ID) {
+  public func detectSpeakers(of id: Entry.ID, atMost limit: Int?) {
     guard record(id)?.entry.canDetectSpeakers == true else { return }
-    store.detectSpeakers(of: id)
+    store.detectSpeakers(of: id, atMost: limit)
+  }
+
+  /// Detect the Speakers of the Entry `id` as `detectSpeakers(of:atMost:)` does, with the number
+  /// that was chosen for it before, if any. It is for trying again.
+  public func detectSpeakers(of id: Entry.ID) {
+    detectSpeakers(of: id, atMost: record(id)?.details.options.speakerLimit)
   }
 
   /// Detect the Speakers of the Entry `id` again, at the end of the Line, for there to be `limit`
@@ -869,7 +876,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
           state: .waiting, turn: store.order.last,
           includesTimestamps: options.includesTimestamps,
           folder: tree.existing(place), tags: existingTags(tags), length: length,
-          detectsSpeakers: options.detectsSpeakers))
+          detectsSpeakers: options.detectsSpeakers,
+          speakerLimit: options.effectiveSpeakerLimit))
       try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
@@ -901,7 +909,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Make `shared` an Entry of the same id in `place`, with these `options`, and with `tags`
   /// beside those it has. It is added now,
   /// and not when it arrived. Whether Speakers are detected and shown stays as it is once there is
-  /// a Transcript.
+  /// a Transcript, but a number of Speakers in the `options` still applies if they are yet to be
+  /// detected.
   ///
   /// With `transcribing`, one that is not started or ended without a Transcript goes to the end
   /// of the Line, and otherwise it stays as it is. All of it is done at once, for nothing to change
@@ -923,13 +932,28 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
       openingLine: former.openingLine, shownModel: former.shownModel,
       detectsSpeakers: former.state == .finished
         ? former.detectsSpeakers : options.detectsSpeakers,
-      includesSpeakers: former.includesSpeakers, speakers: former.speakers)
+      includesSpeakers: former.includesSpeakers, speakers: former.speakers,
+      speakerLimit: speakerLimit(for: former, startedWith: options))
     guard let unsaved, (try? store.takeOver(shared.id, from: unsaved, as: details)) != nil,
       let record = record(shared.id)
     else { return .failed(.notSaved) }
     if transcribing { store.order.joinLine() }
     searchEntries()
     return .added(record.entry)
+  }
+
+  /// Return the number of Speakers to keep with an Entry that takes the place of `former`, if it is
+  /// added with these `options`.
+  ///
+  /// Once there is a Transcript the person is not asked for one, so a missing one is no choice of
+  /// Automatic then. They may have chosen one just before the text was there.
+  private func speakerLimit(
+    for former: UnsavedDetails, startedWith options: TranscriptionOptions
+  ) -> Int? {
+    guard former.state == .finished else { return options.effectiveSpeakerLimit }
+    // Nobody asked for Speakers, or they are there, with a number of their own.
+    if former.speakers == nil || former.speakers == .done { return former.speakerLimit }
+    return options.effectiveSpeakerLimit ?? former.speakerLimit
   }
 
   /// Return those of the Tags known by `lastingIDs` that there still are, by the names they have

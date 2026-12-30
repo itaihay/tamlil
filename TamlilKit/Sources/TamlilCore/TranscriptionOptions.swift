@@ -17,8 +17,9 @@ public struct TranscriptionOptions: Equatable, Sendable {
   /// How many Speakers the person said there are at most when they asked for them to be detected,
   /// or `nil` for Automatic. Trying again goes by it too.
   ///
-  /// So far only detecting them again asks for it. What is chosen once they were detected is in
-  /// their `Labelling`.
+  /// It has no effect unless `detectsSpeakers`, or if it is not one of `Labelling.speakerLimits`,
+  /// and is not kept with the Recording then. What is chosen once they were detected is in their
+  /// `Labelling`, and leaves this as it is.
   public var speakerLimit: Int?
 
   /// Choose the options, which for whoever has not chosen are timestamps and no
@@ -31,5 +32,13 @@ public struct TranscriptionOptions: Equatable, Sendable {
     self.detectsSpeakers = detectsSpeakers
     self.includesSpeakers = includesSpeakers
     self.speakerLimit = speakerLimit
+  }
+
+  /// The `speakerLimit` that is kept with a Recording and gone by, which is `nil` where that has
+  /// no effect.
+  var effectiveSpeakerLimit: Int? {
+    guard detectsSpeakers, let speakerLimit, Labelling.speakerLimits.contains(speakerLimit)
+    else { return nil }
+    return speakerLimit
   }
 }
