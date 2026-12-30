@@ -33,7 +33,11 @@ struct TagWordsPage: View {
   /// The words as they are typed, one on each line.
   @State private var typed: String
 
+  /// What is typed in place of the spellings of some words, by the word, one on each line.
+  @State private var typedSpellings: [String: String] = [:]
+
   @Environment(\.hasTypedWords) private var hasTypedWords
+  @Environment(SummaryModels.self) private var summaryModels
 
   @State private var isImporting = false
 
@@ -63,8 +67,21 @@ struct TagWordsPage: View {
 
   private var words: [String] { TagWords.list(in: typed) }
 
+  /// How the words of the Tag are written in Hebrew letters, as far as that was worked out. It may
+  /// become more while the page is open.
+  private var spellings: [String: [String]] { tag.map { library.spellings(of: $0.id) } ?? [:] }
+
+  /// What is typed of the spellings that is not what they are already, for words that stay.
+  private var changedSpellings: [String: String] {
+    typedSpellings.filter { word, typed in
+      words.contains(word) && TagWords.list(in: typed) != spellings[word]
+    }
+  }
+
   /// Whether there is anything to lose by leaving.
-  private var hasChanges: Bool { words != (tag.map { library.words(of: $0.id) } ?? []) }
+  private var hasChanges: Bool {
+    words != (tag.map { library.words(of: $0.id) } ?? []) || !changedSpellings.isEmpty
+  }
 
   /// Whether the name of a new Tag is one that another has.
   private var isNameTaken: Bool {
@@ -110,9 +127,16 @@ struct TagWordsPage: View {
               .foregroundStyle(Theme.warning)
           }
           Text(
-            "Names and terms that come up in these recordings, in Hebrew letters. Write one word "
-              + "or phrase on each line. They help to get them right when a recording with this tag "
-              + "is transcribed.")
+            "Names and terms that come up in these recordings. Write one word or phrase on each "
+              + "line. They help to get them right when a recording with this tag is transcribed.")
+          if words.contains(where: { HebrewSpelling.isNeeded(for: $0) && spellings[$0] == nil }) {
+            Text(
+              summaryModels.current == nil
+                ? "Words in English letters help once they are written in Hebrew ones. Tamlil does "
+                  + "that when the summary model is on the phone, which you can get in Settings."
+                : "Words in English letters help once they are written in Hebrew ones. Tamlil does "
+                  + "that by itself after you save, and shows them here.")
+          }
           if tag != nil {
             Text(
               "Transcripts you have stay as they are. To use new words for one, open it and choose "
@@ -122,6 +146,20 @@ struct TagWordsPage: View {
         .foregroundStyle(Theme.ink2)
       }
       .sheetCells()
+      let spelled = words.filter { spellings[$0] != nil }
+      if !spelled.isEmpty {
+        Section {
+          ForEach(spelled, id: \.self) { spellingRow(of: $0) }
+        } header: {
+          Text("In Hebrew Letters").foregroundStyle(Theme.ink2)
+        } footer: {
+          Text(
+            "How your English words sound, one spelling on each line. Change what isn't right, or "
+              + "clear it for a word to go without.")
+            .foregroundStyle(Theme.ink2)
+        }
+        .sheetCells()
+      }
       Section { importButton }
         .sheetCells()
     }
@@ -146,6 +184,29 @@ struct TagWordsPage: View {
       case .failure: report(WordImportFailure.unreadable.message)
       }
     }
+  }
+
+  /// Show how `word` is written in Hebrew letters, below the word, for the person to change.
+  private func spellingRow(of word: String) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Distance.close) {
+      Text(isolated(word))
+        .font(Theme.Style.small)
+        .foregroundStyle(Theme.ink2)
+        .accessibilityHidden(true)
+      TextField(
+        "\(word) in Hebrew letters",
+        text: Binding {
+          typedSpellings[word] ?? TagWords.text(of: spellings[word] ?? [])
+        } set: {
+          typedSpellings[word] = $0
+        }, prompt: Text("None").foregroundStyle(Theme.ink2), axis: .vertical
+      )
+      .foregroundStyle(Theme.ink)
+      .autocorrectionDisabled()
+      .multilineTextAlignment(.leading)
+      .accessibilityLabel("\(word) in Hebrew letters")
+    }
+    .environment(\.layoutDirection, .rightToLeft)
   }
 
   /// Offer to import a file, asking what is to become of the words there are, if any.
@@ -187,7 +248,7 @@ struct TagWordsPage: View {
   private func save() {
     do throws(TagFailure) {
       if let tag {
-        try library.setWords(typed, of: tag.id)
+        try library.setWords(typed, of: tag.id, spellings: changedSpellings)
         done(tag)
       } else {
         done(try library.makeTag(named: name, words: typed))

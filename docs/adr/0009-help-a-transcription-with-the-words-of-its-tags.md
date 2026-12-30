@@ -21,7 +21,7 @@ Only `modified_beam_search` can be helped by words. Without words, a **Transcrip
 - A list that cannot be read is left as it is, not overwritten. The names on the **Recordings** work all the same, but words cannot be kept.
 - Renaming or removing a **Tag** writes to several files. The list is written first when a **Tag** is renamed and last when one is removed, so that no words are lost if it is cut short.
 - The engine needs the pieces that the model writes words in, with how likely each is. `scripts/fetch-model.sh` writes them to `bpe.vocab` from the `bpe.model` that ivrit.ai publishes.
-- One letter that the model cannot write would make the engine leave out all words of a **Recording**. So vowel points are left out, and anything else it cannot write is taken for a space. Words in small English letters therefore help nothing.
+- One letter that the model cannot write would make the engine leave out all words of a **Recording**. So vowel points are left out, and anything else it cannot write is taken for a space. Words in small English letters therefore help nothing by themselves, and are given in Hebrew letters too ([ADR 0010](0010-spell-english-words-with-the-summary-model.md)).
 - Each piece of a word is made more likely by a score of 3, with 16 readings followed at once. In the reference **Recordings** that changed next to nothing when none of the words was said. Whether it is enough for real names has to be settled on an iPhone.
 - While words help, the model is in memory twice.
 - The larger model of [ADR 0008](0008-offer-a-larger-speech-model.md) is not helped by words.

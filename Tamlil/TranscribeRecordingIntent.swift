@@ -120,7 +120,8 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   private static func words(of tags: [UUID]) -> [String] {
     guard !tags.isEmpty else { return [] }
     let library = SharedLibrary.library
-    return tags.compactMap { library.tag(withLastingID: $0) }.flatMap { library.words(of: $0.id) }
+    return tags.compactMap { library.tag(withLastingID: $0) }
+      .flatMap { library.helpfulWords(of: $0.id) }
   }
 
   /// Say how the Action ends, given the `error` its work threw and the

@@ -31,6 +31,9 @@ struct TamlilApp: App {
         SharedSummaryModels.models.start()
         SharedSpeechModels.models.start()
       }
+      .onChange(of: SharedSummaryModels.models.current?.downloaded?.id) {
+        SharedLibrary.library.spellWords()
+      }
       .onChange(of: isDownloading) { _, isDownloading in
         // The system may end it early once the phone locks, so the phone does not do that by
         // itself while Tamlil is open.
@@ -43,6 +46,7 @@ struct TamlilApp: App {
           SharedLine.line.returnedToForeground()
           SharedSummaryModels.models.returnedToForeground()
           SharedSpeechModels.models.returnedToForeground()
+          SharedLibrary.library.spellWords()
         // Not when it is only inactive, as it is while Control Center is open or
         // a notification is pulled down.
         case .background: SharedPlayer.player.pause()

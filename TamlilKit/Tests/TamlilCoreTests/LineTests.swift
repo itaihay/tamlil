@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import os
 
-import TamlilCore
+@testable import TamlilCore
 
 /// Specify how the Line runs the Transcriptions it is asked for.
 ///
@@ -421,6 +421,45 @@ import TamlilCore
     try await waitUntilReleased(writer)
     #expect(!line.isWriting(with: writer.model))
     #expect(other.requests.isEmpty)
+  }
+
+  // MARK: Spellings
+
+  /// Guard who goes first: a Transcription or a Summary that is asked for while a word is being
+  /// spelled stops that at once, whatever else waits, and it is begun again after them.
+  @Test func stopsASpellingForOtherWork() async throws {
+    defer { removeRoot() }
+    let speller = FakeWriter(writing: "איות", holding: true)
+    let writer = FakeWriter(writing: "סיכום", model: "2")
+    let line = makeLine(hearing: FakeRecognizer(hearing: segments))
+    var order: [String] = []
+    for name in ["one", "two"] {
+      line.spell(request, with: speller) { result in
+        order.append("\(name) \((try? result.get()) ?? "failed")")
+      }
+    }
+    for await _ in speller.held { break }
+    #expect(line.underwayCount == 0)
+    #expect(line.isWriting(with: speller.model))
+
+    let transcription = line.transcribe(try recording(0.1), .atEnd, for: .screen)
+    transcription.onStart = {
+      // Both models would be in memory otherwise.
+      order.append("transcription \(speller.cancellations) \(speller.releases)")
+    }
+    #expect(line.aheadCount(of: transcription) == 0)
+    let summary = line.summarize(request, with: writer, .atEnd, for: .screen)
+    summary.onStart = { order.append("summary") }
+    _ = await summary.ending
+    for _ in 0..<2 {
+      for await _ in speller.held { break }
+      speller.letThrough()
+    }
+    for _ in 0..<400 where speller.releases < 2 { try await Task.sleep(for: .milliseconds(5)) }
+
+    #expect(order == ["transcription 1 1", "summary", "one איות", "two איות"])
+    #expect(speller.requests.count == 3)
+    #expect(!line.isWriting(with: speller.model))
   }
 
   private let request = SummaryRequest(text: "שלום", template: .current)

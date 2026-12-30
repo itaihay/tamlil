@@ -17,7 +17,7 @@ One run of turning a **Recording** into a **Transcript**, which progresses over 
 _Avoid_: Job, task, run
 
 **Line**:
-The order in which Tamlil does its heavy work, one piece at a time, whoever asked for it. That work is **Transcriptions**, **Speaker Detections** asked for later, and the writing of **Summaries**.
+The order in which Tamlil does its heavy work, one piece at a time, whoever asked for it. That work is **Transcriptions**, **Speaker Detections** asked for later, and the writing of **Summaries**. The writing of **Spellings** comes after all of it.
 _Avoid_: Queue, job list
 
 **Block**:
@@ -59,6 +59,10 @@ _Avoid_: Directory, group, category, album
 **Tag**:
 A short name a person puts on an **Entry** or an **Unsaved Recording** to find it, whatever its **Folder**, together with others that share it. A Tag can hold words that help the **Transcription** of the **Recordings** that have it. A Recording can have any number of Tags, and a Tag stays until the person removes it, even when nothing has it.
 _Avoid_: Label, category, keyword
+
+**Spelling**:
+A word of a **Tag** that is in English letters, written in Hebrew ones by its sound, which is how a speech model writes it. Tamlil works out up to three for each word, and the person can change them.
+_Avoid_: Transliteration, translation, variant
 
 **Speaker**:
 One person heard in a **Recording**, known by a number given in order of first appearance, or by a name the person using Tamlil gives them. Neither means anything outside its own **Transcript**: Speaker 1 of two Recordings need not be the same person.

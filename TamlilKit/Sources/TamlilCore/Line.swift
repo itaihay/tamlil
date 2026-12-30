@@ -29,7 +29,7 @@ public enum LineAudience: Sendable {
 }
 
 /// Do the heavy work of the process, one piece at a time, whoever asked for it: every
-/// Transcription, and every Summary that is made.
+/// Transcription, every Summary that is made, and the writing of Tags' words in Hebrew letters.
 ///
 /// It loads the speech model when there is something to transcribe, decides whose
 /// turn is next, and keeps the app going in the background while something on a screen
@@ -99,6 +99,13 @@ public final class Line<R: Recognizer & Sendable> {
     }
   }
 
+  /// A word of a Tag that is to be written in Hebrew letters, which nobody sees being done.
+  private struct Spelling {
+    let request: SummaryRequest
+    let writer: any SummaryWriter
+    let done: @MainActor (Result<String, any Error>) -> Void
+  }
+
   @ObservationIgnored private let currentModel: @MainActor () -> ModelID
   @ObservationIgnored private let makeTranscriber:
     @MainActor (ModelID) async throws -> Transcriber<R>
@@ -112,6 +119,12 @@ public final class Line<R: Recognizer & Sendable> {
 
   /// What an engine is at work on, if only on the last bit of it because it was cancelled.
   private var running: Item?
+
+  /// The words that have their turn once nothing else is waiting, in order.
+  private var spellings: [Spelling] = []
+
+  /// The writing of the one that has its turn, and the model that does it.
+  private var runningSpelling: (model: ModelID, task: Task<String, any Error>)?
 
   /// Whether the speaker models may be in memory: Speakers were detected, and they were not let go
   /// of since.
@@ -153,7 +166,7 @@ public final class Line<R: Recognizer & Sendable> {
   var model: ModelID { currentModel() }
 
   /// How many pieces of work are waiting or running, whoever asked for them. Each counts as soon
-  /// as it was asked for.
+  /// as it was asked for. Spellings do not, since nothing waits for them.
   public var underwayCount: Int {
     waiting.count { !$0.hasEnded } + runningCount
   }
@@ -170,10 +183,11 @@ public final class Line<R: Recognizer & Sendable> {
     return waiting[..<index].count { !$0.hasEnded } + runningCount
   }
 
-  /// Whether a Summary is being made with `model`, or is waiting to be. One that was
-  /// cancelled counts until the model has stopped.
+  /// Whether a Summary is being made with `model`, or is waiting to be, or a spelling is. One that
+  /// was cancelled counts until the model has stopped.
   public func isWriting(with model: ModelID) -> Bool {
-    running?.writingModel == model
+    running?.writingModel == model || runningSpelling?.model == model
+      || spellings.contains { $0.writer.model == model }
       || waiting.contains { !$0.hasEnded && $0.writingModel == model }
   }
 
@@ -231,6 +245,20 @@ public final class Line<R: Recognizer & Sendable> {
     return work
   }
 
+  /// Have `writer` answer `request`, which asks how a word is spelled, once nothing else is in the
+  /// Line, and tell `done` what came of it.
+  ///
+  /// Whatever is put in the Line meanwhile goes first. One that is being written makes way for it at
+  /// once, and is begun again afterwards. It has no part in the background task. If one fails, all
+  /// that are waiting fail with it, since what is wrong is with the model and not with a word.
+  func spell(
+    _ request: SummaryRequest, with writer: any SummaryWriter,
+    then done: @escaping @MainActor (Result<String, any Error>) -> Void
+  ) {
+    spellings.append(Spelling(request: request, writer: writer, done: done))
+    startWorking()
+  }
+
   /// Ask for the background task again if work is left without one, because the system
   /// refused it or ended it.
   ///
@@ -244,6 +272,11 @@ public final class Line<R: Recognizer & Sendable> {
     case .atEnd: waiting.append(item)
     case .next: waiting.insert(item, at: 0)
     }
+    runningSpelling?.task.cancel()
+    startWorking()
+  }
+
+  private func startWorking() {
     if worker == nil { worker = Task { await workThrough() } }
   }
 
@@ -261,7 +294,13 @@ public final class Line<R: Recognizer & Sendable> {
   private func workThrough() async {
     defer { worker = nil }
     let loaded = LoadedTranscriber<R>()
-    while let first = waiting.first {
+    while true {
+      guard let first = waiting.first else {
+        guard !spellings.isEmpty else { return }
+        loaded.letGo()
+        await writeNextSpelling()
+        continue
+      }
       if case .transcription(let work, _, _, _, _) = first, first.needsSpeechModel,
         loaded.model != work.model, !work.hasEnded
       {
@@ -300,9 +339,30 @@ public final class Line<R: Recognizer & Sendable> {
     }
   }
 
-  /// Whether what has its turn next is a Summary by `model`.
+  /// Write the spelling whose turn it is, unless something else is put in the Line meanwhile. It is
+  /// then the next again.
+  private func writeNextSpelling() async {
+    let spelling = spellings.removeFirst()
+    let (request, writer) = (spelling.request, spelling.writer)
+    let task = Task.detached { try await writer.write(request) { _ in } }
+    runningSpelling = (writer.model, task)
+    let result = await task.result
+    runningSpelling = nil
+    switch result {
+    case .success: spelling.done(result)
+    case .failure where task.isCancelled: spellings.insert(spelling, at: 0)
+    case .failure:
+      let failed = [spelling] + spellings
+      spellings = []
+      for spelling in failed { spelling.done(result) }
+    }
+    if !isNextWritten(with: writer.model) { await writer.release() }
+  }
+
+  /// Whether what has its turn next is a Summary by `model`, or a spelling.
   private func isNextWritten(with model: ModelID) -> Bool {
-    waiting.first { !$0.hasEnded }?.writingModel == model
+    if let next = waiting.first(where: { !$0.hasEnded }) { return next.writingModel == model }
+    return spellings.first?.writer.model == model
   }
 
   /// Let go of the speaker models if they are in memory, unless what has its turn next is a

@@ -58,6 +58,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// are left as they are, and there are only those that the Recordings name.
   public let canKeepWords: Bool
 
+  /// The words of Tags that are in the Line to be written in Hebrew letters.
+  @ObservationIgnored private var linesInLine: Set<String> = []
+
   @ObservationIgnored private let folder: LibraryFolder
 
   /// The addition or the arrival asked for last, which the next one waits for.
@@ -555,6 +558,14 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Return the words of the Tag `id`, in the order in which they were typed.
   public func words(of id: Tag.ID) -> [String] { tagList[id]?.words ?? [] }
 
+  /// Return how the words of the Tag `id` that are in English letters are written in Hebrew ones, by
+  /// the word they belong to. One that is missing has yet to be written so.
+  public func spellings(of id: Tag.ID) -> [String: [String]] { tagList[id]?.spellings ?? [:] }
+
+  /// Return all that the Tag `id` helps a Transcription with: its words, and how those in English
+  /// letters are written in Hebrew ones.
+  public func helpfulWords(of id: Tag.ID) -> [String] { tagList[id]?.helpfulWords ?? [] }
+
   /// Return what a shortcut knows the Tag `id` by, which stays the same when it is renamed, or
   /// `nil` if there is no such Tag.
   public func lastingID(of id: Tag.ID) -> UUID? { tagList[id]?.lastingID }
@@ -591,6 +602,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     var changed = tagList
     changed[tag.id] = TagList.Item(tag: tag, words: words)
     try save(changed)
+    spellWords()
     return tag
   }
 
@@ -602,12 +614,43 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   /// Give the Tag `id` the words in what was `typed`, one on each line, in place of those it has.
   ///
+  /// `spellings` has what was typed in place of the spellings of some words, one on each line.
+  /// Those are not written again, and neither are those of any word that stays.
+  ///
   /// They help every Transcription that begins from now on, and leave the others as they are.
-  public func setWords(_ typed: String, of id: Tag.ID) throws(TagFailure) {
+  public func setWords(
+    _ typed: String, of id: Tag.ID, spellings: [String: String] = [:]
+  ) throws(TagFailure) {
     guard canKeepWords else { throw .unreadableTags }
     var changed = tagList
-    changed[id]?.words = TagWords.list(in: typed)
+    changed[id]?.set(
+      TagWords.list(in: typed), changing: spellings.mapValues { TagWords.list(in: $0) })
     try save(changed)
+    spellWords()
+  }
+
+  /// Have every word of a Tag that is in English letters written in Hebrew ones, by its sound,
+  /// unless it was before. Each takes its turn behind all other work in the Line.
+  ///
+  /// Nothing happens while there is nothing to write with. So call it when a summary model has
+  /// arrived, and whenever the app comes to the foreground, for what was cut off or failed.
+  public func spellWords() {
+    guard canKeepWords, let writer = store.writer() else { return }
+    for line in tagList.unspelled where linesInLine.insert(line).inserted {
+      store.line.spell(HebrewSpelling.request(for: line), with: writer) { [weak self] result in
+        self?.linesInLine.remove(line)
+        if case .success(let answer) = result { self?.keep(answer, for: line) }
+      }
+    }
+  }
+
+  /// Save the spellings of `line` in the `answer` of the writer. A Tag that lost the line meanwhile,
+  /// or was given spellings by the person, stays as it is.
+  private func keep(_ answer: String, for line: String) {
+    var changed = tagList
+    guard changed.spell(line, as: HebrewSpelling.list(in: answer, for: line)) else { return }
+    // Without room for them, they are written again the next time.
+    try? save(changed)
   }
 
   /// Put the Tag named `name` on those of the Recordings `ids`, saved or not, that lack it.
@@ -683,7 +726,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
 
   /// Return the words of all Tags of the Recording `id`, which help its Transcription.
   private func helpfulWords(for id: UUID) -> [String] {
-    TagWords.unique((tags(on: id) ?? []).flatMap { words(of: $0.id) })
+    TagWords.unique((tags(on: id) ?? []).flatMap { helpfulWords(of: $0.id) })
   }
 
   /// Make `changed` the Tags there are, on disk and then in memory.
