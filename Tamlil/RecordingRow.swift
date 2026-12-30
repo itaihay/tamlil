@@ -197,6 +197,7 @@ extension Entry.State {
   /// has neither.
   var symbol: String? {
     switch self {
+    case .notStarted: "circle.dashed"
     case .waiting: "clock"
     case .transcribing: "waveform"
     case .finished: nil
@@ -209,7 +210,7 @@ extension Entry.State {
   /// The colour of both, or `nil` for a state that is nothing to look at.
   var color: Color? {
     switch self {
-    case .waiting, .finished: nil
+    case .notStarted, .waiting, .finished: nil
     case .transcribing: Theme.violet
     case .failed, .cancelled, .interrupted: Theme.warning
     }

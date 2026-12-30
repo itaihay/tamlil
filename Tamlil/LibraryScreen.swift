@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// Files, choosing the options for its Transcription first, sort it into
 /// Folders, put Tags on Entries and list those that share them, search a place, or
 /// rename or delete an Entry, a Folder or a Tag. A Recording that was shared and is not saved
-/// can be saved or dismissed.
+/// can be saved or dismissed, and one that is not started is started with the options the person
+/// chooses.
 struct LibraryScreen: View {
   /// What the person is giving a name in the dialog, as it was when that opened.
   private enum Naming {
@@ -85,6 +86,15 @@ struct LibraryScreen: View {
     let file: ExaminedFile
   }
 
+  /// A Recording that is not started, whose options the person is choosing.
+  private struct Starting: Identifiable {
+    /// The Recording as it was when they were asked, which tells what is known of it even while
+    /// the screen closes because it is gone.
+    let recording: any KeptRecording
+
+    var id: UUID { recording.id }
+  }
+
   let library: Library<SpeechModel>
   let unsaved: UnsavedRecordings<SpeechModel>
   let player: Player
@@ -105,11 +115,18 @@ struct LibraryScreen: View {
   @Binding var recordingToOpen: UUID?
 
   /// Set to a Recording that was just shared, or to the one there was with the same audio, to
-  /// open its page whatever the person is doing. Nothing is lost by that but a choice that was
-  /// not made yet. It is set back to `nil` at once.
+  /// open it whatever the person is doing, unless they are choosing the options of another.
+  /// Nothing is lost by that but a choice that was not made yet. It is set back to `nil` at once.
   @Binding var arrived: UUID?
 
-  /// How many Recordings have arrived while this was open, for their pages to go by.
+  /// The Recording that is not started whose options the person is choosing. Only
+  /// `askForOptions(of:)` sets it, once nothing else is on screen.
+  @State private var starting: Starting?
+
+  /// The one whose options are asked for as soon as that is so.
+  @State private var nextToStart: UUID?
+
+  /// How many Recordings were opened as they arrived while this was open, for the pages to go by.
   @State private var arrivalCount = 0
 
   /// The Entry the person has just jumped to. Setting it is what shows the Entry in the list,
@@ -201,14 +218,19 @@ struct LibraryScreen: View {
   /// It is no longer once that begins to close.
   private var isPresenting: Bool {
     isChoosing || isNaming || isNamingAgain || isConfirmingDeletion || isConfirmingJoining
-      || moving != nil || tagging != nil || tagWithWords != nil
+      || moving != nil || tagging != nil || tagWithWords != nil || isListHidden
   }
 
-  /// Whether the sheet of a picked file lies above the list, where a dialog about what is in it
-  /// would have no place. A menu opened before that may still ask for one.
-  private var isListHidden: Bool { offered != nil }
+  /// Whether the sheet of a picked file or of a Recording that is not started lies above the list,
+  /// where a dialog about what is in it would have no place. A menu opened before that may still
+  /// ask for one.
+  private var isListHidden: Bool { offered != nil || starting != nil }
 
-  var body: some View {
+  // In parts, since the compiler gives up on all of it as one expression.
+  var body: some View { followingChanges(sheets(above: questions(above: pages))) }
+
+  /// Show the main page, and what is opened from there one above another.
+  private var pages: some View {
     NavigationStack(path: $path) {
       placeScreen(for: nil)
         .navigationDestination(for: OpenPage.self) { page in
@@ -220,6 +242,7 @@ struct LibraryScreen: View {
               openingWords: openingWords, isOnTop: path.last == page,
               arrivalCount: arrivalCount,
               onRename: { startNaming(.entry($0)) }, onTag: { startTagging([id]) },
+              onStart: { askForOptions(of: id) },
               onSave: { save(id) }, onDismiss: { startDismissing(id) }
             )
             // One that arrives takes the place of another, and is a page of its own.
@@ -238,155 +261,181 @@ struct LibraryScreen: View {
     .onChange(of: picked) { library.search(for: typed, in: openPlace, with: picked) }
     // A search is of the place it was started in.
     .onChange(of: openPlace) { endSearch() }
-    .fileImporter(isPresented: $isChoosing, allowedContentTypes: UTType.recordings) {
-      result in
-      guard case .success(let recording) = result else { return }
-      let picked = PickedRecording(recording, for: placeToAdd)
-      checking = picked
-      Task { await check(picked) }
-    }
-    .modifier(nameDialog(isPresented: $isNaming, next: $isNamingAgain))
-    .modifier(nameDialog(isPresented: $isNamingAgain, next: $isNaming))
-    .alert(
-      deletionCandidate?.question ?? "", isPresented: $isConfirmingDeletion,
-      presenting: deletionCandidate
-    ) { candidate in
-      switch candidate {
-      case .contents(let contents, let deletion, let name):
-        if deletion.offersToKeep {
-          Button(deletion.keepText) { delete(contents, named: name, keepingContents: true) }
+  }
+
+  /// Add the files picker, and what is asked in a dialog.
+  private func questions(above content: some View) -> some View {
+    content
+      .fileImporter(isPresented: $isChoosing, allowedContentTypes: UTType.recordings) {
+        result in
+        guard case .success(let recording) = result else { return }
+        let picked = PickedRecording(recording, for: placeToAdd)
+        checking = picked
+        Task { await check(picked) }
+      }
+      .modifier(nameDialog(isPresented: $isNaming, next: $isNamingAgain))
+      .modifier(nameDialog(isPresented: $isNamingAgain, next: $isNaming))
+      .alert(
+        deletionCandidate?.question ?? "", isPresented: $isConfirmingDeletion,
+        presenting: deletionCandidate
+      ) { candidate in
+        switch candidate {
+        case .contents(let contents, let deletion, let name):
+          if deletion.offersToKeep {
+            Button(deletion.keepText) { delete(contents, named: name, keepingContents: true) }
+          }
+          Button(deletion.deleteText, role: .destructive) {
+            // What has nothing in it as far as the person knows takes nothing with it.
+            delete(contents, named: name, keepingContents: !deletion.offersToKeep)
+          }
+        case .tag(let tag):
+          Button("Remove", role: .destructive) { remove(tag) }
+        case .unsaved(let dismissal):
+          switch dismissal.scope {
+          case .one(let id): Button("Dismiss", role: .destructive) { dismiss(id) }
+          case .all: Button("Dismiss All", role: .destructive) { dismissAll(in: dismissal) }
+          }
         }
-        Button(deletion.deleteText, role: .destructive) {
-          // What has nothing in it as far as the person knows takes nothing with it.
-          delete(contents, named: name, keepingContents: !deletion.offersToKeep)
+        Button("Cancel", role: .cancel) {}
+      } message: { candidate in
+        Text(deletionExplanation(for: candidate))
+      }
+      .alert("Join Tags?", isPresented: $isConfirmingJoining, presenting: joining) { joining in
+        Button("Join") { rename(joining.tag, to: joining.other.name, joining: true) }
+        Button("Cancel", role: .cancel) {}
+      } message: { joining in
+        Text(
+          "There is already a tag \(quoted(joining.other.name)). \(quoted(joining.tag.name)) will "
+            + "become one with it\(joinedWords(of: joining)). This can't be undone.")
+      }
+  }
+
+  private func sheets(above content: some View) -> some View {
+    content
+      // Selecting ends with it, since what is selected may have left the list with
+      // the Tags it had.
+      .sheet(item: $tagging, onDismiss: { withSystemAnimation { isSelecting = false } }) {
+        tagging in
+        TagsSheet(library: library, recordings: tagging.recordings) { self.tagging = nil }
+          .environment(\.hasTypedWords, $hasTypedWords)
+      }
+      .sheet(item: $tagWithWords) { tag in
+        TagWordsSheet(library: library, tag: tag) { tagWithWords = nil }
+          .environment(\.hasTypedWords, $hasTypedWords)
+      }
+      .sheet(item: $offered) { offer in
+        NewRecordingSheet(
+          library: library, picked: offer.picked, file: offer.file,
+          start: { start(offer, options: $0, tags: $1) },
+          jump: { jump(to: $0, from: offer) },
+          cancel: { offered = nil }
+        )
+        .environment(\.hasTypedWords, $hasTypedWords)
+      }
+      .sheet(item: $starting) { starting in
+        NotStartedSheet(
+          library: library, recording: starting.recording, isSaved: entry(starting.id) != nil,
+          start: { start(starting, options: $0, tags: $1) },
+          close: { self.starting = nil }
+        )
+        .environment(\.hasTypedWords, $hasTypedWords)
+      }
+      .sheet(item: $moving) { moving in
+        MoveScreen(
+          library: library, contents: moving.contents, origins: moving.origins,
+          move: { move(moving, to: $0) },
+          cancel: { self.moving = nil }
+        )
+      }
+      .onChange(of: isListHidden) {
+        // The keyboard of a search would stay above the sheet.
+        guard isListHidden else { return }
+        putKeyboardAway()
+      }
+  }
+
+  /// Keep what is shown in step with what becomes of the Library and what arrives.
+  private func followingChanges(_ content: some View) -> some View {
+    content
+      .onChange(of: library.tags.map(\.id)) { _, remaining in
+        picked.formIntersection(remaining)
+      }
+      .onChange(of: library.entries.map(\.id)) { former, remaining in
+        // A new Entry without the picked Tags would be missing from the list.
+        let listed = library.entries(with: picked).map(\.id)
+        if !picked.isEmpty, !Set(remaining).subtracting(former).isSubset(of: listed) {
+          picked = []
+          // What is selected may be in Folders, out of sight from then on.
+          isSelecting = false
         }
-      case .tag(let tag):
-        Button("Remove", role: .destructive) { remove(tag) }
-      case .unsaved(let dismissal):
-        switch dismissal.scope {
-        case .one(let id): Button("Dismiss", role: .destructive) { dismiss(id) }
-        case .all: Button("Dismiss All", role: .destructive) { dismissAll(in: dismissal) }
+        leaveWhatIsGone()
+        selection = selection.filter { content in
+          if case .entry(let id) = content { remaining.contains(id) } else { true }
+        }
+        notices.removeAll { notice in
+          notice.reason.entry.map { !remaining.contains($0) } ?? false
+        }
+        if case .entry(let entry) = naming, !remaining.contains(entry.id) {
+          isNaming = false
+          isNamingAgain = false
+        }
+        // A file may have been added to the Folder since the person was told how
+        // many Entries they would delete with it.
+        if case .contents(let contents, let deletion, _) = deletionCandidate,
+          library.deletion(entries: contents.entries, folders: contents.folders) != deletion
+        {
+          isConfirmingDeletion = false
         }
       }
-      Button("Cancel", role: .cancel) {}
-    } message: { candidate in
-      Text(deletionExplanation(for: candidate))
-    }
-    .alert("Join Tags?", isPresented: $isConfirmingJoining, presenting: joining) { joining in
-      Button("Join") { rename(joining.tag, to: joining.other.name, joining: true) }
-      Button("Cancel", role: .cancel) {}
-    } message: { joining in
-      Text(
-        "There is already a tag \(quoted(joining.other.name)). \(quoted(joining.tag.name)) will "
-          + "become one with it\(joinedWords(of: joining)). This can't be undone.")
-    }
-    // Selecting ends with it, since what is selected may have left the list with
-    // the Tags it had.
-    .sheet(item: $tagging, onDismiss: { withSystemAnimation { isSelecting = false } }) { tagging in
-      TagsSheet(library: library, recordings: tagging.recordings) { self.tagging = nil }
-        .environment(\.hasTypedWords, $hasTypedWords)
-    }
-    .sheet(item: $tagWithWords) { tag in
-      TagWordsSheet(library: library, tag: tag) { tagWithWords = nil }
-        .environment(\.hasTypedWords, $hasTypedWords)
-    }
-    .sheet(item: $offered) { offer in
-      NewRecordingSheet(
-        library: library, picked: offer.picked, file: offer.file,
-        start: { start(offer, options: $0, tags: $1) },
-        jump: { jump(to: $0, from: offer) },
-        cancel: { offered = nil }
-      )
-      .environment(\.hasTypedWords, $hasTypedWords)
-    }
-    .sheet(item: $moving) { moving in
-      MoveScreen(
-        library: library, contents: moving.contents, origins: moving.origins,
-        move: { move(moving, to: $0) },
-        cancel: { self.moving = nil }
-      )
-    }
-    .onChange(of: isListHidden) {
-      // The keyboard of a search would stay above the sheet.
-      guard isListHidden else { return }
-      putKeyboardAway()
-    }
-    .onChange(of: library.tags.map(\.id)) { _, remaining in
-      picked.formIntersection(remaining)
-    }
-    .onChange(of: library.entries.map(\.id)) { former, remaining in
-      // A new Entry without the picked Tags would be missing from the list.
-      let listed = library.entries(with: picked).map(\.id)
-      if !picked.isEmpty, !Set(remaining).subtracting(former).isSubset(of: listed) {
+      .onChange(of: unsaved.recordings.map(\.id)) { leaveWhatIsGone() }
+      .onChange(of: isStartingOutdated) {
+        if isStartingOutdated { starting = nil }
+      }
+      .onChange(of: isDismissalOutdated) {
+        if isDismissalOutdated { isConfirmingDeletion = false }
+      }
+      .onChange(of: path) { isSelecting = false }
+      .onChange(of: recordingToOpen) {
+        guard let recording = recordingToOpen else { return }
+        recordingToOpen = nil
+        // These would stay above it. As when a Recording is shared, nothing changes.
+        offered = nil
+        starting = nil
+        moving = nil
+        tagging = nil
+        open(recording)
+      }
+      .onChange(of: arrived, initial: true) {
+        guard let recording = arrived else { return }
+        arrived = nil
+        // What they are filling in stays, and this one is in the list.
+        guard starting == nil, nextToStart == nil else { return }
+        arrivalCount += 1
+        closeWhatIsPresented()
+        putKeyboardAway()
+        if OpenRecording(recording, in: library, or: unsaved)?.opensOptions == true {
+          askForOptions(of: recording)
+        } else {
+          openInPlaceOfUnsaved(recording)
+        }
+      }
+      .onChange(of: highlighted) {
+        // The Entry is shown in the list of the place it is in, which may not be
+        // open, or be covered by a page, or be left out by a search or for
+        // want of the picked Tags.
+        guard let highlighted else { return }
+        endSearch()
         picked = []
-        // What is selected may be in Folders, out of sight from then on.
         isSelecting = false
+        path = library.path(to: highlighted).map { .folder($0) }
       }
-      leaveWhatIsGone()
-      selection = selection.filter { content in
-        if case .entry(let id) = content { remaining.contains(id) } else { true }
+      .task(id: highlighted) {
+        guard highlighted != nil else { return }
+        // Cancelled when another Entry is highlighted, which then has its own
+        // two seconds.
+        guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+        withSystemAnimation { highlighted = nil }
       }
-      notices.removeAll { notice in
-        notice.reason.entry.map { !remaining.contains($0) } ?? false
-      }
-      if case .entry(let entry) = naming, !remaining.contains(entry.id) {
-        isNaming = false
-        isNamingAgain = false
-      }
-      // A file may have been added to the Folder since the person was told how
-      // many Entries they would delete with it.
-      if case .contents(let contents, let deletion, _) = deletionCandidate,
-        library.deletion(entries: contents.entries, folders: contents.folders) != deletion
-      {
-        isConfirmingDeletion = false
-      }
-    }
-    .onChange(of: unsaved.recordings.map(\.id)) { leaveWhatIsGone() }
-    .onChange(of: isDismissalOutdated) {
-      if isDismissalOutdated { isConfirmingDeletion = false }
-    }
-    .onChange(of: path) { isSelecting = false }
-    .onChange(of: recordingToOpen) {
-      guard let recording = recordingToOpen else { return }
-      recordingToOpen = nil
-      // These would stay above it. As when a Recording is shared, nothing changes.
-      offered = nil
-      moving = nil
-      tagging = nil
-      open(recording)
-    }
-    .onChange(of: arrived, initial: true) {
-      guard let recording = arrived else { return }
-      arrived = nil
-      arrivalCount += 1
-      closeWhatIsPresented()
-      putKeyboardAway()
-      // It takes the place of the one before, or there would be a page to leave for each when
-      // several are shared one after another. If it is the same one, its page stays.
-      if case .recording(let id, _)? = path.last, id != recording,
-        !library.entries.contains(where: { $0.id == id })
-      {
-        path.removeLast()
-      }
-      open(recording)
-    }
-    .onChange(of: highlighted) {
-      // The Entry is shown in the list of the place it is in, which may not be
-      // open, or be covered by a page, or be left out by a search or for
-      // want of the picked Tags.
-      guard let highlighted else { return }
-      endSearch()
-      picked = []
-      isSelecting = false
-      path = library.path(to: highlighted).map { .folder($0) }
-    }
-    .task(id: highlighted) {
-      guard highlighted != nil else { return }
-      // Cancelled when another Entry is highlighted, which then has its own
-      // two seconds.
-      guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-      withSystemAnimation { highlighted = nil }
-    }
   }
 
   /// List what is in `place`.
@@ -481,6 +530,16 @@ struct LibraryScreen: View {
     }
   }
 
+  /// Open the page of the Recording `id` as `open(_:)` does, in place of that of an Unsaved
+  /// Recording, or there would be a page to leave for each when several are shared one after
+  /// another. If it is the same one, its page stays.
+  private func openInPlaceOfUnsaved(_ id: UUID) {
+    if case .recording(let former, _)? = path.last, former != id, entry(former) == nil {
+      path.removeLast()
+    }
+    open(id)
+  }
+
   /// Close every sheet and dialog, the files picker included, and drop a file that is being
   /// looked at. Nothing changes that the person had not settled yet. A file still on its way
   /// into the Library goes on. Only a sheet with words of a Tag that are not saved stays open above
@@ -511,6 +570,49 @@ struct LibraryScreen: View {
       guard case .recording(let id, _) = page else { return false }
       return OpenRecording(id, in: library, or: unsaved) == nil
     }
+  }
+
+  // MARK: - Recordings that are not started
+
+  /// Let the person choose the options of the Recording `id`, unless it is gone or started by then,
+  /// or they are choosing those of another.
+  ///
+  /// The sheet comes once nothing is on screen above the Library. When a Recording arrives, what
+  /// was open is closing, and a sheet that is asked for before it has gone is lost, as `check(_:)`
+  /// tells. So it might be after a tap that comes while the last sheet closes. Words of a Tag that
+  /// are not saved stay open for as long as the person takes.
+  private func askForOptions(of id: UUID) {
+    guard starting == nil, nextToStart == nil, notStarted(id) != nil else { return }
+    nextToStart = id
+    Task {
+      await waitUntilNothingIsPresented(while: { notStarted(id) != nil })
+      nextToStart = nil
+      guard !isListHidden, let open = notStarted(id) else { return }
+      starting = Starting(recording: open.recording)
+    }
+  }
+
+  /// Return the Recording `id` with whoever keeps it by now, if it is still not started.
+  private func notStarted(_ id: UUID) -> OpenRecording? {
+    OpenRecording(id, in: library, or: unsaved).flatMap {
+      $0.recording.state == .notStarted ? $0 : nil
+    }
+  }
+
+  /// Whether the person is choosing the options of a Recording that is gone or was started.
+  private var isStartingOutdated: Bool { starting.map { notStarted($0.id) == nil } ?? false }
+
+  /// Start the Recording of `starting` with the `options` the person settled on, which the next
+  /// one begins with, and with `tags` as all its Tags, and open its page.
+  private func start(_ starting: Starting, options: TranscriptionOptions, tags: Set<Tag.ID>) {
+    // The button can be tapped while the sheet closes, once more or for the first time.
+    guard self.starting?.id == starting.id else { return }
+    self.starting = nil
+    // It may have been saved meanwhile, which leaves it with another keeper.
+    guard let open = notStarted(starting.id) else { return }
+    TranscriptionOptions.lastChosen = options
+    open.keeper.start(starting.id, options: options, tags: tags)
+    openInPlaceOfUnsaved(starting.id)
   }
 
   // MARK: - Unsaved Recordings
@@ -611,6 +713,8 @@ struct LibraryScreen: View {
     case .move(let content): startMoving([content], from: place)
     case .tag(let id): startTagging([id])
     case .editWords(let tag): if !isListHidden { tagWithWords = tag }
+    case .start(let id): askForOptions(of: id)
+    case .save(let id): save(id)
     case .dismiss(let id): startDismissing(id)
     case .saveAll: saveAll()
     case .dismissAll:
@@ -841,7 +945,7 @@ struct LibraryScreen: View {
   private func check(_ picked: PickedRecording) async {
     do throws(AdditionFailure) {
       let file = try await library.examine(picked.file)
-      await waitUntilNothingIsPresented(for: picked)
+      await waitUntilNothingIsPresented(while: { checking === picked })
       guard checking === picked else { return }
       checking = nil
       offered = Offer(picked: picked, file: file)
@@ -853,15 +957,15 @@ struct LibraryScreen: View {
   }
 
   /// Return once nothing is on screen above the Library, not even on its way out, or once
-  /// `picked` is no longer being looked at.
+  /// it is no longer to be waited for, as `isWanted` says.
   ///
   /// SwiftUI tells of a sheet that has gone, but not of a files picker or an alert, so
   /// UIKit is asked again and again. It has to say so twice in a row, since SwiftUI may
   /// hear of it a moment later than UIKit, and presents what it is asked to a moment later
   /// too.
-  private func waitUntilNothingIsPresented(for picked: PickedRecording) async {
+  private func waitUntilNothingIsPresented(while isWanted: () -> Bool) async {
     var timesFree = 0
-    while timesFree < 2, checking === picked {
+    while timesFree < 2, isWanted() {
       // Before the look and not after it, so that nothing can have opened since the last.
       try? await Task.sleep(for: .milliseconds(50))
       timesFree = isPresenting || UIApplication.shared.isPresenting ? 0 : timesFree + 1

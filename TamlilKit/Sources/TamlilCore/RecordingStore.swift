@@ -402,6 +402,18 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
     return line.underwayCount + order.outsideLineCount(before: record(id)?.details.turn ?? 0)
   }
 
+  /// Start the Transcription of the Recording `id`, which was not started yet, at the end of the
+  /// Line, with these `options` and `tags`.
+  func start(_ id: UUID, options: TranscriptionOptions, tags: [Tag]) {
+    guard record(id)?.details.state == .notStarted else { return }
+    changeInMemory(id) {
+      $0.options = options
+      $0.tags = tags
+    }
+    move(id, to: .waiting, turn: order.last)
+    order.joinLine()
+  }
+
   /// Transcribe the Recording `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
   func tryAgain(_ id: UUID) {

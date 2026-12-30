@@ -13,6 +13,10 @@ public struct Standing: Equatable, Sendable {
     self.explanation = explanation
   }
 
+  /// A Transcription that nobody has asked for yet.
+  public static let notStarted = Standing(
+    title: "Not started", explanation: "Tap Transcribe to choose the options and start.")
+
   /// A Transcription that has yet to be given its turn.
   public static let waiting = Standing(
     title: "Waiting its turn", explanation: "It starts by itself. You can leave Tamlil meanwhile.")
@@ -79,6 +83,7 @@ extension Entry.State {
   /// Why a Transcription failed is not kept with the Recording, so it is not told.
   public var standing: Standing? {
     switch self {
+    case .notStarted: .notStarted
     case .waiting: .waiting
     case .transcribing: .running
     case .finished: nil

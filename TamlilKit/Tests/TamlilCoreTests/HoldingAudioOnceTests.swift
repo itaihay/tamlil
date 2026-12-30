@@ -54,7 +54,7 @@ extension LibraryTests {
     let files = try unsavedFiles().sorted()
 
     let again = try recording("renamed")
-    #expect(try await arrival(of: again, in: unsaved, options: withoutTimestamps) == .kept(id))
+    #expect(try await arrival(of: again, in: unsaved) == .kept(id))
 
     #expect(unsaved.recordings == before)
     #expect(try unsavedFiles().sorted() == files)
@@ -117,12 +117,14 @@ extension LibraryTests {
       isAudio ? try recording(name, seconds: 60) : try brokenFile(name)
     }
 
-    for file in files { unsaved.receive(file, options: TranscriptionOptions()) }
+    for file in files { unsaved.receive(file) }
     try await wait { unsaved.arrivals.count == 2 && isIdle(library, unsaved) }
 
     #expect(unsaved.recordings.map(\.name) == ["one"])
     let id = unsaved.recordings[0].id
     #expect(unsaved.takeArrivals() == [.kept(id), .kept(id)])
+    unsaved.start(id, options: TranscriptionOptions(), tags: [])
+    try await wait { isIdle(library, unsaved) }
     #expect(startCount(of: recognizer) == (isAudio ? 1 : 0))
     try unsaved.dismiss(id)
     #expect(try unsavedFiles().isEmpty)

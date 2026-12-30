@@ -52,7 +52,7 @@ public struct UnsavedRecording: KeptRecording, Equatable {
         scope: .one(id), counted: [id], question: question,
         explanation: "It isn't saved to the Library. Its \(lost) will be removed from Tamlil. "
           + "This can't be undone.")
-    case .waiting, .failed, .cancelled, .interrupted: return nil
+    case .notStarted, .waiting, .failed, .cancelled, .interrupted: return nil
     }
   }
 }
@@ -135,8 +135,9 @@ extension Dismissal {
 /// Later versions of Tamlil read what this one writes, so a change to these
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct UnsavedDetails: RecordingDetails {
-  /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`, and 3 `tags`.
-  static let currentFormat = 3
+  /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`, 3 `tags`, and 4 the state
+  /// `notStarted`.
+  static let currentFormat = 4
 
   var formatVersion = currentFormat
   let name: String

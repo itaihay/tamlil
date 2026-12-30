@@ -25,7 +25,7 @@ public struct Folder: Identifiable, Equatable, Sendable {
 
   /// Whether the Transcription of an Entry anywhere inside it failed or was
   /// interrupted, and has not been tried again. One that the person cancelled
-  /// does not count, since they know of it.
+  /// does not count, nor one that they have yet to start, since they know of it.
   public let hasProblem: Bool
 
   /// Whether an Entry anywhere inside it is waiting or being transcribed.

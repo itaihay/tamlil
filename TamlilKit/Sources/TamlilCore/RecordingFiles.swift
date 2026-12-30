@@ -46,8 +46,8 @@ protocol RecordingDetails: Codable, Sendable {
 /// Hold what is written to disk of a Recording that was shared and is not listed yet, beside its
 /// audio, for it not to be lost if the app is closed before it is.
 struct ArrivalNote: Codable {
-  /// 2 added `detectsSpeakers`.
-  static let currentFormat = 2
+  /// 2 added `detectsSpeakers`, and 3 took both options out.
+  static let currentFormat = 3
 
   var formatVersion = currentFormat
   let name: String
@@ -60,14 +60,25 @@ struct ArrivalNote: Codable {
   /// Its place among those that are arriving: the lowest came first. A clock may be set back.
   let order: Int
 
-  let includesTimestamps: Bool
+  /// Whether its Transcript is to have timestamps, in a note from when a Recording was shared with
+  /// its options, or `nil` in any other.
+  private(set) var includesTimestamps: Bool?
 
-  /// Whether its Speakers are to be detected, or `nil` in a note from before that could be.
-  let detectsSpeakers: Bool?
+  /// Whether its Speakers are to be detected, or `nil` in a note from before that could be, or with
+  /// no options.
+  private(set) var detectsSpeakers: Bool?
 
   /// Whether a later launch has begun to take it in again. If it is still there after that, it
   /// may be what stopped the app.
   var wasTakenUpAgain = false
+
+  /// The options it was shared with, which start it as soon as it is listed, or `nil` if the person
+  /// is yet to choose them.
+  var options: TranscriptionOptions? {
+    includesTimestamps.map {
+      TranscriptionOptions(includesTimestamps: $0, detectsSpeakers: detectsSpeakers ?? false)
+    }
+  }
 }
 
 /// Hold what is written to disk of one Transcript.

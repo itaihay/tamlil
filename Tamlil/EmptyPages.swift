@@ -163,7 +163,8 @@ enum Guide: Hashable {
       [
         "Open a recording in Voice Memos, Files, Mail or another app.",
         "Tap Share, then choose Tamlil.",
-        "Tamlil opens and transcribes it, after anything that is already waiting.",
+        "Tamlil opens and asks for the options. Tap Transcribe to start, after anything that is "
+          + "already waiting.",
         "Tap Save to Library at any time to keep the recording and its text there.",
       ]
     case .shortcuts:
