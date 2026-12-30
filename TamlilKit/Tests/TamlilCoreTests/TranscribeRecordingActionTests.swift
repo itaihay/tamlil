@@ -313,6 +313,85 @@ import TamlilCore
     #expect(speakers.searches.count == 1)
   }
 
+  // MARK: - The number of Speakers
+
+  /// Return whose line each of the meeting is in the text that a shortcut gets for it, by their
+  /// numbers, with `limit` as the number it was given. The meeting is heard as three Stretches.
+  private func speakersOfTheMeeting(atMost limit: Int?) async throws -> [Int] {
+    let recording = try recording(seconds: 30)
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let line = await Line(speakers: Meeting.speakers(), stretchLength: 10) {
+      Transcriber(recognizer: FakeRecognizer(hearing: Meeting.segments))
+    }
+    let text = try await TranscribeRecordingAction(line: line).text(
+      of: recording, includingTimestamps: false, detectingSpeakers: true, speakerLimit: limit)
+    return text.split(separator: "\n").compactMap { line in
+      line.split(separator: ":").first?.split(separator: " ").last.flatMap { Int($0) }
+    }
+  }
+
+  /// Guard the number, by which the voices of all Stretches are grouped: there are no more Speakers
+  /// than that, nobody is divided to make it up, and without one it is as before.
+  @Test(arguments: [
+    (nil, [1, 2, 3, 4, 5, 6]), (3, [1, 2, 3, 1, 2, 3]), (10, [1, 2, 3, 4, 5, 6]),
+  ])
+  func labelsTheLinesWithAtMostThatManySpeakers(
+    _ limit: Int?, _ expected: [Int]
+  ) async throws {
+    #expect(try await speakersOfTheMeeting(atMost: limit) == expected)
+  }
+
+  /// Guard the smallest number there is, for which different voices are put together.
+  @Test func labelsTheLinesWithTwoSpeakersAtMost() async throws {
+    #expect(try await Set(speakersOfTheMeeting(atMost: 2)) == [1, 2])
+  }
+
+  /// Guard a number that can't be chosen: the shortcut is told which can, and nothing has been
+  /// started for it, not even the loading of a model.
+  @Test(arguments: [Int.min, -1, 0, 1, 11, .max])
+  func refusesANumberOfSpeakersThatCannotBeChosen(_ limit: Int) async throws {
+    let loads = OSAllocatedUnfairLock(initialState: 0)
+    let speakers = FakeSpeakers(hearing: Self.turns)
+    let line = await Line(speakers: speakers) {
+      loads.withLock { $0 += 1 }
+      return Transcriber(recognizer: FakeRecognizer())
+    }
+    let reported = OSAllocatedUnfairLock<[Double]>(initialState: [])
+
+    await #expect(throws: TranscriptionFailure.speakerLimitNotAllowed) {
+      try await TranscribeRecordingAction(line: line).text(
+        of: URL(filePath: "/recording.m4a"), includingTimestamps: true, detectingSpeakers: true,
+        speakerLimit: limit
+      ) { fraction in
+        reported.withLock { $0.append(fraction) }
+      }
+    }
+
+    #expect(loads.withLock { $0 } == 0)
+    #expect(speakers.requests.isEmpty)
+    #expect(reported.withLock { $0 }.isEmpty)
+    #expect(
+      TranscriptionFailure.speakerLimitNotAllowed.message
+        == "The number of speakers can be from 2 to 10, or empty for Automatic.")
+  }
+
+  /// Guard a shortcut that has a number but looks for no Speakers: whatever the number is, the text
+  /// is the same as without it.
+  @Test(arguments: [0, 3, 11])
+  func ignoresTheNumberUnlessSpeakersAreDetected(_ limit: Int) async throws {
+    let recording = try recording()
+    defer { try? FileManager.default.removeItem(at: recording) }
+    let speakers = FakeSpeakers(hearing: Self.turns)
+
+    let text = try await TranscribeRecordingAction(line: line(with: speakers).line)
+      .text(of: recording, includingTimestamps: true, speakerLimit: limit)
+
+    #expect(text == "[0:00] כמה זמן? שעה.\n[0:03] תודה")
+    #expect(speakers.requests.isEmpty)
+  }
+
+  // MARK: - What is left behind
+
   /// Guard ADR 0003: nothing of it is in the Library that shares the Line, nor on its disk.
   @Test func savesNothing() async throws {
     let recording = try recording()
@@ -322,8 +401,8 @@ import TamlilCore
     let library = await Library(directory: root, line: line)
     let before = try? FileManager.default.subpathsOfDirectory(atPath: root.path)
 
-    _ = try await TranscribeRecordingAction(line: line)
-      .text(of: recording, includingTimestamps: true, detectingSpeakers: true)
+    _ = try await TranscribeRecordingAction(line: line).text(
+      of: recording, includingTimestamps: true, detectingSpeakers: true, speakerLimit: 2)
 
     #expect(await library.isEmpty)
     #expect((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) == before)

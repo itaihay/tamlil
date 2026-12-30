@@ -744,15 +744,21 @@ the piece in hand is done, ahead of every Recording that is waiting in the app.
 
 A shortcut hands it a Recording and receives the Transcript as text, in lines like those the
 app copies and shares. It has two switches, which do not follow the options chosen in the app,
-and can be given Tags:
+and can be given a number of Speakers and Tags:
 
 - **Include Timestamps**, on by default, begins each line with its time.
 - **Detect Speakers**, off by default, labels each line with [who says it](#speakers), and begins
   a new one where the Speaker changes: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without
   timestamps. Speakers go by their numbers, and the shortcut takes several times as long. If
   only the Speakers can't be detected, it receives the text without them, and no error.
+- **Number of Speakers**, empty by default, says how many there are at most, from 2 to 10, as [in
+  the app](#choosing-the-number-of-speakers). Empty means **Automatic**. It is ignored while
+  **Detect Speakers** is off.
 - **Tags**, empty by default, picks Tags whose [words](#words-that-help-transcribe) help. A shortcut
   finds a Tag again after you rename it. If you remove it, its words help no more.
+
+A number of Speakers that can't be chosen fails the Action before anything starts, with "The
+number of speakers can be from 2 to 10, or empty for Automatic."
 
 Stopping the shortcut stops the Transcription, and the Speaker Detection with it: no text is
 returned, also when only the Speakers were missing. A Recording with no speech

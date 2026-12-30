@@ -26,6 +26,9 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
   /// the Speaker changes, as on the screen. If they can't be detected, the text is the same as
   /// without it, since it is worth having all the same.
   ///
+  /// There are at most `speakerLimit` of them, or as many as Automatic finds if it is `nil`. The
+  /// number is ignored without `detectingSpeakers`.
+  ///
   /// It is helped by `words`, those of the Tags that the shortcut chose.
   ///
   /// `report` is given the fraction that is done, from 0 to 1, throughout: while the Action waits
@@ -33,23 +36,27 @@ public struct TranscribeRecordingAction<R: Recognizer & Sendable>: Sendable {
   /// those has got further for a while. The Action's caller relays that to the system, which ends
   /// a long-running intent that stops saying how far it has got (ADR 0001).
   ///
-  /// - Throws: `CancellationError` when the shortcut that asked for the
-  ///   Transcription is stopped, and otherwise the `TranscriptionFailure` it
-  ///   ended with.
+  /// - Throws: `TranscriptionFailure.speakerLimitNotAllowed` before anything is
+  ///   started if there can't be such a number of Speakers, `CancellationError`
+  ///   when the shortcut that asked for the Transcription is stopped, and
+  ///   otherwise the `TranscriptionFailure` it ended with.
   public func text(
     of recording: URL, includingTimestamps: Bool, detectingSpeakers: Bool = false,
-    helpedBy words: [String] = [],
+    speakerLimit: Int? = nil, helpedBy words: [String] = [],
     reporting report: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws -> String {
+    try TranscriptionOptions(detectsSpeakers: detectingSpeakers, speakerLimit: speakerLimit)
+      .checkSpeakerLimit()
     switch await ending(
       of: recording, detectingSpeakers: detectingSpeakers, helpedBy: words, reporting: report)
     {
     case .finished(let transcribed):
-      guard case .found(let labelling) = transcribed.speakers else {
+      guard case .found(var labelling) = transcribed.speakers else {
         // Being stopped can look like a failure to detect them, and is not to give any text.
         if transcribed.speakers == .failed { try Task.checkCancellation() }
         return transcribed.transcript.text(includingTimestamps: includingTimestamps)
       }
+      labelling.limitSpeakers(to: speakerLimit)
       return transcribed.transcript.lines(labelledBy: labelling)
         .text(includingTimestamps: includingTimestamps)
     case .cancelled: throw CancellationError()

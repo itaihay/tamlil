@@ -34,6 +34,16 @@ public struct TranscriptionOptions: Equatable, Sendable {
     self.speakerLimit = speakerLimit
   }
 
+  /// Refuse a `speakerLimit` that would have no effect though Speakers are to be detected, which
+  /// only a shortcut can ask for, since the screens offer no other.
+  ///
+  /// - Throws: `TranscriptionFailure.speakerLimitNotAllowed`.
+  public func checkSpeakerLimit() throws {
+    if detectsSpeakers, speakerLimit != effectiveSpeakerLimit {
+      throw TranscriptionFailure.speakerLimitNotAllowed
+    }
+  }
+
   /// The `speakerLimit` that is kept with a Recording and gone by, which is `nil` where that has
   /// no effect.
   var effectiveSpeakerLimit: Int? {
