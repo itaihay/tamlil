@@ -9,8 +9,8 @@ extension LibraryTests {
   private var transcript: Transcript { Transcript(segments: segments) }
 
   /// Open both on a Recording for each state there can be beside a running one: a file that is
-  /// not audio, a finished one, the running one, a cancelled one, and one that waits. Each is
-  /// called what it is, and the last is the newest.
+  /// not audio, a finished one, the running one, a cancelled one, one that waits, and one that
+  /// is not started. Each is called what it is, and the last is the newest.
   ///
   /// The `recognizer` has to hold its first Block, which keeps the running one so.
   private func openWithOneInEachState(
@@ -27,6 +27,7 @@ extension LibraryTests {
     let cancelled = try await share(recording("cancelled", level: 0.3), to: unsaved)
     unsaved.cancel(cancelled.id)
     _ = try await share(recording("waiting", level: 0.4), to: unsaved)
+    _ = try await shareOnly(recording("not started", level: 0.5), to: unsaved)
     return (library, unsaved)
   }
 
@@ -46,12 +47,18 @@ extension LibraryTests {
     #expect(reason == .notAllSaved([unreadable.id], .unreadableRecording))
     #expect(unsaved.recordings == [unreadable])
     #expect(library.entries.map(\.id) == shared.map(\.id))
-    #expect(library.entries.map(\.name) == ["waiting", "cancelled", "running", "finished"])
-    #expect(library.entries.map(\.state) == [.waiting, .cancelled, .transcribing, .finished])
+    #expect(
+      library.entries.map(\.name)
+        == ["not started", "waiting", "cancelled", "running", "finished"])
+    #expect(
+      library.entries.map(\.state)
+        == [.notStarted, .waiting, .cancelled, .transcribing, .finished])
     #expect(library.entries(in: nil) == library.entries)
     recognizer.letFirstBlockThrough()
     try await wait { !library.isUnderway }
-    #expect(library.entries.map(\.state) == [.finished, .cancelled, .finished, .finished])
+    #expect(
+      library.entries.map(\.state)
+        == [.notStarted, .finished, .cancelled, .finished, .finished])
     #expect(recordingsHeard(by: recognizer) == [0.2, 0.4])
     #expect(openLibraryWithoutAModel().entries.map(\.id) == shared.map(\.id))
   }
@@ -127,7 +134,7 @@ extension LibraryTests {
     let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
     let (library, unsaved) = try await openWithOneInEachState(hearing: recognizer)
     let dismissal = try #require(unsaved.dismissalOfAll)
-    #expect(dismissal.question == "Dismiss 5 Recordings?")
+    #expect(dismissal.question == "Dismiss 6 Recordings?")
     #expect(
       dismissal.explanation
         == "Their audio and 2 texts will be removed from Tamlil. This can't be undone.")

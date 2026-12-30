@@ -31,6 +31,9 @@ struct RecordingScreen: View {
   /// Called when the person asks to put Tags on the Recording or take them off.
   let onTag: () -> Void
 
+  /// Called when the person asks to start the Transcription, whose options are still to be chosen.
+  let onStart: () -> Void
+
   /// Called when the person asks to save the Unsaved Recording, or to dismiss it.
   let onSave: () -> Void
   let onDismiss: () -> Void
@@ -58,7 +61,7 @@ struct RecordingScreen: View {
           TranscriptionPage(
             name: recording.name, pageTitle: open.pageTitle, stage: stage,
             player: PlayerView(player: player, recording: open.playable, file: audio),
-            cancel: { open.keeper.cancel(id) },
+            cancel: { open.keeper.cancel(id) }, start: onStart,
             tryAgain: recording.canBeTriedAgain ? { open.keeper.tryAgain(id) } : nil,
             save: open.canBeSaved ? onSave : nil
           ) {
@@ -125,6 +128,7 @@ extension OpenRecording {
   /// What its page shows in place of a Transcript, or `nil` once it is finished.
   fileprivate var stage: TranscriptionStage? {
     switch recording.state {
+    case .notStarted: .notStarted
     case .waiting: .waiting
     case .transcribing: .running(recording.progress)
     case .finished: nil

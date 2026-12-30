@@ -3,15 +3,17 @@ import Observation
 
 /// Say what became of a Recording that another app shared to Tamlil.
 public enum Arrival: Equatable, Sendable {
-  /// Tamlil has it, and the page of this Unsaved Recording or Entry is to be opened. That may
-  /// have been there before, whatever its state, if it holds the same audio.
+  /// Tamlil has it, and this Unsaved Recording or Entry is to be opened: its page or, for an
+  /// Unsaved Recording that is not started, the screen that asks for its options. It may have been
+  /// there before, whatever its state, if it holds the same audio.
   case kept(UUID)
 
   /// The file called `name` could not be kept, and nothing is listed for it.
   case notKept(name: String)
 }
 
-/// Take in the Recordings that other apps share to Tamlil, transcribe them, and keep each with
+/// Take in the Recordings that other apps share to Tamlil, transcribe them once the person has
+/// chosen the options, and keep each with
 /// its Transcript and its Summary until the person saves or dismisses it (ADR 0003).
 ///
 /// They are kept as the Entries of the Library are, but apart from them. Everything here is
@@ -74,23 +76,20 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
 
   // MARK: - Arriving
 
-  /// Take in `recording`, which another app has just shared, with these `options`, and put it
-  /// at the end of the Line. If Tamlil holds the same audio already, saved or not, that stays
-  /// as it is and nothing is added.
+  /// Take in `recording`, which another app has just shared. It is not transcribed before `start`.
+  /// If Tamlil holds the same audio already, saved or not, that stays as it is and nothing is
+  /// added.
   ///
   /// The file is brought in at once, since nobody says how long it stays where it is, and from
   /// then on it is not lost if the app is closed. It is listed, and `arrivals` tells of it,
   /// after it has been looked at, which takes a moment for a long one and is done away from the
   /// main actor.
-  ///
-  /// Call it from the foreground, for its Transcription to go on in the background.
-  public func receive(_ recording: URL, options: TranscriptionOptions) {
+  public func receive(_ recording: URL) {
     let id = UUID()
     let note = ArrivalNote(
       name: Entry.firstName(for: recording),
       audioFile: RecordingFiles<UnsavedDetails>.audioName(for: recording), dateArrived: Date(),
-      order: nextOrder, includesTimestamps: options.includesTimestamps,
-      detectsSpeakers: options.detectsSpeakers)
+      order: nextOrder)
     nextOrder += 1
     let isHere = (try? bringIn(recording, as: id, with: note)) != nil
     takeIn(id) {
@@ -105,17 +104,21 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   }
 
   /// Go on with the Recording `id`, which was still arriving when the app was closed, as its
-  /// `note` says. The person did not share it just now, so its page is not opened, and they are
-  /// told only if it cannot be kept.
+  /// `note` says. The person did not share it just now, so it is not opened, and they are
+  /// told only if it cannot be kept. It starts by itself only if an earlier version of Tamlil took
+  /// its options with it.
   ///
   /// This is done once. Whatever stopped the app may have been the look at the Recording, so if
-  /// it was begun again and is still here, it is listed without that, as interrupted.
+  /// it was begun again and is still here, it is listed without that. Nothing starts then: it
+  /// is not started or, if it would have started by itself, interrupted.
   private func takeInAgain(_ id: UUID, _ note: ArrivalNote) {
     takeIn(id) {
       var arrival = Arrival.notKept(name: note.name)
       if note.wasTakenUpAgain {
         arrival = self.list(
-          id, UnsavedDetails(note, digest: "", state: .interrupted, turn: nil))
+          id,
+          UnsavedDetails(
+            note, digest: "", state: note.options == nil ? .notStarted : .interrupted, turn: nil))
       } else {
         var takenUp = note
         takenUp.wasTakenUpAgain = true
@@ -138,8 +141,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     }
   }
 
-  /// List the Recording `id`, which was brought in with this `note`, and have it transcribed,
-  /// unless the same audio is there already.
+  /// List the Recording `id`, which was brought in with this `note`, unless the same audio is there
+  /// already, and have it transcribed if the note has the options for that.
   private func keep(_ id: UUID, _ note: ArrivalNote) async -> Arrival {
     let audio = store.files.incomingAudio(of: id, note: note)
     guard let digest = try? await store.files.digest(of: audio) else {
@@ -147,11 +150,13 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
     }
     if let holder = library.holder(of: digest) { return .kept(holder) }
     let (length, isUnreadable) = await measure(audio)
+    let state: Entry.State =
+      isUnreadable ? .failed : note.options == nil ? .notStarted : .waiting
     return list(
       id,
       UnsavedDetails(
-        note, digest: digest, state: isUnreadable ? .failed : .waiting,
-        turn: isUnreadable ? nil : store.order.last, length: length, isUnreadable: isUnreadable))
+        note, digest: digest, state: state, turn: state == .waiting ? store.order.last : nil,
+        length: length, isUnreadable: isUnreadable))
   }
 
   /// List the Recording `id`, which was brought in, with these `details`, and have it
@@ -161,7 +166,8 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
       return .notKept(name: details.name)
     }
     store.insert(RecordingStore.Record(id: id, details: details))
-    store.order.joinLine()
+    // For any other, those that wait for want of a speech model would start.
+    if details.state == .waiting { store.order.joinLine() }
     return .kept(id)
   }
 
@@ -229,7 +235,7 @@ public final class UnsavedRecordings<R: Recognizer & Sendable> {
   ///
   /// It can be saved at any point. A Transcription or a Summary that is waiting or running keeps
   /// its place in the Line and goes on in the Entry, and one that ended without a Transcript
-  /// can be tried again there.
+  /// can be tried again there. One that is not started stays so in the Entry.
   ///
   /// It returns `nil` if there is no such Recording, perhaps because it was dismissed while
   /// this waited for another addition, or if it is not audio. It is never there already, since
@@ -358,6 +364,14 @@ extension UnsavedRecordings: RecordingKeeper {
   /// only its Speaker Detection if the text is there.
   public func cancel(_ id: UnsavedRecording.ID) { store.cancel(id) }
 
+  public func start(
+    _ id: UnsavedRecording.ID, options: TranscriptionOptions, tags: Set<Tag.ID>
+  ) {
+    guard store.record(id)?.details.state == .notStarted else { return }
+    store.start(id, options: options, tags: library.existingTags(tags))
+    if !isExamined(id) { library.inTurn { await self.examine(id) } }
+  }
+
   public func tryAgain(_ id: UnsavedRecording.ID) {
     guard store.record(id)?.recording.canBeTriedAgain == true else { return }
     store.tryAgain(id)
@@ -379,11 +393,12 @@ extension UnsavedDetails {
     _ note: ArrivalNote, digest: String, state: Entry.State, turn: Int?,
     length: TimeInterval? = nil, isUnreadable: Bool = false
   ) {
+    let options = note.options ?? TranscriptionOptions()
     self.init(
       name: note.name, dateAdded: note.dateArrived, audioDigest: digest,
       audioFile: note.audioFile, state: state, turn: turn,
-      includesTimestamps: note.includesTimestamps, length: length, isUnreadable: isUnreadable,
-      detectsSpeakers: note.detectsSpeakers)
+      includesTimestamps: options.includesTimestamps, length: length, isUnreadable: isUnreadable,
+      detectsSpeakers: options.detectsSpeakers)
   }
 }
 

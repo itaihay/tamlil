@@ -164,7 +164,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     return switch record.details.state {
     case .finished: 0
     case .waiting, .transcribing: unsaved.aheadCount(of: record.id)
-    case .failed, .cancelled, .interrupted: aheadCount
+    case .notStarted, .failed, .cancelled, .interrupted: aheadCount
     }
   }
 
@@ -174,8 +174,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   ///
   /// If an Unsaved Recording holds the same audio, that becomes the Entry instead, as when it is
   /// saved, but in `place`, with these `options`, with `tags` beside those it has, and under
-  /// the name of this file, which is the one the person has just seen. One that ended without
-  /// a Transcript goes to the end of the Line, since adding a file asks for its Transcription.
+  /// the name of this file, which is the one the person has just seen. One that is not started
+  /// or ended without a Transcript goes to the end of the Line, since adding a file asks for its
+  /// Transcription.
   ///
   /// If `place` is deleted before the copy is made, the Entry is on the main
   /// page.
@@ -199,6 +200,10 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// waiting. If its text is there and its Speakers are being detected, or are
   /// waiting for that, only that stops. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) { store.cancel(id) }
+
+  public func start(_ id: Entry.ID, options: TranscriptionOptions, tags: Set<Tag.ID>) {
+    store.start(id, options: options, tags: existingTags(tags))
+  }
 
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
@@ -898,20 +903,21 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// and not when it arrived. Whether Speakers are detected and shown stays as it is once there is
   /// a Transcript.
   ///
-  /// With `transcribing`, one that ended without a Transcript goes to the end of the Line, and
-  /// otherwise it stays as it is. All of it is done at once, for nothing to change meanwhile in
-  /// what is taken over.
+  /// With `transcribing`, one that is not started or ended without a Transcript goes to the end
+  /// of the Line, and otherwise it stays as it is. All of it is done at once, for nothing to change
+  /// meanwhile in what is taken over.
   private func takeOver(
     _ shared: RecordingStore<R, UnsavedDetails>.Record, named name: String,
     in place: Folder.ID?, options: TranscriptionOptions, tags: [UUID],
     transcribing: Bool
   ) -> Addition {
     let former = shared.details
-    let startsAgain = transcribing && former.state.canBeTriedAgain
+    let starts =
+      transcribing && (former.state == .notStarted || former.state.canBeTriedAgain)
     let details = EntryDetails(
       name: name, dateAdded: Date(), audioDigest: former.audioDigest,
-      audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
-      turn: startsAgain ? store.order.last : former.turn,
+      audioFile: former.audioFile, state: starts ? .waiting : former.state,
+      turn: starts ? store.order.last : former.turn,
       includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
       tags: existingTags(tags + shared.tags.compactMap { lastingID(of: $0.id) }), length: former.length,
       openingLine: former.openingLine, shownModel: former.shownModel,
@@ -930,6 +936,11 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// now, in order.
   private func existingTags(_ lastingIDs: [UUID]) -> [Tag] {
     Set(lastingIDs.compactMap { tagList.tag(withLastingID: $0) }).sorted()
+  }
+
+  /// Return those of the Tags `ids` that there still are, in order.
+  func existingTags(_ ids: Set<Tag.ID>) -> [Tag] {
+    tags.filter { ids.contains($0.id) }
   }
 
   /// Run `work`, which reads `recording`, with permission to do so. A Recording

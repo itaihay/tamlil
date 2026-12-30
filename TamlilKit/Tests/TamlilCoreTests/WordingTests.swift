@@ -120,6 +120,8 @@ import Testing
 
   /// Guard what is said of the wait: how many come first, and not a word when none does.
   @Test func saysHowManyRecordingsAreAhead() {
+    #expect(aheadText(0) == nil)
+    #expect(aheadText(1) == "1 recording is ahead of this one.")
     #expect(keepingText(ahead: 0) == "Tamlil keeps its own copy.")
     #expect(
       keepingText(ahead: 1) == "Tamlil keeps its own copy. 1 recording is ahead of this one.")

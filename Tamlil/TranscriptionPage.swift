@@ -3,6 +3,9 @@ import TamlilCore
 
 /// Where the Transcription of a Recording stands while there is no Transcript to show.
 enum TranscriptionStage {
+  /// Nobody has asked for it yet.
+  case notStarted
+
   case waiting
 
   /// This much of it is done, from 0 to 1.
@@ -13,6 +16,7 @@ enum TranscriptionStage {
 
   var standing: Standing {
     switch self {
+    case .notStarted: .notStarted
     case .waiting: .waiting
     case .running: .running
     case .unfinished(let standing, _): standing
@@ -26,12 +30,15 @@ enum TranscriptionStage {
 
   /// Whether it is still to come or still running, and so can be cancelled.
   var isUnderway: Bool {
-    if case .unfinished = self { false } else { true }
+    switch self {
+    case .waiting, .running: true
+    case .notStarted, .unfinished: false
+    }
   }
 }
 
 /// Show the page of a Recording that has no Transcript yet: only how far its Transcription
-/// is, or why it did not finish.
+/// is, why it did not finish, or that it is yet to be started.
 ///
 /// It is laid out as the page of the finished Transcript, which then takes its place
 /// without a jump.
@@ -49,6 +56,9 @@ struct TranscriptionPage<Heading: View>: View {
   let player: PlayerView
 
   let cancel: () -> Void
+
+  /// What Transcribe does while it is not started.
+  let start: () -> Void
 
   /// What Try Again does, or `nil` if there is no trying again.
   var tryAgain: (() -> Void)?
@@ -72,8 +82,18 @@ struct TranscriptionPage<Heading: View>: View {
         TranscriptionStanding(standing: stage.standing, progress: stage.fraction)
       }
     } content: {
-      if case .unfinished(let standing, let symbol) = stage {
-        unfinished(standing, symbol: symbol)
+      switch stage {
+      case .notStarted:
+        standstill(stage.standing, symbol: "circle.dashed", color: Theme.ink2) {
+          mainButton("Transcribe", symbol: "waveform", action: start)
+        }
+      case .unfinished(let standing, let symbol):
+        standstill(standing, symbol: symbol, color: Theme.warning) {
+          if let tryAgain {
+            mainButton("Try Again", symbol: "arrow.clockwise", action: tryAgain)
+          }
+        }
+      case .waiting, .running: EmptyView()
       }
     }
     .toolbar {
@@ -106,23 +126,32 @@ struct TranscriptionPage<Heading: View>: View {
     stage.fraction.map { "\(stage.standing.title) \(percentageText($0))" } ?? ""
   }
 
-  /// Say why there is no Transcript, and offer to try again.
-  private func unfinished(_ standing: Standing, symbol: String) -> some View {
+  /// Say why there is no Transcript and none is on its way, above the `button` that changes that.
+  private func standstill(
+    _ standing: Standing, symbol: String, color: Color, @ViewBuilder button: () -> some View
+  ) -> some View {
     VStack(spacing: 0) {
       EmptyPage(
-        title: standing.title, symbol: symbol, advice: standing.explanation,
-        symbolColor: Theme.warning)
-      if let tryAgain {
-        Button(action: tryAgain) {
-          Label("Try Again", systemImage: "arrow.clockwise")
-            .font(Theme.Style.entryName)
-        }
-        .buttonStyle(ProminentButtonStyle())
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-      }
+        title: standing.title, symbol: symbol, advice: standing.explanation, symbolColor: color)
+      button()
     }
     .frame(maxWidth: .infinity)
+  }
+
+  private func mainButton(
+    _ title: String, symbol: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      // Without the symbol in very large text, where the word would be broken in two beside it.
+      ViewThatFits(in: .horizontal) {
+        Label(title, systemImage: symbol)
+        Text(title)
+      }
+      .font(Theme.Style.entryName)
+    }
+    .buttonStyle(ProminentButtonStyle())
+    .buttonBorderShape(.capsule)
+    .controlSize(.large)
   }
 
   /// Have VoiceOver say where the Transcription stands.

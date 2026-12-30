@@ -61,7 +61,10 @@ enum LibraryRequest {
   case renameTag(Tag)
   case editWords(Tag)
   case removeTag(Tag)
-  /// Dismiss this Unsaved Recording.
+  /// Choose the options of this Unsaved Recording, which is not started.
+  case start(UnsavedRecording.ID)
+  /// Save or dismiss this Unsaved Recording.
+  case save(UnsavedRecording.ID)
   case dismiss(UnsavedRecording.ID)
   /// Save or dismiss every Unsaved Recording.
   case saveAll
@@ -489,8 +492,9 @@ struct PlaceScreen<Controls: View>: View {
     .onBand(progress: isRunning ? entry.progress : nil, isHighlighted: isHighlighted)
   }
 
-  /// Show an Unsaved Recording as a row, which looks like that of an Entry and offers to dismiss
-  /// it. While the person is selecting it is only there to be seen.
+  /// Show an Unsaved Recording as a row, which looks like that of an Entry and offers to save or
+  /// dismiss it. One that is not started opens the screen that asks for its options, and any other
+  /// its page. While the person is selecting it is only there to be seen.
   @ViewBuilder private func unsavedRow(for recording: UnsavedRecording) -> some View {
     let isRunning = recording.isRunning && !isSelecting
     let label = RecordingRow(recording: recording, now: now, isOnWash: isRunning)
@@ -498,18 +502,35 @@ struct PlaceScreen<Controls: View>: View {
       if isSelecting {
         label
       } else {
-        NavigationLink(value: OpenPage.recording(recording.id, openingWords: nil)) { label }
-          .swipeActions {
-            // Tinted for the reason that Delete is.
-            Button("Dismiss", systemImage: "trash") { ask(.dismiss(recording.id)) }
-              .tint(Theme.dangerFill)
+        Group {
+          if recording.state == .notStarted {
+            Button {
+              ask(.start(recording.id))
+            } label: {
+              label
+                .contentShape(.rect)
+            }
+          } else {
+            NavigationLink(value: OpenPage.recording(recording.id, openingWords: nil)) { label }
           }
-          .contextMenu {
-            Button("Tags", systemImage: "tag") { ask(.tag(recording.id)) }
-            Button("Dismiss", systemImage: "trash", role: .destructive) {
-              ask(.dismiss(recording.id))
+        }
+        .swipeActions {
+          // Tinted for the reason that Delete is.
+          Button("Dismiss", systemImage: "trash") { ask(.dismiss(recording.id)) }
+            .tint(Theme.dangerFill)
+        }
+        .contextMenu {
+          if recording.canBeSaved {
+            // One that is not started has no page that offers it.
+            Button("Save to Library", systemImage: "square.and.arrow.down") {
+              ask(.save(recording.id))
             }
           }
+          Button("Tags", systemImage: "tag") { ask(.tag(recording.id)) }
+          Button("Dismiss", systemImage: "trash", role: .destructive) {
+            ask(.dismiss(recording.id))
+          }
+        }
       }
     }
     .onBand(progress: isRunning ? recording.progress : nil)

@@ -24,9 +24,9 @@ extension LibraryTests {
 
   // MARK: Sharing while Tamlil is busy
 
-  /// Guard handing over several and walking away: each is listed and has a page to open, they
-  /// are transcribed in the order they were shared behind what was there, and every Transcript
-  /// can be read. The first takes longest to look at, and still comes first.
+  /// Guard handing over several and walking away: each is listed, in the order they were
+  /// shared although the first takes longest to look at. They are transcribed in the order they
+  /// were started, behind what was there, and every Transcript can be read.
   @Test func transcribesWhatIsSharedMeanwhileInOrder() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer(hearing: segments, holdingFirstBlock: true)
@@ -36,40 +36,43 @@ extension LibraryTests {
     for await _ in recognizer.firstBlockHeld { break }
     _ = try await add(recording("waiting", level: 0.2), to: library)
 
-    unsaved.receive(
-      try recording("one", level: 0.3, seconds: 10), options: TranscriptionOptions())
-    unsaved.receive(try recording("two", level: 0.4), options: TranscriptionOptions())
-    unsaved.receive(try recording("three", level: 0.5), options: TranscriptionOptions())
+    unsaved.receive(try recording("one", level: 0.3, seconds: 10))
+    unsaved.receive(try recording("two", level: 0.4))
+    unsaved.receive(try recording("three", level: 0.5))
     try await wait { unsaved.arrivals.count == 3 }
 
     #expect(unsaved.recordings.map(\.name) == ["three", "two", "one"])
     #expect(unsaved.takeArrivals() == unsaved.recordings.reversed().map { .kept($0.id) })
     #expect(unsaved.arrivals.isEmpty)
+    for index in [1, 2, 0] {
+      unsaved.start(unsaved.recordings[index].id, options: TranscriptionOptions(), tags: [])
+    }
     #expect(unsaved.recordings.map(\.stateText) == ["Waiting", "Waiting", "Waiting"])
     #expect(unsaved.recordings.map(\.standing?.title).allSatisfy { $0 == "Waiting its turn" })
     recognizer.letFirstBlockThrough()
     try await wait { isIdle(library, unsaved) }
 
-    #expect(recordingsHeard(by: recognizer) == [0.1, 0.2, 0.3, 0.4, 0.5])
+    #expect(recordingsHeard(by: recognizer) == [0.1, 0.2, 0.4, 0.3, 0.5])
     for recording in unsaved.recordings {
       #expect(unsaved.transcript(of: recording.id) == Transcript(segments: segments))
     }
   }
 
   /// Guard the order of a file that is added right behind a shared one, which is still being
-  /// looked at.
-  @Test func putsAFileAddedAfterASharedOneBehindIt() async throws {
+  /// looked at: only one that is started has a place in the Line.
+  @Test func putsAFileAddedAfterASharedOneBeforeThatIsStarted() async throws {
     defer { removeRoot() }
     let recognizer = FakeRecognizer()
     let library = openLibrary(hearing: recognizer)
     let unsaved = openUnsaved(beside: library)
 
-    unsaved.receive(
-      try recording("shared", level: 0.1, seconds: 10), options: TranscriptionOptions())
+    unsaved.receive(try recording("shared", level: 0.1, seconds: 10))
     _ = try await add(recording("added", level: 0.2), to: library)
+    let shared = try #require(unsaved.recordings.first)
+    unsaved.start(shared.id, options: TranscriptionOptions(), tags: [])
     try await wait { isIdle(library, unsaved) }
 
-    #expect(recordingsHeard(by: recognizer) == [0.1, 0.2])
+    #expect(recordingsHeard(by: recognizer) == [0.2, 0.1])
   }
 
   /// Guard a Summary that is being made, behind which an Unsaved Recording waits as well.
@@ -151,10 +154,14 @@ extension LibraryTests {
       hearing: FakeRecognizer(hearing: segments, failingFirstStream: true))
     let unsaved = openUnsaved(beside: library)
 
-    unsaved.receive(try recording("one", level: 0.1), options: TranscriptionOptions())
-    unsaved.receive(try brokenFile("two"), options: TranscriptionOptions())
-    unsaved.receive(try recording("three", level: 0.3), options: TranscriptionOptions())
-    try await wait { unsaved.arrivals.count == 3 && isIdle(library, unsaved) }
+    unsaved.receive(try recording("one", level: 0.1))
+    unsaved.receive(try brokenFile("two"))
+    unsaved.receive(try recording("three", level: 0.3))
+    try await wait { unsaved.arrivals.count == 3 }
+    for recording in unsaved.recordings.reversed() {
+      unsaved.start(recording.id, options: TranscriptionOptions(), tags: [])
+    }
+    try await wait { isIdle(library, unsaved) }
 
     #expect(unsaved.recordings.map(\.name) == ["three", "two", "one"])
     #expect(unsaved.recordings.map(\.state) == [.finished, .failed, .failed])
