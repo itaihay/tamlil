@@ -17,6 +17,38 @@ struct TagList: Sendable {
 
     /// The words that help the Transcription of the Recordings that have it, as they were typed.
     var words: [String] = []
+
+    /// How those in English letters are written in Hebrew ones, by the line they belong to. It is
+    /// `nil` in a list from before there were any.
+    ///
+    /// A line that is missing has yet to be written so. One with none has no usable spelling, or
+    /// the person removed them, and is not written again.
+    var spellings: [String: [String]]?
+
+    /// The lines that have yet to be written in Hebrew letters.
+    var unspelled: [String] {
+      words.filter { HebrewSpelling.isNeeded(for: $0) && spellings?[$0] == nil }
+    }
+
+    /// All that is listened for: each line, followed by its spellings.
+    var helpfulWords: [String] {
+      TagWords.unique(words.flatMap { [$0] + (spellings?[$0] ?? []) })
+    }
+
+    /// Keep `spellings` as those of `line`.
+    mutating func add(_ spellings: [String], of line: String) {
+      var all = self.spellings ?? [:]
+      all[line] = spellings
+      self.spellings = all
+    }
+
+    /// Take `words` in place of those it has, with what the person `changed` about the spellings of
+    /// some lines. The others keep theirs, and those of lines that are gone go too.
+    mutating func set(_ words: [String], changing changed: [String: [String]]) {
+      self.words = words
+      let all = (spellings ?? [:]).merging(changed) { _, new in new }
+      spellings = all.filter { words.contains($0.key) }
+    }
   }
 
   private var itemsByID: [Tag.ID: Item] = [:]
@@ -50,9 +82,21 @@ struct TagList: Sendable {
       item.joinedIDs = other.joinedIDs + item.joinedIDs + [item.lastingID]
       item.lastingID = other.lastingID
       item.words = TagWords.unique(other.words + item.words)
+      item.spellings = (other.spellings ?? [:]).merging(item.spellings ?? [:]) { first, _ in first }
     }
     item.tag = renamed
     itemsByID[renamed.id] = item
+  }
+
+  /// The lines of all Tags that have yet to be written in Hebrew letters, each once.
+  var unspelled: [String] { TagWords.unique(items.flatMap(\.unspelled)) }
+
+  /// Give `line` these `spellings` in every Tag that has it and lacks them, and return whether
+  /// there was any.
+  mutating func spell(_ line: String, as spellings: [String]) -> Bool {
+    let lacking = items.filter { $0.unspelled.contains(line) }.map(\.tag.id)
+    for id in lacking { itemsByID[id]?.add(spellings, of: line) }
+    return !lacking.isEmpty
   }
 
   /// Add those of `tags` that are missing, and return whether there were any.

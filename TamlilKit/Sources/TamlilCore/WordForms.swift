@@ -40,7 +40,7 @@ public enum WordForms {
   }
 
   /// Whether it is a vowel point or an accent, which stand with a Hebrew letter.
-  private static func isPoint(_ scalar: Unicode.Scalar) -> Bool {
+  static func isPoint(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar.value {
     case 0x0591...0x05BD, 0x05BF, 0x05C1, 0x05C2, 0x05C4, 0x05C5, 0x05C7: true
     default: false

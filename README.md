@@ -705,14 +705,26 @@ hold such words, and Tamlil listens for them when it transcribes a Recording tha
 If a Recording has several Tags, the words of all of them help.
 
 To make a Tag with words, type its name and tap **Advanced** beside **Create**. For a Tag you
-have, choose **Edit Words** in its menu. Write one word or phrase on each line, in Hebrew
-letters:
+have, choose **Edit Words** in its menu. Write one word or phrase on each line:
 
 ```
 ביהולדר
 אינישיאטיב
 אלדריץ' בלאסט
 ```
+
+Words in English letters, such as `fireball`, are written in Hebrew ones by their sound, since that
+is how the speech model writes them: פיירבול. Tamlil does it by itself after you save, with the
+[summary model](#summaries), and listens for up to three spellings of each. They appear under **In
+Hebrew Letters** on the same page, below the word they belong to, where you can change or clear
+them. What you change stays until you change the word. A word that has any Hebrew letter in it is left
+alone.
+
+Nothing shows while this is done, and no Transcription or Summary waits for it: it stops for them and
+goes on afterwards. A Transcription that starts sooner is helped by the spellings there are. Without
+the summary model nothing is downloaded for it, and the words are written once you have the model. If
+Tamlil is closed meanwhile, it goes on when you next open it. The larger of the two summary models
+spells better, and either can be wrong, so a look at the page is worth it.
 
 You need not add forms such as הביהולדר or לביהולדר. Empty lines and repeated ones are left out.
 **Import from Text File** reads a `.txt` file with one word on each line, and asks whether to add

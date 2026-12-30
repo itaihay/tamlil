@@ -89,7 +89,8 @@ private struct SavedFolders: Codable {
 
 /// Hold what is written to disk of the Tags, all in one file.
 private struct SavedTags: Codable {
-  static let currentFormat = 1
+  /// 2 added the `spellings` of a Tag.
+  static let currentFormat = 2
 
   let formatVersion: Int
   let tags: [TagList.Item]
