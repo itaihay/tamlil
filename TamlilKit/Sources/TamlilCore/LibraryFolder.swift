@@ -74,7 +74,7 @@ struct EntryDetails: RecordingDetails {
       includesTimestamps = newValue.includesTimestamps
       detectsSpeakers = newValue.detectsSpeakers
       includesSpeakers = newValue.includesSpeakers
-      speakerLimit = newValue.speakerLimit
+      speakerLimit = newValue.effectiveSpeakerLimit
     }
   }
 }

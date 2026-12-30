@@ -2,8 +2,8 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Lay out a sheet that asks for something before a Recording is transcribed: the `rows` of a form,
-/// and below them the one button that goes on.
+/// Lay out a sheet that asks for something before a Recording is transcribed, or its Speakers are
+/// detected: the `rows` of a form, and below them the one button that goes on.
 struct OptionsSheet<Rows: View>: View {
   let title: String
 
@@ -15,6 +15,10 @@ struct OptionsSheet<Rows: View>: View {
   /// What the main button is called, and what it does.
   let mainTitle: String
   let main: () -> Void
+
+  /// How high it is at first, unless the text is very large. Half a screen has no room for the
+  /// rows of a Transcription.
+  var detent = PresentationDetent.fraction(0.66)
 
   /// The sections of the form.
   @ViewBuilder let rows: Rows
@@ -39,9 +43,8 @@ struct OptionsSheet<Rows: View>: View {
           ToolbarItem(placement: .cancellationAction) { Button(cancelTitle, action: cancel) }
         }
     }
-    // Half a screen has no room for all rows, nor two thirds for very large text, between the
-    // bar and the button.
-    .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.66), .large])
+    // Very large text needs all the room there is between the bar and the button.
+    .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [detent, .large])
   }
 }
 
@@ -88,6 +91,10 @@ struct OptionRows: View {
     // Nothing more is done to a Recording that has its Transcript.
     if !hasTranscript {
       OptionRow(title: "Detect Speakers", symbol: "person.2", isOn: $options.detectsSpeakers)
+      // It means nothing without that, and is not kept then.
+      if options.detectsSpeakers {
+        SpeakerLimitRow(limit: $options.speakerLimit, symbol: "number")
+      }
     }
     TagsRow(library: library, picked: $tags)
   }

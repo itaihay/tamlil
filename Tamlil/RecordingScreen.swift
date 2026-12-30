@@ -44,6 +44,9 @@ struct RecordingScreen: View {
   /// at its top.
   @State private var hasShownTranscription = false
 
+  /// Whether the person is asked how many Speakers there are, before they are detected.
+  @State private var isAskingForSpeakers = false
+
   var body: some View {
     // Looked up in both places here and not in a branch for each, or the page would be made
     // anew when the Recording is saved.
@@ -53,8 +56,9 @@ struct RecordingScreen: View {
       let recording = open.recording
       let changes = RecordingHeading.Changes(
         rename: open.entry.map { entry in { onRename(entry) } }, tag: onTag)
+      let canDetectSpeakers = open.entry?.canDetectSpeakers == true
       let detectSpeakers: (() -> Void)? =
-        open.entry?.canDetectSpeakers == true ? { library.detectSpeakers(of: id) } : nil
+        canDetectSpeakers ? { startDetectingSpeakers(of: open) } : nil
 
       Group {
         if let stage = open.stage {
@@ -75,6 +79,24 @@ struct RecordingScreen: View {
             opensAtTop: hasShownTranscription, changes: changes, detectSpeakers: detectSpeakers,
             onSave: onSave)
         }
+      }
+      .sheet(isPresented: $isAskingForSpeakers) {
+        DetectSpeakersSheet {
+          // The button can be tapped while the sheet closes.
+          guard isAskingForSpeakers else { return }
+          isAskingForSpeakers = false
+          library.detectSpeakers(of: id, atMost: $0)
+        } close: {
+          isAskingForSpeakers = false
+        }
+      }
+      .onChange(of: isOnTop) {
+        if !isOnTop { isAskingForSpeakers = false }
+      }
+      .onChange(of: arrivalCount) { isAskingForSpeakers = false }
+      // They may have been asked for elsewhere, or the Recording is transcribed again.
+      .onChange(of: canDetectSpeakers) {
+        if !canDetectSpeakers { isAskingForSpeakers = false }
       }
       .toolbar {
         if !open.isSaved {
@@ -109,6 +131,16 @@ struct RecordingScreen: View {
 }
 
 extension RecordingScreen {
+  /// Detect the Speakers of the `open` Entry once the person has said how many there are. If that
+  /// was asked for before and did not come about, it starts at once with the number chosen then.
+  private func startDetectingSpeakers(of open: OpenRecording) {
+    if open.recording.speakers == nil {
+      isAskingForSpeakers = true
+    } else {
+      library.detectSpeakers(of: id)
+    }
+  }
+
   /// Transcribe the `open` Recording again with the model whose Transcript is shown, for that to be
   /// replaced, or with the chosen one if that model is not on the phone any more.
   private func transcribeAgain(_ open: OpenRecording) {

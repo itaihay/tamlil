@@ -425,11 +425,11 @@ final class RecordingStore<R: Recognizer & Sendable, Details: RecordingDetails>:
 
   /// Detect the Speakers of the Recording `id`, which has its Transcript, at the end of the Line.
   /// What it is asked for is kept, so that it is still waiting after a restart. Without a `limit`
-  /// it is for as many Speakers as were asked for before.
-  func detectSpeakers(of id: UUID, atMost limit: Int? = nil) {
+  /// it is for as many Speakers as are found.
+  func detectSpeakers(of id: UUID, atMost limit: Int?) {
     changeInMemory(id) {
       $0.options.detectsSpeakers = true
-      $0.options.speakerLimit = limit ?? $0.options.speakerLimit
+      $0.options.speakerLimit = limit
     }
     moveSpeakers(of: id, to: .waiting, turn: order.last)
     order.joinLine()

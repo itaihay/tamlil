@@ -136,7 +136,7 @@ extension Dismissal {
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct UnsavedDetails: RecordingDetails {
   /// 2 added `detectsSpeakers`, `includesSpeakers` and `speakers`, 3 `tags`, and 4 the state
-  /// `notStarted`.
+  /// `notStarted` and `speakerLimit`.
   static let currentFormat = 4
 
   var formatVersion = currentFormat
@@ -172,6 +172,9 @@ struct UnsavedDetails: RecordingDetails {
 
   var speakers: SpeakerState?
 
+  /// How many Speakers there are to be at most, or `nil` for Automatic.
+  var speakerLimit: Int?
+
   /// Its Tags in order, or `nil` in one from before it could have any.
   var tags: [Tag]?
 
@@ -179,12 +182,13 @@ struct UnsavedDetails: RecordingDetails {
     get {
       TranscriptionOptions(
         includesTimestamps: includesTimestamps, detectsSpeakers: detectsSpeakers ?? false,
-        includesSpeakers: includesSpeakers ?? true)
+        includesSpeakers: includesSpeakers ?? true, speakerLimit: speakerLimit)
     }
     set {
       includesTimestamps = newValue.includesTimestamps
       detectsSpeakers = newValue.detectsSpeakers
       includesSpeakers = newValue.includesSpeakers
+      speakerLimit = newValue.effectiveSpeakerLimit
     }
   }
 }
