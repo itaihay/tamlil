@@ -94,9 +94,14 @@ public func sizeText(_ bytes: Int) -> String {
 /// Say what becomes of a file that is about to be added, and how many Entries are
 /// `ahead` of it in the Line, if any are.
 public func keepingText(ahead: Int) -> String {
-  let keeping = "Tamlil keeps its own copy."
-  guard ahead > 0 else { return keeping }
-  return "\(keeping) \(recordingCountText(ahead)) \(ahead == 1 ? "is" : "are") ahead of this one."
+  ["Tamlil keeps its own copy.", aheadText(ahead)].compactMap(\.self).joined(separator: " ")
+}
+
+/// Say how many Entries are `ahead` in the Line of a Recording that is about to be transcribed, or
+/// return `nil` if none is.
+public func aheadText(_ ahead: Int) -> String? {
+  guard ahead > 0 else { return nil }
+  return "\(recordingCountText(ahead)) \(ahead == 1 ? "is" : "are") ahead of this one."
 }
 
 /// Say that the file called `name` is in the Library already, and `entryName`, under

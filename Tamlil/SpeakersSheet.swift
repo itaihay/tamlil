@@ -225,9 +225,8 @@ struct SpeakersSheet: View {
   /// agreed to have them detected again.
   private var limitSection: some View {
     Section {
-      let title = "Number of Speakers"
-      let picker = Picker(
-        selection: Binding {
+      SpeakerLimitRow(
+        limit: Binding {
           shownLimit
         } set: { limit in
           if labelling.canLimitSpeakers {
@@ -236,30 +235,8 @@ struct SpeakersSheet: View {
             askedLimit = limit
           }
         }
-      ) {
-        Text("Automatic").tag(Int?.none)
-        ForEach(Labelling.speakerLimits, id: \.self) { limit in
-          Text("\(limit)").tag(Int?.some(limit))
-        }
-      } label: {
-        Text(title)
-          .foregroundStyle(Theme.ink)
-      }
-      .pickerStyle(.menu)
-      .tint(Theme.blue)
+      )
       .disabled(limitObstacle != nil)
-      if typeSize.isAccessibilitySize {
-        // The number goes below, since beside it the words would be broken in two.
-        VStack(alignment: .leading, spacing: Theme.Distance.close) {
-          Text(title)
-            .foregroundStyle(Theme.ink)
-            .accessibilityHidden(true)
-          picker
-            .labelsHidden()
-        }
-      } else {
-        picker
-      }
     } footer: {
       if failure == .limit {
         Text(SpeakerFailure.limit.text)

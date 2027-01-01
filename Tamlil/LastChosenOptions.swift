@@ -3,7 +3,10 @@ import TamlilCore
 
 extension TranscriptionOptions {
   /// The options the person last started a Transcription with, which the next
-  /// file starts out from and a shared Recording simply gets.
+  /// file and the next Recording that is not started begin with.
+  ///
+  /// The number of Speakers is not among them, and always begins as Automatic: that of one meeting
+  /// says nothing about the next.
   ///
   /// The **Action** has a switch of its own and does not read these.
   static var lastChosen: TranscriptionOptions {

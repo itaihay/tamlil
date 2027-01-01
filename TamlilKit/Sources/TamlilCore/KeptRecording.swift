@@ -28,7 +28,8 @@ public protocol KeptRecording: Identifiable, Sendable where ID == UUID {
   /// The text recognized so far, which is empty unless the state is `transcribing`.
   var liveText: LiveText { get }
 
-  /// What was chosen for its Transcription and its Transcript.
+  /// What was chosen for its Transcription and its Transcript, which means nothing before that is
+  /// started.
   var options: TranscriptionOptions { get }
 
   /// Whether it has a Summary, which `RecordingKeeper.summary(of:)` reads.
@@ -66,6 +67,7 @@ extension KeptRecording {
     if state == .finished, isRunning { return "Detecting speakers \(progressText)" }
     if isWaiting { return "Waiting" }
     return switch state {
+    case .notStarted: "Not started"
     case .waiting: "Waiting"
     case .transcribing: "Running \(progressText)"
     case .finished: nil
@@ -204,6 +206,12 @@ public protocol RecordingKeeper: AnyObject {
   /// Stop the Transcription of the Recording `id`, or skip its turn. If its text is there, only
   /// its Speaker Detection stops.
   func cancel(_ id: UUID)
+
+  /// Start the Transcription of the Recording `id`, at the end of the Line, with these `options`,
+  /// and have `tags` be all the Tags it has. Nothing happens if it was started before.
+  ///
+  /// Call it from the foreground, for it to go on in the background.
+  func start(_ id: UUID, options: TranscriptionOptions, tags: Set<Tag.ID>)
 
   /// Transcribe the Recording `id` again, next in turn, if its Transcription ended without a
   /// Transcript.

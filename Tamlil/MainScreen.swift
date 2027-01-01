@@ -2,7 +2,7 @@ import SwiftUI
 import TamlilCore
 import TamlilEngine
 
-/// Show the Library, open in it the page of each Recording that is shared from another app, and
+/// Show the Library, open in it each Recording that is shared from another app, and
 /// hand it what has to be seen on every screen: the notices, and what is playing.
 struct MainScreen: View {
   @Environment(SummaryModels.self) private var summaryModels
@@ -23,8 +23,8 @@ struct MainScreen: View {
   /// The Recording whose page the Library is to open, for as long as it takes to do so.
   @State private var recordingToOpen: UUID?
 
-  /// The Recording that has just arrived, or the one that was there with the same audio, whose
-  /// page the Library is to open whatever the person is doing, for as long as it takes to do so.
+  /// The Recording that has just arrived, or the one that was there with the same audio, which the
+  /// Library is to open whatever the person is doing, for as long as it takes to do so.
   @State private var arrived: UUID?
 
   var body: some View {
@@ -73,15 +73,19 @@ struct MainScreen: View {
     OpenRecording(playable.id, in: library, or: unsaved)?.recording.name ?? ""
   }
 
-  /// Open the page of each Recording that another app has shared, which is the one there was if
-  /// Tamlil had the same audio, or say why there is none.
+  /// Open each Recording that another app has shared, which is the one there was if Tamlil had the
+  /// same audio, or say why there is none. Of several at once that is the last, but none takes the
+  /// place of one whose options are to be chosen.
   private func openArrivals() {
+    var next = arrived.flatMap { OpenRecording($0, in: library, or: unsaved) }
     for arrival in unsaved.takeArrivals() {
       switch arrival {
-      case .kept(let id): arrived = id
+      case .kept(let id):
+        if next?.opensOptions != true { next = OpenRecording(id, in: library, or: unsaved) }
       case .notKept(let name): unsavedNotices.append(Notice(name: name, reason: .notKept))
       }
     }
+    if let next { arrived = next.id }
   }
 }
 

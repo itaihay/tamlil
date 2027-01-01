@@ -167,7 +167,7 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     return switch record.details.state {
     case .finished: 0
     case .waiting, .transcribing: unsaved.aheadCount(of: record.id)
-    case .failed, .cancelled, .interrupted: aheadCount
+    case .notStarted, .failed, .cancelled, .interrupted: aheadCount
     }
   }
 
@@ -177,8 +177,9 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   ///
   /// If an Unsaved Recording holds the same audio, that becomes the Entry instead, as when it is
   /// saved, but in `place`, with these `options`, with `tags` beside those it has, and under
-  /// the name of this file, which is the one the person has just seen. One that ended without
-  /// a Transcript goes to the end of the Line, since adding a file asks for its Transcription.
+  /// the name of this file, which is the one the person has just seen. One that is not started
+  /// or ended without a Transcript goes to the end of the Line, since adding a file asks for its
+  /// Transcription.
   ///
   /// If `place` is deleted before the copy is made, the Entry is on the main
   /// page.
@@ -203,21 +204,32 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// waiting for that, only that stops. Any other Entry is left as it is.
   public func cancel(_ id: Entry.ID) { store.cancel(id) }
 
+  public func start(_ id: Entry.ID, options: TranscriptionOptions, tags: Set<Tag.ID>) {
+    store.start(id, options: options, tags: existingTags(tags))
+  }
+
   /// Transcribe the Entry `id` again from its saved audio, next in turn, if its
   /// Transcription ended without a Transcript.
   public func tryAgain(_ id: Entry.ID) { store.tryAgain(id) }
 
-  /// Detect the Speakers of the Entry `id`, which has its Transcript, at the end of the Line.
-  /// Nothing happens unless `Entry.canDetectSpeakers`.
+  /// Detect the Speakers of the Entry `id`, which has its Transcript, at the end of the Line, for
+  /// there to be `limit` of them at most, or as many as are found if it is `nil` or not one of
+  /// `Labelling.speakerLimits`. Nothing happens unless `Entry.canDetectSpeakers`.
   ///
   /// A Transcript without the times of its words is no use for that, so the saved audio is
   /// transcribed again first, in the same turn. The Transcript stays until the new one is saved,
   /// and for good if there is none.
   ///
   /// Call it from the foreground, for it to go on in the background.
-  public func detectSpeakers(of id: Entry.ID) {
+  public func detectSpeakers(of id: Entry.ID, atMost limit: Int?) {
     guard record(id)?.entry.canDetectSpeakers == true else { return }
-    store.detectSpeakers(of: id)
+    store.detectSpeakers(of: id, atMost: limit)
+  }
+
+  /// Detect the Speakers of the Entry `id` as `detectSpeakers(of:atMost:)` does, with the number
+  /// that was chosen for it before, if any. It is for trying again.
+  public func detectSpeakers(of id: Entry.ID) {
+    detectSpeakers(of: id, atMost: record(id)?.details.options.speakerLimit)
   }
 
   /// Detect the Speakers of the Entry `id` again, at the end of the Line, for there to be `limit`
@@ -907,7 +919,8 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
           state: .waiting, turn: store.order.last,
           includesTimestamps: options.includesTimestamps,
           folder: tree.existing(place), tags: existingTags(tags), length: length,
-          detectsSpeakers: options.detectsSpeakers))
+          detectsSpeakers: options.detectsSpeakers,
+          speakerLimit: options.effectiveSpeakerLimit))
       try await store.files.add(recording, as: record.id, details: record.details)
 
       store.insert(record)
@@ -939,28 +952,31 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
   /// Make `shared` an Entry of the same id in `place`, with these `options`, and with `tags`
   /// beside those it has. It is added now,
   /// and not when it arrived. Whether Speakers are detected and shown stays as it is once there is
-  /// a Transcript.
+  /// a Transcript, but a number of Speakers in the `options` still applies if they are yet to be
+  /// detected.
   ///
-  /// With `transcribing`, one that ended without a Transcript goes to the end of the Line, and
-  /// otherwise it stays as it is. All of it is done at once, for nothing to change meanwhile in
-  /// what is taken over.
+  /// With `transcribing`, one that is not started or ended without a Transcript goes to the end
+  /// of the Line, and otherwise it stays as it is. All of it is done at once, for nothing to change
+  /// meanwhile in what is taken over.
   private func takeOver(
     _ shared: RecordingStore<R, UnsavedDetails>.Record, named name: String,
     in place: Folder.ID?, options: TranscriptionOptions, tags: [UUID],
     transcribing: Bool
   ) -> Addition {
     let former = shared.details
-    let startsAgain = transcribing && former.state.canBeTriedAgain
+    let starts =
+      transcribing && (former.state == .notStarted || former.state.canBeTriedAgain)
     let details = EntryDetails(
       name: name, dateAdded: Date(), audioDigest: former.audioDigest,
-      audioFile: former.audioFile, state: startsAgain ? .waiting : former.state,
-      turn: startsAgain ? store.order.last : former.turn,
+      audioFile: former.audioFile, state: starts ? .waiting : former.state,
+      turn: starts ? store.order.last : former.turn,
       includesTimestamps: options.includesTimestamps, folder: tree.existing(place),
       tags: existingTags(tags + shared.tags.compactMap { lastingID(of: $0.id) }), length: former.length,
       openingLine: former.openingLine, shownModel: former.shownModel,
       detectsSpeakers: former.state == .finished
         ? former.detectsSpeakers : options.detectsSpeakers,
-      includesSpeakers: former.includesSpeakers, speakers: former.speakers)
+      includesSpeakers: former.includesSpeakers, speakers: former.speakers,
+      speakerLimit: speakerLimit(for: former, startedWith: options))
     guard let unsaved, (try? store.takeOver(shared.id, from: unsaved, as: details)) != nil,
       let record = record(shared.id)
     else { return .failed(.notSaved) }
@@ -969,10 +985,29 @@ public final class Library<R: Recognizer & Sendable>: RecordingKeeper {
     return .added(record.entry)
   }
 
+  /// Return the number of Speakers to keep with an Entry that takes the place of `former`, if it is
+  /// added with these `options`.
+  ///
+  /// Once there is a Transcript the person is not asked for one, so a missing one is no choice of
+  /// Automatic then. They may have chosen one just before the text was there.
+  private func speakerLimit(
+    for former: UnsavedDetails, startedWith options: TranscriptionOptions
+  ) -> Int? {
+    guard former.state == .finished else { return options.effectiveSpeakerLimit }
+    // Nobody asked for Speakers, or they are there, with a number of their own.
+    if former.speakers == nil || former.speakers == .done { return former.speakerLimit }
+    return options.effectiveSpeakerLimit ?? former.speakerLimit
+  }
+
   /// Return those of the Tags known by `lastingIDs` that there still are, by the names they have
   /// now, in order.
   private func existingTags(_ lastingIDs: [UUID]) -> [Tag] {
     Set(lastingIDs.compactMap { tagList.tag(withLastingID: $0) }).sorted()
+  }
+
+  /// Return those of the Tags `ids` that there still are, in order.
+  func existingTags(_ ids: Set<Tag.ID>) -> [Tag] {
+    tags.filter { ids.contains($0.id) }
   }
 
   /// Run `work`, which reads `recording`, with permission to do so. A Recording

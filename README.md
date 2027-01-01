@@ -57,10 +57,12 @@ menu at the top.
 Each Recording has one Entry, named after its file until you rename it. It shows the
 first words of its Transcript, when it was added, how long it is, and its Tags. A
 finished one has no other mark, unless its [Speakers](#detecting-speakers-later) are still to be
-detected. Any other says so at its end: **Waiting**, **Failed**,
+detected. Any other says so at its end: **Not started**, **Waiting**, **Failed**,
 **Cancelled**, **Interrupted**, or how far it is if it is running, in a violet band with
 a line along its foot that grows. Recordings are transcribed one at a time in the order they
-were added or shared, whatever Folder they are in, and more can be added meanwhile.
+were added or started, whatever Folder they are in, and more can be added meanwhile. One that is
+not started was [shared to Tamlil](#sharing-a-recording-to-tamlil) and saved before you chose its
+options: open it and tap **Transcribe**.
 
 What could not be done is said in a notice at the top of the list, or of whatever page is
 open, and stays until you dismiss it. While the speech model is loading, or if it could
@@ -77,11 +79,13 @@ how many Recordings are ahead of it, if any are, and the options for its Transcr
   first time.
 - **Detect Speakers** labels each line with [who says it](#speakers). It is off the first
   time, and makes a Transcription take several times as long.
+- **Number of Speakers** is there while **Detect Speakers** is on. If you know how many people
+  talk, [choose it](#choosing-the-number-of-speakers), from 2 to 10. Otherwise leave it at
+  **Automatic**, which it is each time, whatever you chose for the last Recording.
 
-They start out as you chose them last. **Tags** puts [Tags](#tags) on the Recording, and starts out
-empty each time. **Transcribe** saves the
-Recording and starts. **Cancel**, or swiping the sheet down, saves nothing. Tamlil keeps
-its own copy, so the original can be moved or deleted.
+The first two start out as you chose them last. **Tags** puts [Tags](#tags) on the Recording, and
+starts out empty each time. **Transcribe** saves the Recording and starts. **Cancel**, or swiping the
+sheet down, saves nothing. Tamlil keeps its own copy, so the original can be moved or deleted.
 
 A file whose audio is already in the Library is not saved again, whatever its
 name: instead of the options, the sheet offers **Jump to Entry**, which opens the
@@ -92,9 +96,10 @@ A file whose audio was [shared to Tamlil](#sharing-a-recording-to-tamlil) and is
 yet shows the options as usual, and adding it saves that Recording: it moves from **Not
 Saved** to the Folder, with the options you chose, the Tags of both and the name of the file you
 picked. If it
-has its Transcript the button says **Save**, and nothing is transcribed again. One that is
-waiting or running keeps its place and its progress, and one that failed, was cancelled or
-was interrupted is transcribed again after everything that is waiting.
+has its Transcript the button says **Save**, and nothing is transcribed again. Its Speakers stay as
+they are, or are detected by the number you chose when you shared it. One that is
+waiting or running keeps its place and its progress. One that is not started, failed, was
+cancelled or was interrupted is transcribed after everything that is waiting.
 
 ### Reading
 
@@ -186,8 +191,14 @@ were.
 
 #### Choosing the number of Speakers
 
-If you know how many people talk, choose it in **Number of Speakers**, at the top of the list of
-[**Speakers**](#naming-the-speakers): **Automatic**, which is what you get at first, or 2 to 10. The
+If you know how many people talk, choose it in **Number of Speakers**: **Automatic**, which is what
+you get at first, or 2 to 10. You can do so before the Speakers are detected, with the options for
+[a file](#adding-a-file) or [a shared Recording](#sharing-a-recording-to-tamlil), or when you [detect
+them later](#detecting-speakers-later). The first labels go by it then. It is saved with the
+Recording, so a second try goes by it too.
+
+You can also choose or change it afterwards, at the top of the list of
+[**Speakers**](#naming-the-speakers), which shows the number you chose before. The
 voices are put together anew and all lines change at once, without searching the audio again, so you
 can try one number after another. It holds for every Transcript of the Recording, and is kept with
 them.
@@ -199,7 +210,8 @@ together, and those can be two people.
 A name goes to whoever says most of what that Speaker said. If two named Speakers become one, the
 name of the one who talks more stays. [Merges](#merging-two-speakers) are undone. **Automatic**
 brings back the first Speakers with their names and Merges, and a name you gave meanwhile goes to a
-Speaker who has none there. If the number can't be saved, Tamlil says so and nothing changes.
+Speaker who has none there. If you chose a number before they were detected, it shows those who would
+have been found without one. If the number can't be saved, Tamlil says so and nothing changes.
 
 For this Tamlil keeps what each voice sounds like, as numbers, beside the audio of the Recording and
 in the phone's backup. They are never in what you copy, share or export, nor in a
@@ -258,6 +270,11 @@ one can't be saved, Tamlil says so and nobody is merged.
 An Entry that has its Transcript but no Speakers offers **Detect Speakers** in the menu at the
 top of its page (the three dots), so forgetting the option when you add a file costs nothing. If
 detection failed, was cancelled or was interrupted, the same button is also right above the text.
+
+The first time, a small screen asks only for the
+[**Number of Speakers**](#choosing-the-number-of-speakers), which begins at **Automatic**. Tap
+**Detect Speakers** there to start, or **Close** to start nothing. After a failure, a cancellation
+or an interruption the button starts at once, with the number you chose before.
 
 The Entry goes behind everything that is waiting. Its row and its page say that it is waiting,
 and then how far it is, and **Cancel Speaker Detection** on the page works in both. Meanwhile you
@@ -385,52 +402,63 @@ Nothing is transcribed again.
 ### Sharing a Recording to Tamlil
 
 A Recording can also be shared to Tamlil from another app, such as Voice Memos,
-Files or Mail: choose Tamlil in the share sheet, and the app opens and transcribes
-it with the options you chose last for a file. That starts at once or, if anything else
-is waiting or running, in its turn. The app opens the page of the Recording, which is
-that of an Entry, called **Unsaved**, with the same progress,
-**Cancel Transcription** and **Try Again**. Below its name
-are when it arrived, its length and, in violet, **Not saved**. If you were
-choosing the options for a file, naming, moving or deleting an Entry or a Folder,
-or renaming or removing a Tag, that is closed and nothing changes. Only words of a Tag
-that you have typed stay open until you save or cancel them. The list of Tags
-is closed too, and what you had already tapped there stays. The page of another Recording
-that is not saved makes way for the new one.
+Files or Mail: choose Tamlil in the share sheet, and the app opens and asks how to transcribe
+it. The screen has what the sheet for [a file](#adding-a-file) has: **Timestamps** and
+**Detect Speakers**, as you chose them last, **Number of Speakers** while that is on, which starts
+out as **Automatic**, and **Tags**, which starts out empty. Nothing starts
+before you tap **Transcribe**. If you tap **Close** or swipe the screen down instead, the
+Recording is listed under **Not Saved** as **Not started**, also after Tamlil was closed. Tap it
+there to choose the options and start it.
 
-You can share several one after another, also while Tamlil is busy, and walk away. They are
-transcribed in the order you shared them, behind the Recordings and Summaries that were
-already waiting, and until its turn comes the page of each says "Waiting its turn". Cancelling
-or dismissing one, or one that fails, starts the next and leaves the rest waiting. They go on
-while you are in another app.
+**Transcribe** starts it at once or, if anything else is waiting or running, in its turn, and
+opens the page of the Recording. That is like the page of an Entry, called **Unsaved**, with the
+same progress, **Cancel Transcription** and **Try Again**, which starts at once with the options
+you chose. Below its name are when it arrived, its length and, in violet, **Not saved**. The page
+of another Recording that is not saved makes way for it.
+
+If you were choosing the options for a file, naming, moving or deleting an Entry or a Folder,
+or renaming or removing a Tag when the Recording arrived, that is closed and nothing changes. The
+list of Tags is closed too, and what you had already tapped there stays. Only words of a Tag
+that you have typed stay open until you save or cancel them, and the screen comes after that.
+
+If you share another Recording while the screen is open, what you are choosing there stays, and
+the new one waits in the list as **Not started**. You can start several one after another, also
+while Tamlil is busy. They are transcribed in the order you started them, behind the Recordings and
+Summaries that were already waiting, and until its turn comes the page of each says "Waiting its
+turn". Cancelling or dismissing one, or one that fails, starts the next and leaves the rest waiting.
+They go on while you are in another app.
 
 Tamlil holds the same audio only once. If you share a Recording that it has already, in the
-Library or under **Not Saved**, the page of that one opens, whatever either is called, and
-nothing is transcribed or listed again. If that one failed or was cancelled, you can **Try
-Again** there.
+Library or under **Not Saved**, that one opens, whatever either is called, and nothing is
+transcribed or listed again. If that one failed or was cancelled, you can **Try
+Again** there, and if it is not started, **Transcribe**.
 
 An Unsaved Recording is not in the Library (see [ADR
 0003](docs/adr/0003-save-only-what-the-person-keeps.md)), but it is kept until you save or
 dismiss it. You can leave its page at any time, and nothing is lost: it is on the main page
 under **Not Saved**, below your Tags and above your Folders, newest first, and its row shows
-what that of an Entry does. Tap it to open the page again. The section is not there while you
+what that of an Entry does. Tap it to open it again. The section is not there while you
 search or have a Tag picked, and a search does not look through it. Such a Recording has no
-Folder and cannot be renamed, but it can have [Tags](#tags): tap **Add Tags** on its page, or
-touch and hold its row. It keeps them when you save it. **Select** and **Select All** leave it out.
+Folder and cannot be renamed, but it can have [Tags](#tags): choose them before it starts, tap
+**Add Tags** on its page, or touch and hold its row. It keeps them when you save it.
+**Select** and **Select All** leave it out.
 
-- To save it, tap **Save to Library** on its page, the blue button at the bottom. It becomes
-  an Entry on the main page, dated now, with its audio, its Transcript with its
-  [Speakers](#speakers) and its [Summary](#summaries), and nothing is transcribed again.
-  The page stays open where you are, as that of the Entry. Beside **Summary** or
+- To save it, tap **Save to Library** on its page, the blue button at the bottom, or touch and
+  hold its row and choose it there. It becomes an Entry on the main page, dated now, with its
+  audio, its Transcript with its [Speakers](#speakers) and its [Summary](#summaries), and nothing
+  is transcribed again. The page stays open where you are, as that of the Entry. Beside **Summary** or
   **Cancel Transcription** there is only room for the first word of the button's name. A
   Recording with no speech in it can be saved too. If the phone is too full, a notice says so
   and the Recording stays unsaved.
 - You need not wait for the Transcript to save it. One that is waiting keeps its place, and
   one that is being transcribed goes on in the Entry, with its progress.
   One that failed, was cancelled or was interrupted becomes an Entry in that state, for you
-  to **Try Again** later.
+  to **Try Again** later. Saving never starts one: if it is not started, neither is its Entry,
+  whose page has a **Transcribe** button that asks for the options.
 - To dismiss it, tap **Dismiss** (the bin at the top of its page), or swipe its row to the
   left or touch and hold it. Its audio, Transcript and Summary are removed for good. Tamlil
-  asks first if it is being transcribed or has its Transcript, and not if it is still waiting.
+  asks first if it is being transcribed or has its Transcript, and not if it is not started or
+  still waiting.
 - To do either with all of them, tap the menu beside **Not Saved**. **Save All** makes an Entry
   of each, whether or not it has been transcribed, and they keep their order. If some cannot be
   saved, they stay, and one notice says so. **Dismiss All** always asks first, once, and says how
@@ -440,10 +468,14 @@ It is still there after the app is closed or the phone restarted, and is part of
 backup. Those that were waiting go on at the next launch, in one order with the Entries that
 were. One that was being transcribed is then marked as interrupted and left until you try it
 again, as an Entry is. One that was shared and not listed yet when the app was closed is listed
-at the next launch. If the app is closed again while it looks at that one, which may be what
-crashed it, it is marked as interrupted too, and looked at only once you try it again or save it.
+at the next launch, as not started. If the app is closed again while it looks at that one, which
+may be what crashed it, it is listed all the same, and looked at only once you start it or save it.
 
-A file that cannot be read as audio is listed as **Failed**. Its page says why, and all there
+An earlier version of Tamlil started a shared Recording at once. Those that were waiting when you
+updated go on with the options they had.
+
+A file that cannot be read as audio is listed as **Failed**, and its page opens without asking for
+any options. It says why, and all there
 is to do is to dismiss it. If the phone is too full to keep what you share, a notice names
 it and nothing is listed: free some space, and share it again.
 
@@ -632,8 +664,8 @@ cannot be made or changed while it is there. [ADR
 
 A Recording is in one Folder at most, but can have any number of Tags. To put
 some on, touch and hold it in the list and choose **Tags**, or tap **Add
-Tags** at the top of its own screen. For a file you are adding, tap **Tags** below the
-options. Type a name to make a Tag, or tap one you
+Tags** at the top of its own screen. For a file you are adding, or a Recording that is not
+started, tap **Tags** below the options. Type a name to make a Tag, or tap one you
 already use to put it on or take it off. Each tap takes effect at once and does not
 disturb a Transcription. To tag several Entries, tap **Select** first: a check mark
 means that all of them have the Tag, and a dash that only some do. Folders cannot
@@ -724,15 +756,21 @@ the piece in hand is done, ahead of every Recording that is waiting in the app.
 
 A shortcut hands it a Recording and receives the Transcript as text, in lines like those the
 app copies and shares. It has two switches, which do not follow the options chosen in the app,
-and can be given Tags:
+and can be given a number of Speakers and Tags:
 
 - **Include Timestamps**, on by default, begins each line with its time.
 - **Detect Speakers**, off by default, labels each line with [who says it](#speakers), and begins
   a new one where the Speaker changes: `[0:03] דובר 1: שלום`, or `דובר 1: שלום` without
   timestamps. Speakers go by their numbers, and the shortcut takes several times as long. If
   only the Speakers can't be detected, it receives the text without them, and no error.
+- **Number of Speakers**, empty by default, says how many there are at most, from 2 to 10, as [in
+  the app](#choosing-the-number-of-speakers). Empty means **Automatic**. It is ignored while
+  **Detect Speakers** is off.
 - **Tags**, empty by default, picks Tags whose [words](#words-that-help-transcribe) help. A shortcut
   finds a Tag again after you rename it. If you remove it, its words help no more.
+
+A number of Speakers that can't be chosen fails the Action before anything starts, with "The
+number of speakers can be from 2 to 10, or empty for Automatic."
 
 Stopping the shortcut stops the Transcription, and the Speaker Detection with it: no text is
 returned, also when only the Speakers were missing. A Recording with no speech

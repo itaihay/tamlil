@@ -8,6 +8,14 @@ import TamlilCore
   private let safe =
     "The recording is safe, and trying again puts it ahead of the ones that are waiting."
 
+  /// Guard that a person knows that nothing goes on, and what to do about it.
+  @Test func saysHowToStartATranscription() {
+    #expect(
+      Entry.State.notStarted.standing
+        == Standing(
+          title: "Not started", explanation: "Tap Transcribe to choose the options and start."))
+  }
+
   /// Guard that a person is told to go and do something else, and not to sit and wait.
   @Test func saysThatTamlilCanBeLeftWhileATranscriptionIsUnderway() {
     #expect(

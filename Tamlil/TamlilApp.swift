@@ -39,7 +39,7 @@ struct TamlilApp: App {
         // itself while Tamlil is open.
         UIApplication.shared.isIdleTimerDisabled = isDownloading
       }
-      .onOpenURL { SharedLibrary.unsaved.receive($0, options: .lastChosen) }
+      .onOpenURL { SharedLibrary.unsaved.receive($0) }
       .onChange(of: scenePhase, initial: true) {
         switch scenePhase {
         case .active:

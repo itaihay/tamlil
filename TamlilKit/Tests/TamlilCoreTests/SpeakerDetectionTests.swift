@@ -528,20 +528,11 @@ extension LibraryTests {
     #expect(startCount(of: recognizer) == (isRunning ? 1 : 2))
   }
 
-  /// Guard an app that is closed before a shared Recording is listed, whose note has the choice.
+  /// Guard an app that is updated after it was closed before a shared Recording was listed, whose
+  /// note has the choice.
   @Test func remembersTheChoiceForOneThatWasStillArriving() async throws {
     defer { removeRoot() }
-    let closed = openUnsaved(beside: openLibraryWithoutAModel())
-    let (file, options) = (try recording("meeting"), detecting)
-    // It is brought in at once, and nothing more of it is done until this test lets go of the
-    // main actor.
-    closed.receive(file, options: options)
-    let directory = root.appending(path: "Unsaved")
-    let aside = root.appending(path: "Aside")
-    try FileManager.default.copyItem(at: directory, to: aside)
-    try await wait { closed.arrivalsUnderway == 0 }
-    try FileManager.default.removeItem(at: directory)
-    try FileManager.default.moveItem(at: aside, to: directory)
+    try leaveArriving(recording("meeting"), order: 0, options: detecting)
 
     let speakers = FakeSpeakers(hearing: turns)
     let library = openLibrary(hearing: FakeRecognizer(hearing: segments), speakers: speakers)

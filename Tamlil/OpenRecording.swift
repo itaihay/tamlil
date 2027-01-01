@@ -21,6 +21,10 @@ struct OpenRecording {
 
   var isSaved: Bool { entry != nil }
 
+  /// Whether opening it shows the screen that asks for its options, and not a page: it was shared,
+  /// and is neither started nor saved.
+  var opensOptions: Bool { !isSaved && recording.state == .notStarted }
+
   /// What the player knows it by.
   var playable: PlayableRecording { isSaved ? .entry(id) : .unsaved(id) }
 

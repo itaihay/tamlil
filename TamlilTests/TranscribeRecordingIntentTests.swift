@@ -44,6 +44,11 @@ import TamlilEngine
     #expect(!TranscribeRecordingIntent().detectSpeakers)
   }
 
+  /// Guard the same shortcuts, and all that leave it empty: the number of Speakers is Automatic.
+  @Test func leavesTheNumberOfSpeakersToTamlilUnlessThereIsOne() {
+    #expect(TranscribeRecordingIntent().speakerLimit == nil)
+  }
+
   /// Guard that a failed Action says why in the words Shortcuts shows, and
   /// not in the name of an error case.
   @Test(arguments: TranscriptionFailure.allCases)

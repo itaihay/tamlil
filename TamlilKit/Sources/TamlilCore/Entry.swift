@@ -7,6 +7,9 @@ public struct Entry: KeptRecording, Equatable {
   /// The raw values are what is written to disk, so a case may be
   /// added but never renamed.
   public enum State: String, Codable, Sendable {
+    /// Nobody has asked for its Transcription yet, as with a Recording that was shared and whose
+    /// options are still to be chosen. It has no place in the Line.
+    case notStarted
     /// It has yet to be given its turn.
     case waiting
     case transcribing
@@ -24,11 +27,11 @@ public struct Entry: KeptRecording, Equatable {
     var isUnderway: Bool { self == .waiting || self == .transcribing }
 
     /// Whether the Transcription ended without a Transcript, and so can be
-    /// tried again.
+    /// tried again. One that is not started is asked for with its options instead.
     var canBeTriedAgain: Bool {
       switch self {
       case .failed, .cancelled, .interrupted: true
-      case .waiting, .transcribing, .finished: false
+      case .notStarted, .waiting, .transcribing, .finished: false
       }
     }
   }
@@ -62,7 +65,8 @@ public struct Entry: KeptRecording, Equatable {
   /// `transcribing`.
   public let liveText: LiveText
 
-  /// What the person chose for its Transcription and its Transcript.
+  /// What the person chose for its Transcription and its Transcript, which means nothing before
+  /// that is started.
   public let options: TranscriptionOptions
 
   /// The Tags the person put on it, in order.

@@ -47,6 +47,16 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
   @Parameter(title: "Detect Speakers", default: false)
   var detectSpeakers: Bool
 
+  /// How many Speakers there are at most. It is empty, which is Automatic, in every shortcut that
+  /// was made before it existed.
+  ///
+  /// It has no `inclusiveRange`, since a number outside it is no mistake while Speakers are not
+  /// detected, and is otherwise refused in Tamlil's own words, also one from a variable.
+  @Parameter(
+    title: "Number of Speakers",
+    description: "At most, from 2 to 10. Leave it empty for Automatic. Needs Detect Speakers.")
+  var speakerLimit: Int?
+
   /// The Tags whose words help, of which a shortcut that was made before they existed has none.
   @Parameter(
     title: "Tags", description: "The words of these tags help to get names and terms right.")
@@ -58,13 +68,16 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     Summary("Transcribe \(\.$recording)") {
       \.$includeTimestamps
       \.$detectSpeakers
+      \.$speakerLimit
       \.$tags
     }
   }
 
   /// Transcribe the Recording and hand the shortcut its text.
   ///
-  /// - Throws: `TranscriptionFailure.interrupted` when the system ends the
+  /// - Throws: `TranscriptionFailure.speakerLimitNotAllowed`, before anything is
+  ///   started, when there can't be such a number of Speakers;
+  ///   `TranscriptionFailure.interrupted` when the system ends the
   ///   run before the Transcription has finished, also when only the Speakers
   ///   were still to be detected;
   ///   `TranscriptionFailure.unreadableRecording` when the Recording's audio
@@ -76,7 +89,12 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
     let file = recording
     let includingTimestamps = includeTimestamps
     let detectingSpeakers = detectSpeakers
+    let speakerLimit = speakerLimit
     let tags = tags?.map(\.id) ?? []
+
+    // The Action refuses it too, but only once the long-running task has begun.
+    try TranscriptionOptions(detectsSpeakers: detectingSpeakers, speakerLimit: speakerLimit)
+      .checkSpeakerLimit()
 
     // Why the run ended, which only the system knows. It says so through the
     // handler below and not through the error the work throws.
@@ -100,7 +118,8 @@ struct TranscribeRecordingIntent: AppIntent, LongRunningIntent, CancellableInten
           }
           return try await action.text(
             of: url, includingTimestamps: includingTimestamps,
-            detectingSpeakers: detectingSpeakers, helpedBy: words
+            detectingSpeakers: detectingSpeakers, speakerLimit: speakerLimit,
+            helpedBy: words
           ) {
             reporter.record($0)
           }

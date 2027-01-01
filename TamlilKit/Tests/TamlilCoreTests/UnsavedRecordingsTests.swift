@@ -25,24 +25,33 @@ extension LibraryTests {
 
   /// Share `file` and return what became of it.
   func arrival(
-    of file: URL, in unsaved: UnsavedRecordings<FakeRecognizer>,
-    options: TranscriptionOptions = TranscriptionOptions()
+    of file: URL, in unsaved: UnsavedRecordings<FakeRecognizer>
   ) async throws -> Arrival {
-    unsaved.receive(file, options: options)
+    unsaved.receive(file)
     try await wait { !unsaved.arrivals.isEmpty }
     return try #require(unsaved.takeArrivals().first)
   }
 
-  /// Share `file` and return the Unsaved Recording it became.
-  func share(
-    _ file: URL, to unsaved: UnsavedRecordings<FakeRecognizer>,
-    options: TranscriptionOptions = TranscriptionOptions()
+  /// Share `file` and return the Unsaved Recording it became, which is not started.
+  func shareOnly(
+    _ file: URL, to unsaved: UnsavedRecordings<FakeRecognizer>
   ) async throws -> UnsavedRecording {
-    let arrival = try await arrival(of: file, in: unsaved, options: options)
+    let arrival = try await arrival(of: file, in: unsaved)
     guard case .kept(let id) = arrival else {
       Issue.record("Expected it to be kept, got \(arrival)")
       throw CancellationError()
     }
+    return try recording(id, in: unsaved)
+  }
+
+  /// Share `file`, start it with these `options`, unless it can't be read, and return it as it is
+  /// then.
+  func share(
+    _ file: URL, to unsaved: UnsavedRecordings<FakeRecognizer>,
+    options: TranscriptionOptions = TranscriptionOptions()
+  ) async throws -> UnsavedRecording {
+    let id = try await shareOnly(file, to: unsaved).id
+    unsaved.start(id, options: options, tags: [])
     return try recording(id, in: unsaved)
   }
 
@@ -99,8 +108,8 @@ extension LibraryTests {
 
   // MARK: Arriving
 
-  /// Guard the point of it all: what is shared is listed and transcribed without another
-  /// word, and none of it is in the Library.
+  /// Guard the point of it all: what is shared is listed and, once it is started, transcribed,
+  /// and none of it is in the Library.
   @Test func listsAndTranscribesASharedRecording() async throws {
     defer { removeRoot() }
     let library = openLibrary(hearing: FakeRecognizer(hearing: segments))
@@ -129,7 +138,7 @@ extension LibraryTests {
     let delivered = try recording("memo")
     let contents = try Data(contentsOf: delivered)
 
-    unsaved.receive(delivered, options: TranscriptionOptions())
+    unsaved.receive(delivered)
     // At once, since nobody says how long it stays there.
     #expect(!exists(delivered))
     try await wait { !unsaved.recordings.isEmpty }
@@ -169,8 +178,8 @@ extension LibraryTests {
     #expect(unsaved.recordings.map(\.name) == ["other", "audio"])
   }
 
-  /// Guard the options: they are those it was shared with, until they are changed for it.
-  @Test func keepsTheOptionsItWasSharedWithUntilTheyAreChanged() async throws {
+  /// Guard the options: they are those it was started with, until they are changed for it.
+  @Test func keepsTheOptionsItWasStartedWithUntilTheyAreChanged() async throws {
     defer { removeRoot() }
     let library = openLibrary()
     let unsaved = openUnsaved(beside: library)
@@ -221,6 +230,7 @@ extension LibraryTests {
       #expect(!shared.canBeSaved)
       #expect(shared.dismissal == nil)
       unsaved.tryAgain(id)
+      unsaved.start(id, options: TranscriptionOptions(), tags: [])
       #expect(try recording(id, in: unsaved).state == .failed)
       #expect(await unsaved.save(id) == nil)
     }

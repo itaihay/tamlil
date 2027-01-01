@@ -6,8 +6,9 @@ import Foundation
 /// fields has to raise `currentFormat` and keep the older ones readable.
 struct EntryDetails: RecordingDetails {
   /// 2 added `includesTimestamps`, 3 `folder`, 4 `tags`, 5 `length` and
-  /// `openingLine`, and 6 `detectsSpeakers`, `includesSpeakers` and `speakers`.
-  static let currentFormat = 6
+  /// `openingLine`, 6 `detectsSpeakers`, `includesSpeakers` and `speakers`, and 7 the state
+  /// `notStarted`.
+  static let currentFormat = 7
 
   var formatVersion = currentFormat
   var name: String
@@ -73,7 +74,7 @@ struct EntryDetails: RecordingDetails {
       includesTimestamps = newValue.includesTimestamps
       detectsSpeakers = newValue.detectsSpeakers
       includesSpeakers = newValue.includesSpeakers
-      speakerLimit = newValue.speakerLimit
+      speakerLimit = newValue.effectiveSpeakerLimit
     }
   }
 }
