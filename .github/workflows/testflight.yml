@@ -22,15 +22,18 @@ jobs:
     timeout-minutes: 5
     outputs:
       upload: ${{ steps.commit.outputs.upload }}
+      previous: ${{ steps.commit.outputs.previous }}
     steps:
-      # Every uploaded commit has a tag, which the last job makes.
+      # Every uploaded commit has a tag, which the tag job makes.
       - name: Look for an upload of this commit
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
           TAGS_PATH: repos/${{ github.repository }}/git/matching-refs/tags/testflight/
         run: |
-          uploaded=$(gh api --paginate "$TAGS_PATH?per_page=100" --jq '.[].object.sha')
+          tags=$(gh api --paginate "$TAGS_PATH?per_page=100" --jq '.[] | "\(.ref) \(.object.sha)"')
+          uploaded=$(cut -d ' ' -f 2 <<< "$tags")
+          echo "previous=$(sort -V <<< "$tags" | tail -n 1 | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == "schedule" ]] && grep -qxF "$GITHUB_SHA" <<< "$uploaded"; then
             echo "$GITHUB_SHA is on TestFlight already."
             echo "upload=false" >> "$GITHUB_OUTPUT"
@@ -148,3 +151,42 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="refs/tags/testflight/$BUILD_NUMBER" -f sha="$GITHUB_SHA" --silent
+
+  # Last and apart, so that a build is on TestFlight even if this fails.
+  describe:
+    name: Say what is new
+    needs: [check, upload]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: testflight
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: List the pull requests since the last build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.check.outputs.previous }}
+        run: |
+          if [[ -z "$PREVIOUS" ]]; then
+            echo "The first build from main." > "$RUNNER_TEMP/new.txt"
+          else
+            ./scripts/list-merged-pull-requests.sh "$PREVIOUS" "$GITHUB_SHA" > "$RUNNER_TEMP/new.txt"
+          fi
+          if [[ ! -s "$RUNNER_TEMP/new.txt" ]]; then
+            echo "Nothing new since the last build." > "$RUNNER_TEMP/new.txt"
+          fi
+
+      - name: Write them on the build
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          BUILD_NUMBER: ${{ needs.upload.outputs.build }}
+        run: |
+          node scripts/describe-testflight-build.mjs \
+            com.itaihaydev.tamlil "$BUILD_NUMBER" "$RUNNER_TEMP/new.txt"
