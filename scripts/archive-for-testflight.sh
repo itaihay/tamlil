@@ -29,9 +29,15 @@ xcodebuild archive \
 
 readonly APP="${ARCHIVE}/Products/Applications/Tamlil.app"
 
-# What is inside an app has to be signed before the app is.
 for framework in "${APP}"/Frameworks/*.framework; do
-  [[ -d "${framework}" ]] || continue
+  # Of a library that is linked into the app, Xcode leaves an empty one here. It is built for the
+  # app's version of iOS and keeps the Info.plist of the library, which names an older one. Apple
+  # refuses an app in which the two differ.
+  minimum="$(xcrun vtool -show-build "${framework}/$(basename "${framework}" .framework)" |
+    awk '$1 == "minos" { print $2; exit }')"
+  plutil -replace MinimumOSVersion -string "${minimum}" "${framework}/Info.plist"
+
+  # What is inside an app has to be signed before the app is.
   codesign --force --sign - "${framework}"
 done
 
@@ -40,3 +46,5 @@ entitlements="$(mktemp)"
 trap 'rm -f "${entitlements}"' EXIT
 plutil -convert xml1 -o "${entitlements}" "${ROOT}/Tamlil.entitlements"
 codesign --force --sign - --entitlements "${entitlements}" "${APP}"
+
+"${ROOT}/scripts/check-testflight-archive.sh" "${ARCHIVE}"

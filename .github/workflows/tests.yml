@@ -40,7 +40,7 @@ jobs:
           files=$(gh api --paginate "$FILES_PATH?per_page=100" \
             --jq '.[] | .filename, (.previous_filename // empty)')
           echo "$files"
-          if grep -qE '^((Tamlil|TamlilKit|TamlilTests|Tamlil\.xcodeproj|fixtures)/|Tamlil\.entitlements$|scripts/(fetch-model\.sh|check-model-files\.sh|compare-summaries\.py)$|\.github/workflows/tests\.yml$)' <<< "$files"; then
+          if grep -qE '^((Tamlil|TamlilKit|TamlilTests|Tamlil\.xcodeproj|fixtures)/|Tamlil\.entitlements$|scripts/(fetch-model\.sh|check-model-files\.sh|archive-for-testflight\.sh|check-testflight-archive\.sh|compare-summaries\.py)$|\.github/workflows/tests\.yml$)' <<< "$files"; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
@@ -62,6 +62,21 @@ jobs:
         # One at a time, because tests in several suites stall a thread each,
         # and the runner's few cores give it no thread to spare.
         run: swift test --no-parallel
+
+      # Here and not in a job of its own, because main requires this one, and it
+      # is done well before the simulator.
+      - name: Restore the speech model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Tamlil/Model
+          key: speech-model-${{ hashFiles('scripts/fetch-model.sh') }}
+
+      - name: Fetch the speech model
+        run: ./scripts/fetch-model.sh
+
+      # What testflight.yml uploads, as far as it can be made without the key.
+      - name: Check the app for TestFlight
+        run: ./scripts/archive-for-testflight.sh 1 "$RUNNER_TEMP/Tamlil.xcarchive"
 
   simulator:
     name: Engine and app (simulator)
