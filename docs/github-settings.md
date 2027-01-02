@@ -15,6 +15,19 @@ What this repository relies on in GitHub's settings, which no file here can set.
 
 [Settings > Actions > General](https://github.com/itaihay/tamlil/settings/actions): "Require actions to be pinned to a full-length commit SHA" is on. Write each action as its SHA with the version in a comment, as in `tests.yml`.
 
+## TestFlight
+
+[Settings > Environments](https://github.com/itaihay/tamlil/settings/environments), environment `testflight`, which `testflight.yml` signs and uploads with. Under **Deployment branches and tags** it allows only `main`, so no other branch can read its secrets:
+
+| Secret | Value |
+|---|---|
+| `APP_STORE_CONNECT_KEY` | The whole text of the `.p8` file of a team key with the Admin role |
+| `APP_STORE_CONNECT_KEY_ID` | The ID of that key |
+| `APP_STORE_CONNECT_ISSUER_ID` | The issuer ID above the list of keys |
+| `APPLE_TEAM_ID` | The team ID in the membership details |
+
+The key is made in App Store Connect, under Users and Access > Integrations. To replace it, make a new one, change the first two secrets and revoke the old one.
+
 ## GitHub Apps
 
 [Settings > GitHub Apps](https://github.com/itaihay/tamlil/settings/installations):

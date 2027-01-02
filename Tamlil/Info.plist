@@ -41,5 +41,9 @@
 	<!-- Ask for a copy, so that a Transcription outlives the sender's file. -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<!-- Tamlil encrypts nothing but its downloads, over the system's own HTTPS. Without this
+	     answer every build on TestFlight waits for somebody to give it by hand. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

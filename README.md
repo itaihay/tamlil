@@ -795,6 +795,22 @@ whose macOS archives SwiftPM refuses to extract.
 The app is signed with the Increased Memory Limit entitlement, because a
 summary model, or the larger speech model, takes more memory than iOS lets an app use without it.
 
+## TestFlight
+
+`.github/workflows/testflight.yml` puts `main` on the phone. Every hour it looks whether `main` has
+moved since the last upload, and if so builds the app, signs it and uploads it. TestFlight then
+offers it to the internal testing group, with no step in App Store Connect. Each uploaded commit is
+tagged `testflight/<build number>`. After a build or an upload that failed there is no tag, so the
+next hour tries again.
+
+A build stops working after 90 days. To get a new one while `main` stands still, open
+[the workflow](https://github.com/itaihay/tamlil/actions/workflows/testflight.yml) and choose
+**Run workflow**. GitHub turns the schedule off after 60 days without activity in the repository.
+The same page then has a button that turns it back on.
+
+The key and the settings it needs are in
+[docs/github-settings.md](docs/github-settings.md#testflight).
+
 ## Test
 
 The code lives in the local Swift package `TamlilKit`, in three targets, with a
