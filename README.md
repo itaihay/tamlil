@@ -823,6 +823,11 @@ A build stops working after 90 days. To get a new one while `main` stands still,
 **Run workflow**. GitHub turns the schedule off after 60 days without activity in the repository.
 The same page then has a button that turns it back on.
 
+Apple checks an app only when it is uploaded, and that takes the key, which pull requests can't
+have. So the tests of every pull request that touches the app make the same archive without it, and
+`scripts/check-testflight-archive.sh` looks for what Apple has refused before. Add to it whatever
+Apple refuses next.
+
 The key and the settings it needs are in
 [docs/github-settings.md](docs/github-settings.md#testflight).
 

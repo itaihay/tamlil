@@ -16,6 +16,6 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 ## `internal-facing`
 
-Not a triage role. Put it on an issue or a pull request that changes nothing a person using the app would notice, such as tests, CI, scripts, documentation or a refactoring. A pull request for an issue that has it gets it too.
+Not a triage role. Put it on an issue or a pull request that changes nothing a person using the app would notice, such as infrastructure, tests, CI, scripts, documentation or a refactoring. A pull request for an issue that has it gets it too.
 
 TestFlight names every merged pull request to testers except these, which share one line. Only the label on the pull request counts for that, and only if it is there before the build is uploaded.
