@@ -1,0 +1,150 @@
+name: TestFlight
+
+on:
+  # GitHub can start this late or drop an hour. The next run makes up for it.
+  schedule:
+    - cron: "0 * * * *"
+  # By hand it builds even if main has not moved, because a build stops working
+  # after 90 days.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, so that two can't upload the same commit.
+concurrency:
+  group: testflight
+
+jobs:
+  check:
+    name: Look for a new commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      upload: ${{ steps.commit.outputs.upload }}
+    steps:
+      # Every uploaded commit has a tag, which the last job makes.
+      - name: Look for an upload of this commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS_PATH: repos/${{ github.repository }}/git/matching-refs/tags/testflight/
+        run: |
+          uploaded=$(gh api --paginate "$TAGS_PATH?per_page=100" --jq '.[].object.sha')
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]] && grep -qxF "$GITHUB_SHA" <<< "$uploaded"; then
+            echo "$GITHUB_SHA is on TestFlight already."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  upload:
+    name: Build and upload
+    needs: check
+    if: ${{ needs.check.outputs.upload == 'true' }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    # Only main can use this environment. docs/github-settings.md lists what it holds.
+    environment: testflight
+    outputs:
+      build: ${{ steps.build.outputs.number }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the speech model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Tamlil/Model
+          key: speech-model-${{ hashFiles('scripts/fetch-model.sh') }}
+
+      # Fails unless every file is there, so no build goes out without its models.
+      - name: Fetch the speech model
+        run: ./scripts/fetch-model.sh
+
+      # Apple takes each build number once. The attempt makes it higher when a
+      # run is started again.
+      - name: Choose the build number
+        id: build
+        run: echo "number=$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Archive the app
+        env:
+          BUILD_NUMBER: ${{ steps.build.outputs.number }}
+        run: ./scripts/archive-for-testflight.sh "$BUILD_NUMBER" "$RUNNER_TEMP/Tamlil.xcarchive"
+
+      # The logs of this repository are public, and Xcode writes about the
+      # account in them. So its output goes to a file, of which only the errors
+      # are shown.
+      - name: Sign and upload
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in KEY KEY_ID ISSUER_ID TEAM_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::The testflight environment lacks a secret. docs/github-settings.md lists them."
+              exit 1
+            fi
+          done
+
+          cd "$RUNNER_TEMP"
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$key")
+
+          # Sign the archive, and then do what $1 says: export or upload.
+          deliver() {
+            plutil -create xml1 "$1.plist"
+            plutil -insert method -string app-store-connect "$1.plist"
+            plutil -insert destination -string "$1" "$1.plist"
+            plutil -insert teamID -string "$TEAM_ID" "$1.plist"
+            plutil -insert signingStyle -string automatic "$1.plist"
+            plutil -insert manageAppVersionAndBuildNumber -bool false "$1.plist"
+            if ! xcodebuild -exportArchive \
+              -archivePath Tamlil.xcarchive \
+              -exportOptionsPlist "$1.plist" \
+              -exportPath "$1" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$key" \
+              -authenticationKeyID "$KEY_ID" \
+              -authenticationKeyIssuerID "$ISSUER_ID" > "$1.log" 2>&1; then
+              echo "::error::Xcode could not $1 the app."
+              grep -iE 'error|invalid|denied|missing' "$1.log" || true
+              exit 1
+            fi
+          }
+
+          # An app without the entitlement works until a Summary runs out of
+          # memory, so look for it before anything is uploaded.
+          deliver export
+          ditto -x -k export/Tamlil.ipa signed
+          if ! codesign --display --entitlements - --xml signed/Payload/Tamlil.app 2> /dev/null |
+            grep -q 'com.apple.developer.kernel.increased-memory-limit'; then
+            echo "::error::The signed app lacks the Increased Memory Limit entitlement."
+            exit 1
+          fi
+
+          deliver upload
+
+  # Apart from the build, so that only this job can write to the repository.
+  tag:
+    name: Remember the upload
+    needs: upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ needs.upload.outputs.build }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/testflight/$BUILD_NUMBER" -f sha="$GITHUB_SHA" --silent
