@@ -91,7 +91,7 @@ jobs:
         run: |
           for name in KEY KEY_ID ISSUER_ID TEAM_ID; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::The testflight environment lacks a secret. docs/github-settings.md lists them."
+              echo "::error::The testflight environment lacks the secret for $name. docs/github-settings.md lists them."
               exit 1
             fi
           done

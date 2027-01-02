@@ -13,3 +13,9 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+
+## `internal-facing`
+
+Not a triage role. Put it on an issue or a pull request that changes nothing a person using the app would notice, such as tests, CI, scripts, documentation or a refactoring. A pull request for an issue that has it gets it too.
+
+TestFlight names every merged pull request to testers except these, which share one line. Only the label on the pull request counts for that, and only if it is there before the build is uploaded.
