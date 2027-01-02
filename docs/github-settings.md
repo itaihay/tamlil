@@ -7,9 +7,7 @@ What this repository relies on in GitHub's settings, which no file here can set.
 [Settings > Rules > Rulesets](https://github.com/itaihay/tamlil/rules), ruleset `main`:
 
 - Changes arrive by pull request, merged by rebase, with every review thread resolved.
-- Three checks have to pass: `Core (Mac)`, `Engine and app (simulator)` and `Set auto-merge`.
-
-`Set auto-merge` is required so that a push can't merge before `auto-merge.yml` has looked at its files. Pull requests that touch `.github/`, `AGENTS.md`, `docs/agents/` or `scripts/` pass it too, and then wait for a manual merge.
+- Two checks have to pass: `Core (Mac)` and `Engine and app (simulator)`.
 
 ## Actions
 
