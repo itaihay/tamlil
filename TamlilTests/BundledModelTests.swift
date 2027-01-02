@@ -31,12 +31,12 @@ import TamlilEngine
     #expect(models.segmentation.commit == (try FetchScript.setting("SEGMENTATION_REVISION")))
     #expect(
       script.contains(
-        "  \(SherpaSpeakers.segmentationFile)  "
+        "  \(ModelFile.speakerSegmentation.rawValue)  "
           + "${SEGMENTATION}/model.\(models.segmentation.variant).onnx"))
     #expect(models.embedding.repository == (try FetchScript.setting("EMBEDDING_REPOSITORY")))
     #expect(models.embedding.commit == (try FetchScript.setting("EMBEDDING_REVISION")))
     #expect(
       script.contains(
-        "  \(SherpaSpeakers.embeddingFile)  ${EMBEDDING}/\(models.embedding.variant).onnx"))
+        "  \(ModelFile.speakerEmbedding.rawValue)  ${EMBEDDING}/\(models.embedding.variant).onnx"))
   }
 }

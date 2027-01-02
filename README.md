@@ -26,9 +26,8 @@ against its SHA-256. A file that does not match
 is discarded and the script exits with an error. Running it again skips the
 files that are already in place.
 
-An app built without the model files still launches and shows what is saved,
-with "The speech model couldn't be loaded." above it. Without the speaker models,
-a Transcription gets its text but no Speakers.
+A build without one of the files that the engine requires fails, names the file and says to run
+the script. That also happens in an older checkout when the app has come to need another file.
 
 ## Use
 

@@ -29,7 +29,7 @@ import TamlilEngine
     let speakers = SherpaSpeakers(directory: directory, models: .bundled)
 
     await #expect(
-      throws: SherpaSpeakers.EngineError.missingFile(SherpaSpeakers.segmentationFile)
+      throws: SherpaSpeakers.EngineError.missingFile(ModelFile.speakerSegmentation.rawValue)
     ) {
       try await speakers.voices(in: [0]) { _ in }
     }
