@@ -17,9 +17,6 @@ public actor SherpaSpeakers: SpeakerEngine {
     case noResult
   }
 
-  public static let segmentationFile = "speaker-segmentation.int8.onnx"
-  public static let embeddingFile = "speaker-embedding.onnx"
-
   /// How far apart two spans of speech are, by the angle between their embeddings, before
   /// they count as two voices. Lower finds more Speakers. It is what #43 compared the models
   /// with, and #44 left it as it is.
@@ -86,7 +83,9 @@ public actor SherpaSpeakers: SpeakerEngine {
   /// Return the models that are in memory, or load them.
   private func load() throws -> LoadedSpeakerModels {
     if let loaded { return loaded }
-    let files = [Self.segmentationFile, Self.embeddingFile].map(directory.appendingPathComponent)
+    let files = [ModelFile.speakerSegmentation, .speakerEmbedding].map {
+      directory.appendingPathComponent($0.rawValue)
+    }
     for file in files where !FileManager.default.fileExists(atPath: file.path) {
       throw EngineError.missingFile(file.lastPathComponent)
     }

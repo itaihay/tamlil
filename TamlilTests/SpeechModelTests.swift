@@ -6,7 +6,7 @@ import TamlilEngine
 
 /// Specify that unusable model files are refused and never crash the app.
 @Suite struct SpeechModelTests {
-  /// Guard the case of an app built before the model was fetched.
+  /// Guard the case that the build is there to prevent, of an app without its model.
   @Test func refusesADirectoryWithoutModelFiles() throws {
     let directory = try makeTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -20,11 +20,8 @@ import TamlilEngine
   @Test func refusesModelFilesThatAreCorrupt() throws {
     let directory = try makeTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
-    let names = [
-      "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab",
-    ]
-    for name in names {
-      try Data("not a model".utf8).write(to: directory.appendingPathComponent(name))
+    for file in ModelFile.allCases {
+      try Data("not a model".utf8).write(to: directory.appendingPathComponent(file.rawValue))
     }
 
     #expect(throws: SpeechModel.LoadError.rejected) {

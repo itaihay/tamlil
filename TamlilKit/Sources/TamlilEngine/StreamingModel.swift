@@ -13,15 +13,6 @@ import os
 /// for the streams that words help. It takes the same memory again, and is there only as long as
 /// one of them is.
 final class StreamingModel: Sendable {
-  private static let encoder = "encoder.int8.onnx"
-  private static let decoder = "decoder.int8.onnx"
-  private static let joiner = "joiner.int8.onnx"
-  private static let tokens = "tokens.txt"
-
-  /// The pieces that the model writes words in, each with how likely it is, by which words that
-  /// help are taken apart. `scripts/fetch-model.sh` makes it from `bpe.model`.
-  private static let vocabulary = "bpe.vocab"
-
   /// How much more likely each piece of a word that helps becomes. At 3 the names in our Recordings
   /// came out right while words that were not said changed next to nothing.
   private static let wordScore: Float = 3
@@ -48,13 +39,13 @@ final class StreamingModel: Sendable {
   ///
   /// - Throws: `SpeechModel.LoadError` when the files are missing or unusable.
   init(directory: URL) throws {
-    let names = [Self.encoder, Self.decoder, Self.joiner, Self.tokens, Self.vocabulary]
-    for name in names where !FileManager.default.fileExists(atPath: Self.path(name, in: directory)) {
-      throw SpeechModel.LoadError.missingFile(name)
+    for file in ModelFile.speech
+    where !FileManager.default.fileExists(atPath: Self.path(file, in: directory)) {
+      throw SpeechModel.LoadError.missingFile(file.rawValue)
     }
     guard
       let vocabulary = try? String(
-        contentsOf: directory.appendingPathComponent(Self.vocabulary), encoding: .utf8)
+        contentsOfFile: Self.path(.vocabulary, in: directory), encoding: .utf8)
     else { throw SpeechModel.LoadError.rejected }
     self.directory = directory
     // A piece of one letter is what any word can be made of.
@@ -83,10 +74,10 @@ final class StreamingModel: Sendable {
     var config = SherpaOnnxOnlineRecognizerConfig()
     config.feat_config.sample_rate = 16_000
     config.feat_config.feature_dim = 80
-    config.model_config.transducer.encoder = borrow(path(encoder, in: directory))
-    config.model_config.transducer.decoder = borrow(path(decoder, in: directory))
-    config.model_config.transducer.joiner = borrow(path(joiner, in: directory))
-    config.model_config.tokens = borrow(path(tokens, in: directory))
+    config.model_config.transducer.encoder = borrow(path(.encoder, in: directory))
+    config.model_config.transducer.decoder = borrow(path(.decoder, in: directory))
+    config.model_config.transducer.joiner = borrow(path(.joiner, in: directory))
+    config.model_config.tokens = borrow(path(.tokens, in: directory))
     config.model_config.provider = borrow("cpu")
     if helpedByWords {
       // The only search that words can help.
@@ -94,7 +85,7 @@ final class StreamingModel: Sendable {
       config.max_active_paths = pathCount
       config.hotwords_score = wordScore
       config.model_config.modeling_unit = borrow("bpe")
-      config.model_config.bpe_vocab = borrow(path(vocabulary, in: directory))
+      config.model_config.bpe_vocab = borrow(path(.vocabulary, in: directory))
     } else {
       config.decoding_method = borrow("greedy_search")
     }
@@ -125,8 +116,8 @@ final class StreamingModel: Sendable {
   }
 
   /// Locate a model file for the engine, which takes paths and not URLs.
-  private static func path(_ name: String, in directory: URL) -> String {
-    directory.appendingPathComponent(name).path
+  private static func path(_ file: ModelFile, in directory: URL) -> String {
+    directory.appendingPathComponent(file.rawValue).path
   }
 }
 

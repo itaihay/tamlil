@@ -151,4 +151,11 @@ else
   mv "${vocabulary}.partial" "${vocabulary}"
 fi
 
+# The engine's own list decides what the app needs, and a file that is not fetched here would stop
+# every build.
+if ! "${ROOT}/scripts/check-model-files.sh"; then
+  echo "error: this script does not fetch every file that the engine requires" >&2
+  exit 1
+fi
+
 echo "The models are in ${DESTINATION}"

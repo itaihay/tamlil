@@ -103,6 +103,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7A0000000000000000000510 /* Build configuration list for PBXNativeTarget "Tamlil" */;
 			buildPhases = (
+				7A0000000000000000000114 /* Check the model files */,
 				7A0000000000000000000111 /* Sources */,
 				7A0000000000000000000112 /* Frameworks */,
 				7A0000000000000000000113 /* Resources */,
@@ -198,6 +199,31 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		7A0000000000000000000114 /* Check the model files */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/check-model-files.sh",
+				"$(SRCROOT)/TamlilKit/Sources/TamlilEngine/ModelFile.swift",
+				"$(SRCROOT)/Tamlil/Model",
+			);
+			name = "Check the model files";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/scripts/check-model-files.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		7A0000000000000000000111 /* Sources */ = {
