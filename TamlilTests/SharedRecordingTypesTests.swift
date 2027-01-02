@@ -41,6 +41,6 @@ import UniformTypeIdentifiers
   /// and must not replace.
   @Test func keepsTheGeneratedKeys() {
     #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Tamlil")
-    #expect(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen") != nil)
+    #expect(Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") != nil)
   }
 }
