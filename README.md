@@ -817,7 +817,7 @@ next hour tries again.
 
 Under **What to Test**, each build lists the title of every pull request merged since the one
 before, newest first. So write a title for whoever uses the app. Pull requests with the label
-`internal-facing` are not named: one last line, "General bug and fixes", stands for all of them.
+`internal-facing` are not named: one last line, "General bug fixes", stands for all of them.
 
 A build stops working after 90 days. To get a new one while `main` stands still, open
 [the workflow](https://github.com/itaihay/tamlil/actions/workflows/testflight.yml) and choose

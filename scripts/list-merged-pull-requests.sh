@@ -28,5 +28,5 @@ pulls="$(
 
 awk -F '\t' '$3 == "named"' <<< "${pulls}" | cut -f 4-
 if [[ -n "$(awk -F '\t' '$3 == "internal"' <<< "${pulls}")" ]]; then
-  echo "- General bug and fixes"
+  echo "- General bug fixes"
 fi
