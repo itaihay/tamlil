@@ -12,7 +12,7 @@ Issues live in this repo's GitHub Issues (`itaihay/tamlil`), managed with the `g
 
 ### Triage labels
 
-The five canonical triage roles, each label string equal to its name. See `docs/agents/triage-labels.md`.
+The five canonical triage roles, each label string equal to its name, and `internal-facing`, for issues and pull requests that nobody using the app would notice. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
