@@ -16,6 +16,15 @@
 	<array>
 		<string>FrankRuhlLibre.ttf</string>
 	</array>
+	<!-- What iOS shows while the app starts: the letter of the icon on the page's own
+	     color, which is Palette.paper. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+	</dict>
 	<!-- What other apps' share sheets offer Tamlil for. Voice Memos shares
 	     com.apple.m4a-audio, which has to be named in its own right. The type of an Ogg
 	     file is also that of the .opus files WhatsApp saves. See RecordingTypes. -->
