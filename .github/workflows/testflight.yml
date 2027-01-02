@@ -2,8 +2,10 @@ name: TestFlight
 
 on:
   # GitHub can start this late or drop an hour. The next run makes up for it.
+  # Not on the hour, when GitHub is busiest and drops the most: none of the
+  # first three was started.
   schedule:
-    - cron: "0 * * * *"
+    - cron: "17 * * * *"
   # By hand it builds even if main has not moved, because a build stops working
   # after 90 days.
   workflow_dispatch:
